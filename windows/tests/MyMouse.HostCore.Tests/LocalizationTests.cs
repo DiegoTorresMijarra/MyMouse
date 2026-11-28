@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using MyMouse.HostCore;
-using MyMouse.HostCore.Shapes;
 
 namespace MyMouse.HostCore.Tests;
 
@@ -48,17 +47,7 @@ public class LocalizationTests
     [Fact]
     public void CoreTextsFollowTheCulture()
     {
-        var before = CoreLoc.Culture;
-        try
-        {
-            CoreLoc.Culture = CultureInfo.GetCultureInfo("en");
-            Assert.Equal("Circle", ShapeCatalog.Label("circle"));
-            CoreLoc.Culture = CultureInfo.GetCultureInfo("es");
-            Assert.Equal("Círculo", ShapeCatalog.Label("circle"));
-        }
-        finally
-        {
-            CoreLoc.Culture = before;
-        }
+        Assert.Equal("Circle", CoreLoc.T("shape_circle", CultureInfo.GetCultureInfo("en")));
+        Assert.Equal("Círculo", CoreLoc.T("shape_circle", CultureInfo.GetCultureInfo("es")));
     }
 }

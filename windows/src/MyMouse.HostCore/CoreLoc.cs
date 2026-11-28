@@ -14,7 +14,10 @@ public static class CoreLoc
     /// <summary>Idioma forzado (los tests lo fijan); null = el de Windows.</summary>
     public static CultureInfo? Culture { get; set; }
 
-    public static string T(string key) => Manager.GetString(key, Culture ?? CultureInfo.CurrentUICulture) ?? key;
+    public static string T(string key) => T(key, Culture ?? CultureInfo.CurrentUICulture);
+
+    /// <summary>Texto en un idioma concreto, sin tocar el estático (así los tests no se pisan entre sí al correr en paralelo).</summary>
+    public static string T(string key, CultureInfo culture) => Manager.GetString(key, culture) ?? key;
 
     public static string F(string key, params object?[] args) => string.Format(Culture ?? CultureInfo.CurrentCulture, T(key), args);
 }
