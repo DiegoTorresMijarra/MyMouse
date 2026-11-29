@@ -35,4 +35,4 @@ Spec: [spec-v7-guia.md](spec-v7-guia.md).
 | **v7.2** ✅ | Modo demo, material de la ficha de Play y primera subida a un test cerrado. Preparada; la subida la hace el dueño de la cuenta de Play (lista en [play-store.md](play-store.md)) |
 
 ## Ideas sin versión
-Scripts desde gestos · gestos del sistema (zoom, cambio de escritorio) · más distribuciones de teclado (UK, AZERTY, QWERTZ).
+Scripts desde gestos · gestos del sistema (zoom, cambio de escritorio) · más distribuciones de teclado (UK, AZERTY, QWERTZ). · **Android a Android**: usar el móvil como trackpad y teclado de otro Android o tablet (pendiente de especificar cuando no haya desarrollos en marcha).
