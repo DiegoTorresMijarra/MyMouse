@@ -467,6 +467,7 @@
     <string name="conn_usb_for">Para la menor latencia; el móvil carga mientras lo usas.</string>
     <string name="conn_usb_gets">Consigues: lo mismo que la app del PC, por cable.</string>
     <string name="conn_usb_title">Cable USB</string>
+    <string name="demo_hint">Modo demo · Atrás para salir</string>
     <string name="guide_back">Atrás</string>
     <string name="guide_cancel">Cancelar</string>
     <string name="guide_close">Cerrar</string>
@@ -524,6 +525,8 @@
     <string name="prac_use_trackpad">Usar el trackpad real</string>
     <string name="settings_guide">Guía</string>
     <string name="settings_guide_connect">Cómo conectar</string>
+    <string name="settings_guide_demo">Modo demo</string>
+    <string name="settings_guide_demo_note">Una demostración guionizada del trackpad, a pantalla completa: útil para capturas y vídeos. Pulsa Atrás para salir.</string>
     <string name="settings_guide_practice">Zona de práctica</string>
     <string name="settings_guide_tips">Consejos</string>
     <string name="settings_guide_welcome">Bienvenida</string>

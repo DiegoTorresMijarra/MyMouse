@@ -243,6 +243,8 @@ class SettingsActivity : Activity() {
         list.addView(GlassTheme.button(this, getString(R.string.settings_guide_connect)) { open(ConnectActivity::class.java) })
         list.addView(GlassTheme.button(this, getString(R.string.settings_guide_practice)) { open(PracticeActivity::class.java) })
         list.addView(GlassTheme.button(this, getString(R.string.settings_guide_tips)) { showAllTips() })
+        list.addView(GlassTheme.button(this, getString(R.string.settings_guide_demo)) { open(DemoActivity::class.java) })
+        list.addView(GlassTheme.note(this, getString(R.string.settings_guide_demo_note)))
         list.addView(switch(getString(R.string.settings_show_tips), settings.showTips) { settings = settings.copy(showTips = it) })
     }
 

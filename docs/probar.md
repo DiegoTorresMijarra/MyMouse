@@ -131,6 +131,12 @@ Comprobar:
 6. **Práctica:** sin PC, supera los 9 retos (el de la forma solo sale si hay formas activadas). Al acabar sale la enhorabuena.
 7. **Consejos:** pon dos dedos muy juntos, o apoya la palma en el borde mientras haces un gesto: sale el aviso una vez y no repite.
 
+## Modo demo y vídeo (v7.2)
+
+1. **Ajustes → Guía → Modo demo:** pantalla completa con el monitor arriba y el trackpad abajo, y un guion que se repite solo (se ven los dedos dibujados). Atrás para salir. Tocar la pantalla no hace nada.
+2. **Vídeo:** con el móvil por USB, `powershell -File tools\demoecord.ps1 -Seconds 20` y haz los gestos. Sale `out\demo-<fecha>.mp4` con el móvil y el PC lado a lado. Si falta ffmpeg o adb, el script dice cómo instalarlos.
+3. **Android 16:** la app apunta a la API 36; prueba las dos variantes (`github` y `play`) en un móvil real.
+
 ## Qué anotar si algo falla
 - Versión del móvil y del PC, y la última con la que funcionaba.
 - Qué hiciste, qué pasó y qué esperabas.

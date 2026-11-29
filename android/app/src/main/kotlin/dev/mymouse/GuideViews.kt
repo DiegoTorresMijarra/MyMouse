@@ -394,7 +394,7 @@ class HowToView(context: Context) : View(context) {
  * Todo en coordenadas del escritorio (1920 × 1080) y escalado al tamaño de la vista; el reto actual se resalta con el acento.
  */
 @SuppressLint("ViewConstructor")
-class DesktopView(context: Context, private val desktop: PracticeDesktop) : View(context) {
+class DesktopView(context: Context, var desktop: PracticeDesktop) : View(context) {
     private val d = resources.displayMetrics.density
 
     /** El reto que se está intentando: su elemento brilla. */

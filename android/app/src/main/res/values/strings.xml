@@ -467,6 +467,7 @@
     <string name="conn_usb_for">For the lowest latency; the phone charges while you use it.</string>
     <string name="conn_usb_gets">You get: the same as the PC app, over a cable.</string>
     <string name="conn_usb_title">USB cable</string>
+    <string name="demo_hint">Demo mode · Back to leave</string>
     <string name="guide_back">Back</string>
     <string name="guide_cancel">Cancel</string>
     <string name="guide_close">Close</string>
@@ -524,6 +525,8 @@
     <string name="prac_use_trackpad">Use the real trackpad</string>
     <string name="settings_guide">Guide</string>
     <string name="settings_guide_connect">How to connect</string>
+    <string name="settings_guide_demo">Demo mode</string>
+    <string name="settings_guide_demo_note">A scripted demo of the trackpad on its own, full screen: handy for screenshots and videos. Press Back to leave.</string>
     <string name="settings_guide_practice">Practice area</string>
     <string name="settings_guide_tips">Tips</string>
     <string name="settings_guide_welcome">Welcome tour</string>

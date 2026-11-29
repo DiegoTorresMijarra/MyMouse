@@ -139,6 +139,38 @@ class TrackpadView(
     /** ¿Puede el destino hacer los gestos de 3 dedos de Windows? Si no (sin conexión), solo se anotan en depuración. */
     var systemGesturesAvailable: () -> Boolean = { true }
 
+    // ---- Modo demo (docs/spec-v7-guia.md §3.1): el guion inyecta toques en el motor, y se dibujan los dedos ----
+
+    /** false = ignora los dedos reales (en el modo demo solo mandan los del guion). */
+    var acceptsTouch = true
+
+    private val demoFingers = HashMap<Int, Pair<Float, Float>>()
+    private val demoPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    /** Un toque del guion de la demo: pasa por el mismo motor que un toque real. */
+    fun inject(input: TouchInput) {
+        when (input) {
+            is TouchInput.Down -> demoFingers[input.id] = input.x to input.y
+            is TouchInput.Move -> if (input.id in demoFingers) demoFingers[input.id] = input.x to input.y
+            is TouchInput.Up -> demoFingers.remove(input.id)
+            is TouchInput.Cancel -> demoFingers.clear()
+        }
+        debugOverlay?.onTouch(input)
+        interpreter.onTouch(input).forEach(::emit)
+        scheduleTick()
+        invalidate()
+    }
+
+    private fun drawDemoFingers(canvas: Canvas) {
+        demoPaint.color = GlassTheme.accent
+        for ((x, y) in demoFingers.values) {
+            demoPaint.alpha = 70
+            canvas.drawCircle(x, y, 26 * density, demoPaint)
+            demoPaint.alpha = 220
+            canvas.drawCircle(x, y, 13 * density, demoPaint)
+        }
+    }
+
     // ---- Consejos al vuelo (docs/spec-v7-guia.md §2.7) ----
 
     /** Qué consejos ya salieron y si se muestran; null = sin consejos (p. ej. en el asistente de emparejado). */
@@ -296,6 +328,7 @@ class TrackpadView(
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!acceptsTouch) return true
         if (event.actionMasked == MotionEvent.ACTION_DOWN && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // Recibir eventos en cuanto llegan, sin esperar al vsync (Android 11+).
             requestUnbufferedDispatch(event)
@@ -413,6 +446,7 @@ class TrackpadView(
             canvas.drawText(text, width / 2f, cy, resultPaint)
             postInvalidateDelayed(resultUntil - now)
         }
+        if (demoFingers.isNotEmpty()) drawDemoFingers(canvas)
         val tip = tipText
         if (tip != null && now < tipUntil) {
             drawTip(canvas, tip)

@@ -32,7 +32,7 @@ Spec: [spec-v7-guia.md](spec-v7-guia.md).
 |---|---|
 | **v7.0** ✅ | Textos en español e inglés, y dos variantes de la app: Play (sin autoactualizador) y GitHub. Hecha, pendiente de probar en un móvil y un PC reales |
 | **v7.1** ✅ | Guía para empezar: bienvenida, conexión paso a paso, zona de práctica y consejos. Hecha, pendiente de probar en un móvil y un PC reales |
-| **v7.2** | Modo demo, material de la ficha de Play y primera subida a un test cerrado |
+| **v7.2** ✅ | Modo demo, material de la ficha de Play y primera subida a un test cerrado. Preparada; la subida la hace el dueño de la cuenta de Play (lista en [play-store.md](play-store.md)) |
 
 ## Ideas sin versión
 Scripts desde gestos · gestos del sistema (zoom, cambio de escritorio) · más distribuciones de teclado (UK, AZERTY, QWERTZ).
