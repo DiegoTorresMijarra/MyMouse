@@ -112,6 +112,39 @@ begin
   Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
 end;
 
+// MyMouse arranca el servidor de adb con el adb.exe de su carpeta, y ese servidor sigue vivo después de cerrar MyMouse.
+// No tiene ventana, así que el cierre automático de apps de Windows no puede con él, y el instalador fallaba con
+// "no se pudieron cerrar todas las aplicaciones". Se para aquí, solo el adb.exe de {app}, no el de otras carpetas
+// (el del SDK de Android Studio, por ejemplo). Se vuelve a arrancar solo cuando MyMouse lo necesita.
+procedure StopBundledAdb;
+var
+  Dir, Params: String;
+  Code: Integer;
+begin
+  Dir := ExpandConstant('{app}');
+  if not FileExists(Dir + '\adb.exe') then Exit;
+  StringChangeEx(Dir, '''', '''''', True);
+  Params := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "' +
+    'Get-CimInstance Win32_Process | Where-Object { $_.Name -eq ''adb.exe'' -and $_.ExecutablePath -and ' +
+    '$_.ExecutablePath.StartsWith(''' + Dir + '\'', [StringComparison]::OrdinalIgnoreCase) } | ' +
+    'ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"';
+  Log('Parando el adb de ' + Dir);
+  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Params, '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
+// Se llama antes de que Setup compruebe qué ficheros están en uso.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  StopBundledAdb;
+  Result := '';
+end;
+
+function InitializeUninstall: Boolean;
+begin
+  StopBundledAdb;
+  Result := True;
+end;
+
 // Desinstalar quita también el valor Run aunque se activara después desde la bandeja (no lo creó el instalador).
 // %APPDATA%\MyMouse (la configuración: gestures.json, formas, config.json) se conserva a propósito.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

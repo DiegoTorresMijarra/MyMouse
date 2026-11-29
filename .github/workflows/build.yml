@@ -61,6 +61,14 @@ jobs:
         run: ./gradlew --no-daemon :core:test :app:assembleGithubDebug :app:assemblePlayDebug
       - name: AAB play
         run: ./gradlew --no-daemon :app:bundlePlayRelease
+      # El APK publicado tiene que llevar la clave de desarrollo del repositorio. Si no, no se instala encima de la versión
+      # anterior ("conflicto con un paquete existente"), como pasó en la v7.0 y la v7.1.
+      - name: Comprobar la firma del APK
+        run: |
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$apksigner" verify --print-certs app/build/outputs/apk/github/debug/app-github-debug.apk \
+            | grep -q "SHA-256 digest: cc02ecc3a0a1435f43c3f6ae32cd7170a3a6262e081cb9896475b5c360e6218e" \
+            || { echo "::error::El APK no está firmado con mymouse-dev.keystore"; exit 1; }
       - name: Renombrar APK
         run: cp app/build/outputs/apk/github/debug/app-github-debug.apk "$GITHUB_WORKSPACE/MyMouse-${MYMOUSE_VERSION_NAME}.apk"
       # Solo este artefacto acaba en la release de GitHub.

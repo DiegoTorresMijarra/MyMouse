@@ -54,11 +54,17 @@ android {
                     keyPassword = secret("upload.keyPassword", "MYMOUSE_UPLOAD_KEY_PASSWORD")
                 }
             }
-            // Sin clave de subida configurada, el release de Play queda sin firmar y el debug usa la clave de depuración de Android.
+            // Sin clave de subida configurada, el release de Play queda sin firmar y el debug, como todos, usa la clave de desarrollo.
         }
     }
 
     buildTypes {
+        // La firma del tipo de compilación manda sobre la de la variante, y el debug trae de serie la clave de depuración de
+        // Android (distinta en cada máquina). Sin esta línea, el APK de las releases de GitHub (githubDebug) no se podría
+        // instalar encima de uno anterior: "conflicto con un paquete existente".
+        debug {
+            signingConfig = signingConfigs.getByName("dev")
+        }
         release {
             isMinifyEnabled = false
         }
