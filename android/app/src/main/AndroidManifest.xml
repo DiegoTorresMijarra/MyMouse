@@ -53,5 +53,16 @@
         <activity
             android:name=".SettingsActivity"
             android:exported="false" />
+
+        <!-- La guía (docs/spec-v7-guia.md §2). -->
+        <activity android:name=".TourActivity" android:exported="false" />
+        <activity android:name=".ConnectActivity" android:exported="false" />
+        <activity android:name=".BtWizardActivity" android:exported="false" />
+        <activity android:name=".PcAppActivity" android:exported="false" />
+        <activity android:name=".UsbWizardActivity" android:exported="false" />
+        <activity
+            android:name=".PracticeActivity"
+            android:exported="false"
+            android:screenOrientation="unspecified" />
     </application>
 </manifest>

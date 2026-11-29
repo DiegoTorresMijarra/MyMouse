@@ -47,6 +47,7 @@ class SettingsActivity : Activity() {
         swatchScroll = null
         selectedCell = null
         screen = GlassTheme.Screen(this, getString(R.string.settings_title))
+        guideSection()
         themeSection()
         section(getString(R.string.settings_trackpad))
         list.addView(slider(getString(R.string.settings_sensitivity), 0.3f, 3f, 0.1f, settings.sensitivity, { "×%.1f".format(it) }) {
@@ -209,7 +210,7 @@ class SettingsActivity : Activity() {
 
         list = screen.card(null)
         list.addView(GlassTheme.button(this, getString(R.string.settings_defaults)) {
-            settings = AppSettings()
+            settings = settings.resetKeepingGuide()
             settings.save(this)
             rebuildWithCrossfade()
         })
@@ -227,6 +228,32 @@ class SettingsActivity : Activity() {
         super.onSaveInstanceState(outState)
         outState.putInt(KEY_SCROLL_Y, screen.scrollView?.scrollY ?: 0)
         outState.putInt(KEY_SWATCHES_X, swatchScroll?.scrollX ?: 0)
+    }
+
+    // ---- Guía (docs/spec-v7-guia.md §2) ----
+
+    /** La tarjeta "Guía": cada parte se puede repetir por separado, y los consejos se pueden apagar o leer todos. */
+    private fun guideSection() {
+        section(getString(R.string.settings_guide))
+        fun open(target: Class<*>) {
+            settings.save(this) // las pantallas de la guía leen los ajustes (y onResume recoge lo que cambien)
+            startActivity(android.content.Intent(this, target))
+        }
+        list.addView(GlassTheme.button(this, getString(R.string.settings_guide_welcome)) { open(TourActivity::class.java) })
+        list.addView(GlassTheme.button(this, getString(R.string.settings_guide_connect)) { open(ConnectActivity::class.java) })
+        list.addView(GlassTheme.button(this, getString(R.string.settings_guide_practice)) { open(PracticeActivity::class.java) })
+        list.addView(GlassTheme.button(this, getString(R.string.settings_guide_tips)) { showAllTips() })
+        list.addView(switch(getString(R.string.settings_show_tips), settings.showTips) { settings = settings.copy(showTips = it) })
+    }
+
+    /** Todos los consejos, también los que no se pueden detectar (docs/spec-v7-guia.md §2.7). */
+    private fun showAllTips() {
+        val text = dev.mymouse.core.guide.Tip.entries.joinToString("\n\n") { "• " + UiText.tip(this, it) }
+        android.app.AlertDialog.Builder(this)
+            .setTitle(R.string.settings_guide_tips)
+            .setMessage(text)
+            .setPositiveButton(R.string.guide_close, null)
+            .show()
     }
 
     // ---- Tema (docs/spec-v4.8-temas.md §3) ----
@@ -362,6 +389,14 @@ class SettingsActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // Las pantallas de la guía cambian la conexión y el progreso: se recogen para no pisarlos al guardar.
+        val disk = AppSettings.load(this)
+        val connectionChanged = disk.connection != settings.connection
+        settings = settings.copy(
+            connection = disk.connection, guideSeen = disk.guideSeen, practiceDone = disk.practiceDone,
+            guideChallenges = disk.guideChallenges, tipsShown = disk.tipsShown,
+        )
+        if (connectionChanged) rebuildWithCrossfade()
         updatesUi.onShown()
     }
 

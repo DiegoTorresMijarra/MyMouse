@@ -152,4 +152,38 @@ object UiText {
         val failures = if (s.failures > 0) ctx.getString(R.string.stats_detail_failures, s.failures) else ""
         return ctx.getString(R.string.stats_detail, s.reportsPerSecond, ms(s.avgIntervalMs), ms(s.avgSendMs), failures)
     }
+    // ---- La guía (docs/spec-v7-guia.md §2) ----
+
+    fun tip(ctx: Context, tip: dev.mymouse.core.guide.Tip): String = ctx.getString(when (tip) {
+        dev.mymouse.core.guide.Tip.CLOSE_FINGERS -> R.string.tip_close_fingers
+        dev.mymouse.core.guide.Tip.PALM_EDGE -> R.string.tip_palm_edge
+        dev.mymouse.core.guide.Tip.TRY_PRACTICE -> R.string.tip_try_practice
+        dev.mymouse.core.guide.Tip.SCROLL_TOGETHER -> R.string.tip_scroll_together
+        dev.mymouse.core.guide.Tip.POINTER_PRECISION -> R.string.tip_pointer_precision
+    })
+
+    fun challenge(ctx: Context, c: dev.mymouse.core.guide.Challenge): String = ctx.getString(when (c) {
+        dev.mymouse.core.guide.Challenge.MOVE -> R.string.challenge_move
+        dev.mymouse.core.guide.Challenge.CLICK -> R.string.challenge_click
+        dev.mymouse.core.guide.Challenge.RIGHT_CLICK -> R.string.challenge_right_click
+        dev.mymouse.core.guide.Challenge.SCROLL -> R.string.challenge_scroll
+        dev.mymouse.core.guide.Challenge.DRAG -> R.string.challenge_drag
+        dev.mymouse.core.guide.Challenge.ZOOM -> R.string.challenge_zoom
+        dev.mymouse.core.guide.Challenge.THREE_FINGERS -> R.string.challenge_three
+        dev.mymouse.core.guide.Challenge.FOUR_FINGERS -> R.string.challenge_four
+        dev.mymouse.core.guide.Challenge.SHAPE -> R.string.challenge_shape
+    })
+
+    /** Cómo se supera el reto, en una frase. */
+    fun challengeHint(ctx: Context, c: dev.mymouse.core.guide.Challenge): String = ctx.getString(when (c) {
+        dev.mymouse.core.guide.Challenge.MOVE -> R.string.hint_move
+        dev.mymouse.core.guide.Challenge.CLICK -> R.string.hint_click
+        dev.mymouse.core.guide.Challenge.RIGHT_CLICK -> R.string.hint_right_click
+        dev.mymouse.core.guide.Challenge.SCROLL -> R.string.hint_scroll
+        dev.mymouse.core.guide.Challenge.DRAG -> R.string.hint_drag
+        dev.mymouse.core.guide.Challenge.ZOOM -> R.string.hint_zoom
+        dev.mymouse.core.guide.Challenge.THREE_FINGERS -> R.string.hint_three
+        dev.mymouse.core.guide.Challenge.FOUR_FINGERS -> R.string.hint_four
+        dev.mymouse.core.guide.Challenge.SHAPE -> R.string.hint_shape
+    })
 }

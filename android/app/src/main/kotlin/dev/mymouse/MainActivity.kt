@@ -235,6 +235,9 @@ class MainActivity : Activity() {
         connection.start()
         applySettings()
         applyLayout()
+        if (!settings.guideSeen) { // la primera vez, la bienvenida se abre sola (docs/spec-v7-guia.md §2)
+            startActivity(Intent(this, TourActivity::class.java))
+        }
         Flavor.updates.onShown(this, updateListener)
         // Fijar la app cuando ya está en primer plano (llamarlo antes puede fallar).
         if (mode == Mode.LOCKED) root.post { startLock() } else scheduleAutoRelock()
@@ -320,6 +323,8 @@ class MainActivity : Activity() {
         trackpad.shapeStore = shapes
         trackpad.interpreter = buildEngine()
         trackpad.showCheatSheet = settings.showCheatSheet
+        trackpad.tipCenter = dev.mymouse.core.guide.TipCenter(settings.tipsShown, settings.showTips) // consejos al vuelo
+        trackpad.onTipShown = { tip -> settings = settings.copy(tipsShown = settings.tipsShown + tip).also { it.save(this) } }
         phoneGestureList()?.let { trackpad.hostGestureList = it } // el editor de "Acciones por Bluetooth" pudo cambiarlas
         if (connectionType == AppSettings.Connection.BLUETOOTH && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             (connection as? BluetoothHidTransport)?.intervalMs = settings.bluetoothIntervalMs.toLong()

@@ -16,6 +16,9 @@ import android.view.View
 import dev.mymouse.core.gesture.OutputAction
 import dev.mymouse.core.gesture.TouchInput
 import dev.mymouse.core.gesture.TrackpadEngine
+import dev.mymouse.core.guide.Tip
+import dev.mymouse.core.guide.TipCenter
+import dev.mymouse.core.guide.TipDetector
 import dev.mymouse.core.protocol.GestureStatus
 import dev.mymouse.core.protocol.SystemGestureCommand
 
@@ -136,8 +139,36 @@ class TrackpadView(
     /** ¿Puede el destino hacer los gestos de 3 dedos de Windows? Si no (sin conexión), solo se anotan en depuración. */
     var systemGesturesAvailable: () -> Boolean = { true }
 
+    // ---- Consejos al vuelo (docs/spec-v7-guia.md §2.7) ----
+
+    /** Qué consejos ya salieron y si se muestran; null = sin consejos (p. ej. en el asistente de emparejado). */
+    var tipCenter: TipCenter? = null
+
+    /** En la zona de práctica no se sugiere "prueba la zona de práctica". */
+    var inPractice = false
+
+    /** Un consejo se acaba de mostrar: la pantalla guarda que ya salió. */
+    var onTipShown: (Tip) -> Unit = {}
+
+    private var tipDetector: TipDetector? = null
+    private var tipText: String? = null
+    private var tipUntil = 0L
+    private val tipPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = GlassTheme.TEXT
+        textSize = 15 * resources.displayMetrics.density
+    }
+
+    private fun offerTip(tip: Tip) {
+        val shown = tipCenter?.offer(tip, inPractice) ?: return
+        tipText = UiText.tip(context, shown)
+        tipUntil = SystemClock.uptimeMillis() + TIP_MS
+        invalidate()
+        onTipShown(shown)
+    }
+
     /** Envía al PC y, si el modo depuración está activo, lo anota. */
     private fun emit(action: OutputAction) {
+        tipDetector?.onOutput(action)?.let(::offerTip)
         send(action)
         debugOverlay?.onAction(action, SystemClock.uptimeMillis())
         when (action) {
@@ -284,6 +315,7 @@ class TrackpadView(
         val debug = debugOverlay
         for (input in toInputs(event)) {
             debug?.onTouch(input)
+            tipDetector?.onTouch(input)?.let(::offerTip)
             interpreter.onTouch(input).forEach(::emit)
         }
         scheduleTick()
@@ -328,6 +360,8 @@ class TrackpadView(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         interpreter.setArea(w.toFloat(), h.toFloat()) // para normalizar el trazo que se envía al PC
+        val dpi = resources.displayMetrics.xdpi.takeIf { it > 0f } ?: resources.displayMetrics.densityDpi.toFloat()
+        tipDetector = TipDetector(dpi / 25.4f, w.toFloat(), h.toFloat()) // los umbrales de los consejos van en milímetros
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -379,6 +413,11 @@ class TrackpadView(
             canvas.drawText(text, width / 2f, cy, resultPaint)
             postInvalidateDelayed(resultUntil - now)
         }
+        val tip = tipText
+        if (tip != null && now < tipUntil) {
+            drawTip(canvas, tip)
+            postInvalidateDelayed(tipUntil - now)
+        }
         if (framed && !gestureMode) {
             val inset = framePaint.strokeWidth / 2
             canvas.drawRoundRect(inset, inset, width - inset, height - inset, panelRadius, panelRadius, framePaint)
@@ -394,6 +433,25 @@ class TrackpadView(
         if (onStatusDotTap != null) canvas.drawCircle(width - 16 * density, 16 * density, r + 4 * density, framePaint) // se puede tocar
     }
 
+    /** El consejo: una tarjeta con el texto en varias líneas, arriba del trackpad. */
+    private fun drawTip(canvas: Canvas, text: String) {
+        val pad = 14 * density
+        val maxW = (width - 48 * density).toInt().coerceAtLeast(100)
+        val layout = android.text.StaticLayout.Builder.obtain(text, 0, text.length, tipPaint, maxW).build()
+        val left = (width - layout.width) / 2f
+        val top = 36 * density
+        val card = RectF(left - pad, top - pad / 2, left + layout.width + pad, top + layout.height + pad / 2)
+        resultBg.color = GlassTheme.panelSolid
+        canvas.drawRoundRect(card, 12 * density, 12 * density, resultBg)
+        framePaint.color = GlassTheme.accent
+        canvas.drawRoundRect(card, 12 * density, 12 * density, framePaint)
+        framePaint.color = GlassTheme.BORDER
+        canvas.save()
+        canvas.translate(left, top)
+        layout.draw(canvas)
+        canvas.restore()
+    }
+
     /** Primer mensaje de cada gesto de 3 dedos (el cambio de app envía varios). */
     private fun SystemGestureCommand.isStart() =
         this == SystemGestureCommand.TASK_VIEW || this == SystemGestureCommand.SHOW_DESKTOP ||
@@ -401,6 +459,7 @@ class TrackpadView(
 
     private companion object {
         const val RESULT_MS = 1_500L
+        const val TIP_MS = 6_000L
     }
 
     override fun onDetachedFromWindow() {

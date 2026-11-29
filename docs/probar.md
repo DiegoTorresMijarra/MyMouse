@@ -121,6 +121,16 @@ Comprobar:
 - **Aviso cruzado:** por cable, si el móvil y el PC tienen versiones distintas, el que va por detrás lo dice.
 - Las búsquedas automáticas se apagan en ⚙ (PC) y en Ajustes → Actualizaciones (móvil).
 
+## La guía (v7.1)
+
+1. **Primera vez:** borra los datos de la app (o instala de cero) y ábrela: tiene que salir sola la bienvenida de 4 pantallas. «Saltar» la cierra y no vuelve a salir sola.
+2. **Ajustes → Guía:** cada botón abre su parte (Bienvenida, Cómo conectar, Zona de práctica, Consejos). «Restablecer valores» no borra lo visto.
+3. **Bluetooth:** con el PC con el Bluetooth encendido, sigue el asistente sin salir de la app. Tiene que pasar solo de «esperando» a la prueba cuando Windows conecte, y el cursor tiene que moverse en el recuadro.
+4. **App del PC:** con el Bluetooth conectado, «Escríbelo en el PC por mí» abre el navegador del PC con la página de la release.
+5. **USB:** activa las opciones de desarrollador y la depuración USB (cada paso avanza solo) y conecta el cable con la app del PC abierta.
+6. **Práctica:** sin PC, supera los 9 retos (el de la forma solo sale si hay formas activadas). Al acabar sale la enhorabuena.
+7. **Consejos:** pon dos dedos muy juntos, o apoya la palma en el borde mientras haces un gesto: sale el aviso una vez y no repite.
+
 ## Qué anotar si algo falla
 - Versión del móvil y del PC, y la última con la que funcionaba.
 - Qué hiciste, qué pasó y qué esperabas.
