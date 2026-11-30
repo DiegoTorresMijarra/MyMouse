@@ -12,6 +12,7 @@ Cada fase es una release que se cierra antes de empezar la siguiente.
 | **v7.0** | Textos traducibles (español e inglés) y dos variantes de la app: Play y GitHub | Sin cambios visibles salvo el idioma |
 | **v7.1** | La guía: bienvenida, conexión, práctica y consejos | La guía completa |
 | **v7.2** | Modo demo, material de la ficha de Play y primera subida a Play (test cerrado) | Lista para Play |
+| **v7.3** | Ajustes de la guía tras probar la v7.2.1 en el móvil (§3.6) | Guía más clara y asistente de Bluetooth arreglado |
 
 ---
 
@@ -203,6 +204,14 @@ Todo en `store/` (en inglés y español), versionado:
 2. `tools/demo/record.ps1` produce un vídeo lado a lado.
 3. `store/` tiene todo el material de §3.3 en los dos idiomas.
 4. El AAB `play` está subido a un test cerrado.
+
+### 3.6. v7.3: ajustes tras probar la guía en el móvil
+- **Práctica con pasos numerados:** los retos compuestos (clic, clic derecho, arrastrar, 3 y 4 dedos) se explican en pasos, cada uno con un número y un color (verde, amarillo, azul) que es el del elemento del escritorio al que se refiere (por ejemplo, arrastrar: 1 verde en el icono, 2 amarillo en la carpeta). Los retos simples tienen un solo paso. Los colores son fijos y claros, con un halo oscuro, y cada paso lleva además su número, así que se leen con cualquier tema y acento. La lógica de los pasos está en `core` (`PracticeStep`, `PracticeDesktop.stepsOf`).
+- **Pista en el trackpad de la práctica:** "Zona de ratón: usa aquí tus dedos", en cursiva y gris, que no captura toques, se desvanece al tocar y vuelve unos segundos después de levantar los dedos.
+- **3 dedos opcional:** en muchos Android el sistema se queda con los gestos de 3 dedos y la app no los recibe. El reto lleva un aviso y un botón "Saltar este reto", no cuenta para dar la práctica por completada (`Challenge.optional`, `Challenge.required`) y se puede volver a pedir tocándolo. Ningún consejo ni el modo demo dependen de 3 dedos.
+- **Bienvenida:** la acción principal ("Siguiente" / "Elegir cómo conectar") ocupa su fila a todo el ancho y debajo van "Atrás" y "Saltar" a partes iguales; en todas las páginas están en el mismo sitio.
+- **Ajustes → Guía:** los botones van en una rejilla adaptable (`AdaptiveGrid`): 2 columnas en vertical, más en horizontal o en tableta, todos del mismo tamaño. Los carruseles de Tema y acentos se difuminan en los bordes y los nombres largos se recortan con "…".
+- **Asistentes de conexión:** el paso lo decide `core` (`ConnectionWizard`) con hechos reales. El de Bluetooth guarda el transporte Bluetooth al empezar a emparejar y al conectar (antes solo al pulsar "Sí" en la prueba final), pide el perfil HID de nuevo si el Bluetooth estaba apagado, enseña el estado real del transporte y, tras un primer emparejado sin enlace HID, conecta desde el móvil. El de USB guarda USB al conectar y ya no muestra "está tardando" nada más abrirse con todo activado.
 
 ---
 
