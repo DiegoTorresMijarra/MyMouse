@@ -24,6 +24,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RadioButton
@@ -335,6 +336,9 @@ object GlassTheme {
 
         val view: View
 
+        /** El hueco de la derecha de la barra: lleva el icono de la app; una pantalla puede vaciarlo y poner su propia acción. */
+        val barEnd = FrameLayout(activity)
+
         /** El ScrollView de la pantalla (null si no es desplazable), para llevar la vista a una tarjeta. */
         var scrollView: ScrollView? = null
             private set
@@ -354,13 +358,14 @@ object GlassTheme {
                     text(activity, title, 20f, TEXT, bold = true).apply { setPadding(dpi(activity, 12f), 0, 0, 0) },
                     LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
                 )
-                // El icono de la app, el mismo dibujo del lanzador (docs/spec-v4.7-universo.md §3.3).
-                addView(
+                // El icono de la app, el mismo dibujo del lanzador (docs/spec-v4.7-universo.md §3.3); una pantalla puede cambiarlo por su acción.
+                addView(barEnd, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                barEnd.addView(
                     ImageView(activity).apply {
                         setImageResource(R.drawable.ic_app_logo)
                         contentDescription = "MyMouse"
                     },
-                    LinearLayout.LayoutParams(dpi(activity, 28f), dpi(activity, 28f)),
+                    FrameLayout.LayoutParams(dpi(activity, 28f), dpi(activity, 28f), Gravity.CENTER_VERTICAL),
                 )
             }
             val root = LinearLayout(activity).apply {
@@ -412,13 +417,29 @@ object GlassTheme {
     @SuppressLint("ViewConstructor")
     class IconButton(
         context: Context,
-        private val kind: Kind,
+        kind: Kind,
         private val circle: Boolean = true,
         private val label: String? = null,
         /** Borde con el acento del tema (el aviso de actualización). */
-        private val highlight: Boolean = false,
+        highlight: Boolean = false,
+        /** Lado del botón (por defecto 44 dp; el objetivo táctil mínimo es 48). */
+        private val sizeDp: Float = 44f,
+        /** Margen transparente alrededor del círculo (cuenta para el toque, no se dibuja): un icono pequeño con objetivo táctil grande. */
+        private val insetDp: Float = 0f,
     ) : View(context) {
-        enum class Kind { BACK, SLIDERS, LOCK, POWER, CLOSE, UPDATE }
+        enum class Kind { BACK, SLIDERS, LOCK, POWER, CLOSE, UPDATE, PLAY, REPEAT, NEXT }
+
+        var kind: Kind = kind
+            set(value) {
+                field = value
+                invalidate()
+            }
+
+        var highlight: Boolean = highlight
+            set(value) {
+                field = value
+                invalidate()
+            }
 
         private val d = resources.displayMetrics.density
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ELEVATED }
@@ -435,6 +456,8 @@ object GlassTheme {
             strokeJoin = Paint.Join.ROUND
         }
         private val rect = RectF()
+        private val triangle = Path()
+        private val glyph = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = TEXT
             textSize = 14 * d
@@ -446,10 +469,10 @@ object GlassTheme {
         }
 
         /** Ancho de la píldora con texto: margen, icono, hueco, texto, margen. */
-        private fun pillWidth(): Int = label?.let { (14 * d + 20 * d + 8 * d + textPaint.measureText(it) + 16 * d).toInt() } ?: (44 * d).toInt()
+        private fun pillWidth(): Int = label?.let { (14 * d + 20 * d + 8 * d + textPaint.measureText(it) + 16 * d).toInt() } ?: (sizeDp * d).toInt()
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val size = (44 * d).toInt()
+            val size = (sizeDp * d).toInt()
             setMeasuredDimension(resolveSize(pillWidth(), widthMeasureSpec), resolveSize(size, heightMeasureSpec))
         }
 
@@ -459,8 +482,14 @@ object GlassTheme {
         }
 
         override fun onDraw(canvas: Canvas) {
-            val w = width.toFloat()
-            val h = height.toFloat()
+            val inset = insetDp * d
+            canvas.save()
+            canvas.translate(inset, inset)
+            drawIcon(canvas, width - 2 * inset, height - 2 * inset)
+            canvas.restore()
+        }
+
+        private fun drawIcon(canvas: Canvas, w: Float, h: Float) {
             val s: Float
             val x0: Float
             ring.color = if (highlight) accent else BORDER
@@ -519,6 +548,34 @@ object GlassTheme {
                     canvas.drawLine(x(0.15f), y(0.4f), x(0.5f), y(0.75f), line)
                     canvas.drawLine(x(0.85f), y(0.4f), x(0.5f), y(0.75f), line)
                     canvas.drawLine(x(0.05f), y(1f), x(0.95f), y(1f), line)
+                }
+                Kind.PLAY -> { // triángulo de reproducir, relleno
+                    triangle.reset()
+                    triangle.moveTo(x(0.15f), y(0f))
+                    triangle.lineTo(x(1f), y(0.5f))
+                    triangle.lineTo(x(0.15f), y(1f))
+                    triangle.close()
+                    glyph.color = line.color
+                    canvas.drawPath(triangle, glyph)
+                    canvas.drawPath(triangle, line)
+                }
+                Kind.REPEAT -> { // flecha circular: un arco casi entero con la punta al final
+                    rect.set(x(0.05f), y(0.05f), x(0.95f), y(0.95f))
+                    canvas.drawArc(rect, -60f, 290f, false, line)
+                    // La punta, en el extremo del arco (a -60º): el giro llega hasta ahí en sentido antihorario.
+                    canvas.drawLine(x(0.725f), y(0.11f), x(0.82f), y(0.37f), line)
+                    canvas.drawLine(x(0.725f), y(0.11f), x(1f), y(0.06f), line)
+                }
+                Kind.NEXT -> { // saltar: triángulo y barra
+                    triangle.reset()
+                    triangle.moveTo(x(0f), y(0f))
+                    triangle.lineTo(x(0.78f), y(0.5f))
+                    triangle.lineTo(x(0f), y(1f))
+                    triangle.close()
+                    glyph.color = line.color
+                    canvas.drawPath(triangle, glyph)
+                    canvas.drawPath(triangle, line)
+                    canvas.drawLine(x(1f), y(0f), x(1f), y(1f), line)
                 }
             }
         }

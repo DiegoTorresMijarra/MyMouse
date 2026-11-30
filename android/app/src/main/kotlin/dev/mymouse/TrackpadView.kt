@@ -155,7 +155,39 @@ class TrackpadView(
         }
     private val ghostPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
+    /**
+     * Bandas del trackpad que tapan los controles (arriba) y el prompter (abajo) en la zona de práctica: la plantilla, los dedos fantasma
+     * y los avisos se colocan en el hueco que queda entre las dos, para que nada del gesto quede debajo.
+     */
+    var insetTop = 0
+        set(value) {
+            field = value
+            templateCache = null
+            invalidate()
+        }
+    var insetBottom = 0
+        set(value) {
+            field = value
+            templateCache = null
+            invalidate()
+        }
+
+    /** Alto del hueco libre (el que usan la demo y la plantilla). */
+    val freeHeight: Int get() = (height - insetTop - insetBottom).coerceAtLeast(1)
+
+    /** Se avisa cuando empieza (true) o acaba (false) un toque en el trackpad: el prompter se atenúa mientras se toca. */
+    var onTouching: ((Boolean) -> Unit)? = null
+
+    /** false = sin el punto de estado ni la cifra del enlace (donde los controles ocupan esa esquina). */
+    var showStatusDot = true
+        set(value) {
+            field = value
+            invalidate()
+        }
+
     private fun drawGhostFingers(canvas: Canvas) {
+        canvas.save()
+        canvas.translate(0f, insetTop.toFloat())
         ghostPaint.color = GlassTheme.accent
         for (p in ghostFingers.values) {
             ghostPaint.alpha = 70
@@ -163,6 +195,7 @@ class TrackpadView(
             ghostPaint.alpha = 220
             canvas.drawCircle(p.x, p.y, 13 * density, ghostPaint)
         }
+        canvas.restore()
     }
 
     /**
@@ -216,9 +249,9 @@ class TrackpadView(
 
     private fun template(): List<GestureDemos.Segment> {
         val c = templateChallenge ?: return emptyList()
-        val size = width to height
+        val size = width to freeHeight
         templateCache?.let { if (templateCacheSize == size) return it }
-        return GestureDemos.template(c, width.toFloat(), height.toFloat()).also {
+        return GestureDemos.template(c, width.toFloat(), freeHeight.toFloat()).also {
             templateCache = it
             templateCacheSize = size
         }
@@ -377,7 +410,7 @@ class TrackpadView(
         hintPaint.alpha = (200 * fade).toInt()
         val layout = hintLayout ?: return
         canvas.save()
-        canvas.translate((width - layout.width) / 2f, (height - layout.height) / 2f)
+        canvas.translate((width - layout.width) / 2f, insetTop + (freeHeight - layout.height) / 2f)
         layout.draw(canvas)
         canvas.restore()
         if (fade < 1f) postInvalidateOnAnimation()
@@ -539,6 +572,10 @@ class TrackpadView(
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!acceptsTouch) return true
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> onTouching?.invoke(true)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> onTouching?.invoke(false)
+        }
         if (padHint != null) trackHintTouch(event)
         if (templateChallenge != null) trackTemplateTouch(event)
         if (event.actionMasked == MotionEvent.ACTION_DOWN && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -646,7 +683,7 @@ class TrackpadView(
         if (text != null && now < resultUntil) {
             resultPaint.color = if (resultOk) GlassTheme.GREEN else GlassTheme.AMBER
             val tw = resultPaint.measureText(text)
-            val cy = height * 0.82f
+            val cy = insetTop + freeHeight * 0.82f
             canvas.drawRoundRect(
                 width / 2f - tw / 2 - 16 * density, cy - 30 * density, width / 2f + tw / 2 + 16 * density, cy + 14 * density,
                 12 * density, 12 * density, resultBg.apply { color = GlassTheme.panelSolid },
@@ -659,7 +696,12 @@ class TrackpadView(
             postInvalidateDelayed(resultUntil - now)
         }
         if (padHint != null && !gestureMode) drawPadHint(canvas, now)
-        if (templateChallenge != null && ghostFingers.isEmpty()) drawTemplate(canvas, now)
+        if (templateChallenge != null && ghostFingers.isEmpty()) {
+            canvas.save()
+            canvas.translate(0f, insetTop.toFloat())
+            drawTemplate(canvas, now)
+            canvas.restore()
+        }
         if (ghostFingers.isNotEmpty()) drawGhostFingers(canvas)
         val tip = tipText
         if (tip != null && now < tipUntil) {
@@ -670,6 +712,7 @@ class TrackpadView(
             val inset = framePaint.strokeWidth / 2
             canvas.drawRoundRect(inset, inset, width - inset, height - inset, panelRadius, panelRadius, framePaint)
         }
+        if (!showStatusDot) return
         // Indicador discreto de estado: verde = conectado, gris = desconectado.
         statusPaint.color = if (connected) GlassTheme.GREEN else GlassTheme.TEXT_TERTIARY
         val r = 5 * density
@@ -687,7 +730,7 @@ class TrackpadView(
         val maxW = (width - 48 * density).toInt().coerceAtLeast(100)
         val layout = android.text.StaticLayout.Builder.obtain(text, 0, text.length, tipPaint, maxW).build()
         val left = (width - layout.width) / 2f
-        val top = 36 * density
+        val top = 36 * density + insetTop
         val card = RectF(left - pad, top - pad / 2, left + layout.width + pad, top + layout.height + pad / 2)
         resultBg.color = GlassTheme.panelSolid
         canvas.drawRoundRect(card, 12 * density, 12 * density, resultBg)

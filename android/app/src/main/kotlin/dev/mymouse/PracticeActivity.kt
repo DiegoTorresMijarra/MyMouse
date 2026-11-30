@@ -9,11 +9,11 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
-import android.widget.HorizontalScrollView
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -25,6 +25,8 @@ import dev.mymouse.core.guide.GestureDemos
 import dev.mymouse.core.guide.PracticeDesktop
 import dev.mymouse.core.guide.PracticeFlow
 import dev.mymouse.core.guide.PracticePhase
+import dev.mymouse.core.guide.Prompter
+import dev.mymouse.core.guide.PrompterStatus
 import dev.mymouse.core.guide.StepProgress
 import dev.mymouse.core.guide.StepState
 import dev.mymouse.core.guide.TipCenter
@@ -32,14 +34,17 @@ import dev.mymouse.core.protocol.GestureListEntry
 import dev.mymouse.core.protocol.Message
 
 /**
- * «¿Cómo funciona MyMouse?» (docs/spec-v7-guia.md §2.6 y §2.8): un escritorio simulado dentro del móvil, sin PC.
- * Arriba el monitor en miniatura ([DesktopView]); abajo el trackpad de verdad ([TrackpadView] con el mismo `TrackpadEngine`), conectado
- * a un destino falso (el [PracticeDesktop]). Qué evento supera cada gesto lo decide `core`; aquí solo se dibuja.
+ * «¿Cómo funciona MyMouse?» (docs/spec-v7-guia.md §2.6, §2.8 y §3.8): un escritorio simulado dentro del móvil, sin PC.
+ * La pantalla se reparte a partes iguales: el monitor en miniatura ([DesktopView]) y el trackpad de verdad ([TrackpadView] con el mismo
+ * `TrackpadEngine`), conectado a un destino falso (el [PracticeDesktop]). Qué evento supera cada gesto lo decide `core`; aquí solo se dibuja.
  *
- * v7.4: cada gesto tiene una demo (botón Play): dedos fantasma sobre el trackpad y su efecto en un escritorio de mentira
- * ([DemoRunner]); al acabar le toca al usuario, con la plantilla del gesto sobre el trackpad. El orden de los pasos lo lleva
- * [PracticeFlow] (Intro → Demo → Turno del usuario → Hecho o Saltado, con Atrás, Repetir y Siguiente); esta clase solo lo dibuja.
- * El reto de 3 dedos sigue siendo opcional y lleva su aviso: el sistema puede quedarse con esos gestos.
+ * v7.4: cada gesto tiene una demo (Play): dedos fantasma sobre el trackpad y su efecto en un escritorio de mentira ([DemoRunner]); al
+ * acabar le toca al usuario, con la plantilla del gesto sobre el trackpad. El orden lo lleva [PracticeFlow]. El reto de 3 dedos sigue
+ * siendo opcional y lleva su aviso.
+ *
+ * v7.5: los controles (Atrás, Play/Repetir, Saltar/Siguiente) son tres iconos pequeños arriba a la derecha del trackpad; el texto
+ * (estado y pasos) es un prompter abajo del trackpad (qué enseña lo decide [Prompter]); y la lista de gestos es una bandeja que se
+ * despliega sobre el escritorio desde el botón «+ gesto» de la barra de título.
  */
 class PracticeActivity : Activity() {
 
@@ -48,20 +53,24 @@ class PracticeActivity : Activity() {
     private lateinit var flow: PracticeFlow
     private lateinit var desktopView: DesktopView
     private lateinit var trackpad: TrackpadView
+    private lateinit var topFrame: FrameLayout
+    private lateinit var padFrame: FrameLayout
+    private lateinit var prompter: LinearLayout
+    private lateinit var promptStatus: TextView
     private lateinit var stepsBox: LinearLayout
-    private lateinit var titleText: TextView
-    private lateinit var statusText: TextView
     private lateinit var noteText: TextView
-    private lateinit var details: ScrollView
-    private lateinit var chips: LinearLayout
-    private lateinit var controls: LinearLayout
-    private lateinit var panel: LinearLayout
-    private lateinit var backButton: Button
-    private lateinit var playButton: Button
-    private lateinit var moveOnButton: Button
+    private lateinit var chipText: TextView
+    private lateinit var tray: ScrollView
+    private lateinit var trayGrid: FlowLayout
+    private lateinit var scrim: View
+    private lateinit var backButton: GlassTheme.IconButton
+    private lateinit var playButton: GlassTheme.IconButton
+    private lateinit var moveOnButton: GlassTheme.IconButton
     private lateinit var screen: GlassTheme.Screen
+    private var congrats: View? = null
     private var keepPracticing = false
     private var shownSteps: Pair<Challenge, List<StepProgress>>? = null
+    private var shownFocus = -1
     private val density get() = resources.displayMetrics.density
 
     // La demo en curso: el escritorio que la dibuja sustituye al del usuario mientras dura.
@@ -89,47 +98,12 @@ class PracticeActivity : Activity() {
         val allSaved = Challenge.required(shapesEnabled).all { it in saved }
         desktop = PracticeDesktop(shapesEnabled, initiallyDone = if (allSaved) emptySet() else saved)
         flow = PracticeFlow(desktop.challenges, desktop.done, start = savedInstanceState?.getString(KEY_CHALLENGE)?.let { id -> Challenge.entries.firstOrNull { it.id == id } })
+        keepPracticing = savedInstanceState?.getBoolean(KEY_KEEP_PRACTISING) ?: false
 
         val landscape = resources.displayMetrics.widthPixels > resources.displayMetrics.heightPixels
-        val screenHeight = resources.displayMetrics.heightPixels
 
         screen = GlassTheme.Screen(this, getString(R.string.prac_title), scrollable = false)
         desktopView = DesktopView(this, desktop)
-        titleText = GlassTheme.text(this, "", 16f, GlassTheme.TEXT, bold = true)
-        statusText = GlassTheme.text(this, "", 14f, GlassTheme.TEXT_SECONDARY)
-        noteText = GlassTheme.text(this, "", 12f, GlassTheme.AMBER).apply { setPadding(0, (8 * density).toInt(), 0, 0) }
-        stepsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        // Título, estado, pasos y aviso del gesto: con tope de altura (si no, en móviles bajos se comerían el trackpad) y desplazables.
-        details = CappedScrollView(this, (screenHeight * (if (landscape) 0.25f else 0.24f)).toInt()).apply {
-            isVerticalScrollBarEnabled = false
-            addView(LinearLayout(this@PracticeActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(titleText)
-                addView(statusText, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (2 * density).toInt() })
-                addView(stepsBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (6 * density).toInt() })
-                addView(noteText)
-            })
-        }
-        // Los controles, fuera del scroll: siempre a la vista. Atrás · Play/Repetir · Saltar o Siguiente.
-        backButton = controlButton(getString(R.string.prac_back)) { goBack() }
-        playButton = controlButton("") { playDemo() }
-        moveOnButton = controlButton("") { moveOn() }
-        controls = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(backButton)
-            addView(playButton)
-            addView(moveOnButton)
-        }
-        panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GlassTheme.cardDrawable(this@PracticeActivity)
-            val p = (12 * density).toInt()
-            setPadding(p, p, p, p)
-            addView(HorizontalScrollView(this@PracticeActivity).apply { isHorizontalScrollBarEnabled = false; addView(chips) })
-            addView(details, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (8 * density).toInt() })
-            addView(controls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (4 * density).toInt() })
-        }
 
         val engineConfig = settings.trackpadConfig().copy(windowsGestures = true) // los retos de 3 dedos se tienen que poder superar
         val recognizer = if (shapesEnabled) shapes.recognizer(minSizePx = 40 * density) else null
@@ -137,35 +111,162 @@ class PracticeActivity : Activity() {
             connected = true
             showCheatSheet = false
             framed = true
+            showStatusDot = false // esa esquina es de los controles
             shapeStore = shapes
             hostGestureList = Message.GestureList("", shapes.enabled.map { GestureListEntry(it, "", false) })
             tipCenter = TipCenter(settings.tipsShown, settings.showTips)
             inPractice = true
+            insetTop = (CONTROLS_DP * density).toInt()
             onTipShown = { tip -> updateSettings { it.copy(tipsShown = it.tipsShown + tip) } }
+            onTouching = { touching ->
+                prompter.animate().alpha(if (touching) PROMPTER_TOUCH_ALPHA else 1f).setDuration(120).start() // el prompter se aparta mientras se toca
+                if (touching && tray.visibility == View.VISIBLE) closeTray()
+            }
         }
+
+        buildTopFrame()
+        buildPadFrame()
+        buildChip()
 
         val m = (8 * density).toInt()
         if (landscape) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            left.addView(desktopView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-            left.addView(panel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = m })
-            row.addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
-            row.addView(trackpad, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = m })
+            row.addView(topFrame, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+            row.addView(padFrame, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = m })
             screen.content.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         } else {
-            val maxDesktop = (screenHeight * 0.26f).toInt()
-            screen.content.addView(desktopView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxDesktop))
-            screen.content.addView(panel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = m })
-            screen.content.addView(trackpad, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = m })
+            screen.content.addView(topFrame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            screen.content.addView(padFrame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = m })
         }
         refreshPanel()
         screen.setContentView()
+        if (savedInstanceState?.getBoolean(KEY_TRAY) == true) openTray()
+    }
+
+    /** La mitad del escritorio: el monitor simulado, y encima la enhorabuena (al acabar) y la bandeja de gestos con su telón. */
+    private fun buildTopFrame() {
+        topFrame = FrameLayout(this)
+        topFrame.addView(desktopView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        // El telón recoge los toques fuera de la bandeja y la pliega.
+        scrim = View(this).apply {
+            visibility = View.GONE
+            setBackgroundColor(0x66000000)
+            setOnClickListener { closeTray() }
+        }
+        topFrame.addView(scrim, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        trayGrid = FlowLayout(this, (6 * density).toInt())
+        tray = ScrollView(this).apply {
+            visibility = View.GONE
+            isVerticalScrollBarEnabled = false
+            val p = (10 * density).toInt()
+            setPadding(p, p, p, p)
+            clipToPadding = false
+            background = GlassTheme.rounded(this@PracticeActivity, GlassTheme.panelSolid or 0xFF000000.toInt(), GlassTheme.RADIUS_CARD, GlassTheme.BORDER)
+            addView(trayGrid)
+        }
+        val tm = (6 * density).toInt()
+        topFrame.addView(tray, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply { setMargins(tm, tm, tm, tm) })
+    }
+
+    /** La mitad del trackpad: el trackpad, el prompter abajo y los tres iconos arriba a la derecha. */
+    private fun buildPadFrame() {
+        promptStatus = GlassTheme.text(this, "", 13f, GlassTheme.TEXT_SECONDARY).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        stepsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        noteText = GlassTheme.text(this, "", 12f, GlassTheme.AMBER).apply {
+            maxLines = 3
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, (4 * density).toInt(), 0, 0)
+        }
+        // No es clicable: los toques lo atraviesan y llegan al trackpad.
+        prompter = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val p = (10 * density).toInt()
+            setPadding(p, (8 * density).toInt(), p, (6 * density).toInt())
+            background = GlassTheme.rounded(this@PracticeActivity, (GlassTheme.panelSolid and 0x00FFFFFF) or 0xE6000000.toInt(), GlassTheme.RADIUS_CARD, GlassTheme.BORDER)
+            isClickable = false
+            clipChildren = true
+            addView(promptStatus)
+            addView(stepsBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (4 * density).toInt() })
+            addView(noteText)
+        }
+
+        backButton = controlIcon(GlassTheme.IconButton.Kind.BACK, R.string.prac_back) { goBack() }
+        playButton = controlIcon(GlassTheme.IconButton.Kind.PLAY, R.string.prac_play) { playDemo() }
+        moveOnButton = controlIcon(GlassTheme.IconButton.Kind.NEXT, R.string.prac_skip) { moveOn() }
+        // La fila de controles consume sus toques: nada de lo que se pulse aquí llega al motor del trackpad.
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            isClickable = true
+            addView(backButton)
+            addView(playButton)
+            addView(moveOnButton)
+        }
+
+        padFrame = FrameLayout(this)
+        padFrame.addView(trackpad, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val pm = (8 * density).toInt()
+        padFrame.addView(prompter, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply { setMargins(pm, pm, pm, pm) })
+        padFrame.addView(controls, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply { setMargins(0, 0, (2 * density).toInt(), 0) })
+
+        // Alto fijo del prompter (así la plantilla y la demo no se mueven cuando cambia el texto): una parte del trackpad, con tope.
+        padFrame.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, orr, ob ->
+            if (b - t == ob - ot && r - l == orr - ol) return@addOnLayoutChangeListener
+            val h = b - t
+            val wanted = (h * 0.42f).coerceIn(minOf(92 * density, h * 0.5f), 132 * density).toInt()
+            val lp = prompter.layoutParams as FrameLayout.LayoutParams
+            if (lp.height != wanted) {
+                lp.height = wanted
+                prompter.layoutParams = lp
+            }
+            trackpad.insetBottom = wanted + pm * 2
+        }
+    }
+
+    /** El botón de la barra de título: «+ gesto en curso». Despliega la bandeja. */
+    private fun buildChip() {
+        chipText = GlassTheme.text(this, "", 13f, GlassTheme.TEXT, bold = true).apply {
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            maxWidth = (150 * density).toInt()
+            val h = (12 * density).toInt()
+            setPadding(h, 0, h, 0)
+            background = GlassTheme.rounded(this@PracticeActivity, GlassTheme.ELEVATED, GlassTheme.RADIUS_CHIP + 12, GlassTheme.accent)
+        }
+        // El botón mide 48 dp de alto (la píldora, 34): objetivo táctil de la guía de accesibilidad.
+        val hit = FrameLayout(this).apply {
+            minimumHeight = (48 * density).toInt()
+            isClickable = true
+            isFocusable = true
+            contentDescription = getString(R.string.prac_pick_gesture)
+            tooltipText = getString(R.string.prac_pick_gesture)
+            setOnClickListener { if (tray.visibility == View.VISIBLE) closeTray() else openTray() }
+            addView(chipText, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (34 * density).toInt(), Gravity.CENTER))
+        }
+        screen.barEnd.removeAllViews()
+        screen.barEnd.addView(hit, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    }
+
+    /** Un icono de 48 dp (círculo de 36) con su nombre al mantenerlo pulsado. */
+    private fun controlIcon(kind: GlassTheme.IconButton.Kind, nameRes: Int, onClick: () -> Unit) =
+        GlassTheme.IconButton(this, kind, sizeDp = CONTROL_DP, insetDp = 6f).apply {
+            setName(getString(nameRes))
+            setOnClickListener { onClick() }
+        }
+
+    private fun GlassTheme.IconButton.setName(name: String) {
+        contentDescription = name
+        tooltipText = name
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(KEY_CHALLENGE, flow.challenge.id)
+        outState.putBoolean(KEY_KEEP_PRACTISING, keepPracticing)
+        outState.putBoolean(KEY_TRAY, tray.visibility == View.VISIBLE)
     }
 
     override fun onPause() {
@@ -178,6 +279,53 @@ class PracticeActivity : Activity() {
         super.onDestroy()
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (tray.visibility == View.VISIBLE) closeTray() else super.onBackPressed()
+    }
+
+    // ---- Bandeja de gestos ----
+
+    private fun openTray() {
+        rebuildTray()
+        scrim.visibility = View.VISIBLE
+        tray.visibility = View.VISIBLE
+    }
+
+    private fun closeTray() {
+        scrim.visibility = View.GONE
+        tray.visibility = View.GONE
+    }
+
+    /** La rejilla de gestos con su estado: hecho (✓), saltado u opcional; el actual lleva el borde del acento. */
+    private fun rebuildTray() {
+        trayGrid.removeAllViews()
+        for (ch in desktop.challenges) {
+            val done = ch in desktop.done
+            val skipped = ch in flow.skipped
+            val label = UiText.challengeLabel(this, ch)
+            trayGrid.addView(TextView(this).apply {
+                text = when {
+                    done -> "✓ $label"
+                    skipped && !ch.optional -> getString(R.string.prac_chip_skipped, label)
+                    else -> label
+                }
+                textSize = 14f
+                setTextColor(if (done) GlassTheme.GREEN else if (skipped) GlassTheme.TEXT_TERTIARY else GlassTheme.TEXT)
+                gravity = Gravity.CENTER
+                minHeight = (44 * density).toInt() // objetivo táctil
+                val h = (14 * density).toInt()
+                setPadding(h, (6 * density).toInt(), h, (6 * density).toInt())
+                background = GlassTheme.ripple(
+                    this@PracticeActivity,
+                    GlassTheme.rounded(this@PracticeActivity, GlassTheme.ELEVATED, GlassTheme.RADIUS_CHIP + 12, if (ch == flow.challenge) GlassTheme.accent else 0),
+                    GlassTheme.RADIUS_CHIP + 12,
+                )
+                setOnClickListener { select(ch) } // tocar un gesto saltado lo vuelve a pedir
+            })
+        }
+    }
+
     // ---- Demo ----
 
     private fun playDemo() {
@@ -185,7 +333,8 @@ class PracticeActivity : Activity() {
         stopDemo()
         trackpad.cancelTouches() // lo que el usuario dejara a medias no se mezcla con la demo
         flow.play()
-        val demo = GestureDemos.build(flow.challenge, trackpad.width.toFloat(), trackpad.height.toFloat())
+        // La demo se ajusta al hueco libre del trackpad (sin los controles ni el prompter).
+        val demo = GestureDemos.build(flow.challenge, trackpad.width.toFloat(), trackpad.freeHeight.toFloat())
         runner = DemoRunner(demo).also { desktopView.desktop = it.desktop }
         demoStartMs = SystemClock.uptimeMillis()
         refreshPanel()
@@ -230,6 +379,7 @@ class PracticeActivity : Activity() {
     private fun select(c: Challenge) {
         stopDemo()
         flow.select(c)
+        closeTray()
         refreshPanel()
     }
 
@@ -250,38 +400,74 @@ class PracticeActivity : Activity() {
     /** Los pasos que se ven ahora: los de la demo mientras dura, y si no los del escritorio del usuario. */
     private fun currentSteps(): List<StepProgress> = runner?.steps() ?: desktop.stepsOf(flow.challenge)
 
-    /** Vuelve a dibujar la lista de pasos solo si algún paso ha cambiado de estado (se llama con cada evento del motor y cada fotograma). */
+    /** Vuelve a dibujar el prompter solo si algún paso ha cambiado de estado (se llama con cada evento del motor y cada fotograma). */
     private fun refreshSteps() {
         val now = flow.challenge to currentSteps()
         if (now == shownSteps) return
         shownSteps = now
-        stepsBox.removeAllViews()
-        now.second.forEachIndexed { i, progress -> stepsBox.addView(stepRow(i + 1, progress)) }
         desktopView.steps = now.second
         trackpad.templateStep = now.second.firstOrNull { it.state == StepState.CURRENT }?.step
+        refreshPrompter(now.second)
+    }
+
+    /** El prompter: la frase de estado, el paso en curso y el siguiente (atenuado), y el aviso de 3 dedos. Si cambia el paso, entra deslizándose. */
+    private fun refreshPrompter(steps: List<StepProgress>) {
+        val content = Prompter.content(
+            phase = flow.phase,
+            challenge = flow.challenge,
+            steps = steps,
+            firstTime = desktop.done.isEmpty() && flow.skipped.isEmpty(),
+            canNext = flow.canNext,
+        )
+        promptStatus.text = getString(
+            when (content.status) {
+                PrompterStatus.INTRO_FIRST -> R.string.prac_status_intro_first
+                PrompterStatus.INTRO -> R.string.prac_status_intro
+                PrompterStatus.DEMO -> R.string.prac_status_demo
+                PrompterStatus.USER_TURN -> R.string.prac_status_turn
+                PrompterStatus.DONE -> R.string.prac_status_done
+                PrompterStatus.DONE_LAST -> R.string.prac_status_done_last
+                PrompterStatus.SKIPPED -> R.string.prac_status_skipped
+            },
+        )
+        // Con el aviso de 3 dedos no cabe el paso siguiente.
+        val rows = if (content.showNote) content.steps.take(1) else content.steps
+        stepsBox.removeAllViews()
+        rows.forEachIndexed { i, s ->
+            stepsBox.addView(stepRow(s.number, s.progress).apply { if (s.progress.state != StepState.CURRENT && i > 0) alpha = NEXT_STEP_ALPHA })
+        }
+        stepsBox.visibility = if (rows.isEmpty()) View.GONE else View.VISIBLE
+        noteText.text = if (content.showNote) getString(R.string.prac_three_note_short) else ""
+        noteText.visibility = if (content.showNote) View.VISIBLE else View.GONE
+        val focus = rows.firstOrNull()?.number ?: -1
+        if (focus != shownFocus && shownFocus != -1 && rows.isNotEmpty()) {
+            stepsBox.translationY = 14 * density
+            stepsBox.animate().translationY(0f).setDuration(180).start()
+        }
+        shownFocus = focus
     }
 
     private fun stepRow(number: Int, progress: StepProgress): View {
         val color = StepPalette.color(progress.step.color)
         val badge = TextView(this).apply {
             gravity = Gravity.CENTER
-            textSize = 13f
+            textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             text = if (progress.state == StepState.DONE) "✓" else number.toString()
             when (progress.state) {
                 StepState.CURRENT -> {
                     setTextColor(StepPalette.ON_COLOR)
-                    background = GlassTheme.rounded(this@PracticeActivity, color, 11f)
+                    background = GlassTheme.rounded(this@PracticeActivity, color, 10f)
                 }
 
                 StepState.DONE -> {
                     setTextColor(StepPalette.ON_COLOR)
-                    background = GlassTheme.rounded(this@PracticeActivity, (color and 0x00FFFFFF) or 0xB3000000.toInt(), 11f)
+                    background = GlassTheme.rounded(this@PracticeActivity, (color and 0x00FFFFFF) or 0xB3000000.toInt(), 10f)
                 }
 
                 StepState.PENDING -> {
                     setTextColor(color)
-                    background = GlassTheme.rounded(this@PracticeActivity, Color.TRANSPARENT, 11f, color)
+                    background = GlassTheme.rounded(this@PracticeActivity, Color.TRANSPARENT, 10f, color)
                 }
             }
         }
@@ -289,60 +475,30 @@ class PracticeActivity : Activity() {
             this, UiText.step(this, progress.step), 14f,
             if (progress.state == StepState.CURRENT) GlassTheme.TEXT else GlassTheme.TEXT_SECONDARY,
             bold = progress.state == StepState.CURRENT,
-        )
+        ).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        }
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, (3 * density).toInt(), 0, (3 * density).toInt())
-            val size = (22 * density).toInt()
-            addView(badge, LinearLayout.LayoutParams(size, size).apply { marginEnd = (10 * density).toInt() })
+            setPadding(0, (2 * density).toInt(), 0, (2 * density).toInt())
+            val size = (20 * density).toInt()
+            addView(badge, LinearLayout.LayoutParams(size, size).apply { marginEnd = (8 * density).toInt() })
             addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
     }
 
-    /** Un botón de la fila de controles: los tres del mismo ancho y sin cortarse en vertical ni en horizontal. */
-    private fun controlButton(label: String, onClick: () -> Unit): Button = GlassTheme.button(this, label, onClick = onClick).apply {
-        textSize = 13f
-        maxLines = 1
-        val h = (6 * density).toInt()
-        setPadding(h, (6 * density).toInt(), h, (6 * density).toInt())
-        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-            topMargin = (4 * density).toInt()
-            marginEnd = (6 * density).toInt()
-        }
-    }
-
-    /** El aspecto de un botón de [GlassTheme.button] (relleno de acento o de cristal), para cambiarlo sin crear otro. */
-    private fun styleButton(button: Button, accent: Boolean) {
-        button.setTextColor(if (accent) Color.WHITE else GlassTheme.TEXT)
-        button.background = GlassTheme.ripple(
-            this,
-            if (accent) GlassTheme.accentBackground(this, GlassTheme.RADIUS_ROW) else GlassTheme.rounded(this, GlassTheme.ELEVATED, GlassTheme.RADIUS_ROW),
-            GlassTheme.RADIUS_ROW,
-        )
-    }
-
-    private fun setEnabled(button: Button, enabled: Boolean) {
+    private fun setEnabled(button: View, enabled: Boolean) {
         button.isEnabled = enabled
         button.alpha = if (enabled) 1f else 0.4f
     }
 
-    /** Pone el título, el estado, los pasos, la plantilla, los controles y los botones de la lista según el estado de [flow]. */
+    /** Pone el nombre del gesto, la plantilla, los iconos y el prompter según el estado de [flow]. */
     private fun refreshPanel() {
         val c = flow.challenge
         val phase = flow.phase
-        titleText.text = UiText.challengeLabel(this, c)
-        statusText.text = getString(
-            when (phase) {
-                PracticePhase.INTRO -> if (desktop.done.isEmpty() && flow.skipped.isEmpty()) R.string.prac_status_intro_first else R.string.prac_status_intro
-                PracticePhase.DEMO -> R.string.prac_status_demo
-                PracticePhase.USER_TURN -> R.string.prac_status_turn
-                PracticePhase.DONE -> if (flow.canNext) R.string.prac_status_done else R.string.prac_status_done_last
-                PracticePhase.SKIPPED -> R.string.prac_status_skipped
-            },
-        )
-        noteText.text = if (c == Challenge.THREE_FINGERS) getString(R.string.prac_three_note) else ""
-        noteText.visibility = if (noteText.text.isEmpty()) View.GONE else View.VISIBLE
+        chipText.text = "+ " + UiText.challenge(this, c)
         shownSteps = null
         refreshSteps()
 
@@ -352,45 +508,33 @@ class PracticeActivity : Activity() {
         trackpad.acceptsTouch = flow.acceptsTouch
 
         setEnabled(backButton, flow.canBack)
-        playButton.text = getString(if (phase == PracticePhase.INTRO || phase == PracticePhase.SKIPPED) R.string.prac_play else R.string.prac_repeat)
+        val again = !(phase == PracticePhase.INTRO || phase == PracticePhase.SKIPPED)
+        playButton.kind = if (again) GlassTheme.IconButton.Kind.REPEAT else GlassTheme.IconButton.Kind.PLAY
+        playButton.setName(getString(if (again) R.string.prac_repeat else R.string.prac_play))
         if (flow.canNext) {
-            moveOnButton.text = getString(R.string.prac_next)
-            styleButton(moveOnButton, accent = true)
+            moveOnButton.setName(getString(R.string.prac_next))
+            moveOnButton.highlight = true
             setEnabled(moveOnButton, true)
         } else {
-            moveOnButton.text = getString(R.string.prac_skip)
-            styleButton(moveOnButton, accent = false)
+            moveOnButton.setName(getString(R.string.prac_skip))
+            moveOnButton.highlight = false
             setEnabled(moveOnButton, flow.canSkip)
         }
 
-        chips.removeAllViews()
-        for (ch in desktop.challenges) {
-            val done = ch in desktop.done
-            val skipped = ch in flow.skipped
-            chips.addView(TextView(this).apply {
-                text = (if (done) "✓ " else "") + UiText.challengeLabel(this@PracticeActivity, ch)
-                textSize = 13f
-                setTextColor(if (done) GlassTheme.GREEN else if (skipped) GlassTheme.TEXT_TERTIARY else GlassTheme.TEXT)
-                gravity = Gravity.CENTER
-                val h = (12 * density).toInt()
-                setPadding(h, (6 * density).toInt(), h, (6 * density).toInt())
-                background = GlassTheme.rounded(this@PracticeActivity, GlassTheme.ELEVATED, GlassTheme.RADIUS_CHIP + 6, if (ch == c) GlassTheme.accent else 0)
-                setOnClickListener { select(ch) } // tocar un gesto saltado lo vuelve a pedir
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = (6 * density).toInt() }
-            })
-        }
+        if (tray.visibility == View.VISIBLE) rebuildTray()
         if (desktop.allDone && !keepPracticing && runner == null) showCongratulations()
     }
 
-    /** Todos los retos obligatorios superados: enhorabuena y paso al trackpad real. Se puede seguir practicando. */
+    /** Todos los retos obligatorios superados: enhorabuena (sobre el escritorio) y paso al trackpad real. Se puede seguir practicando. */
     private fun showCongratulations() {
-        details.visibility = View.GONE
-        controls.visibility = View.GONE
-        if (panel.findViewWithTag<View>(CONGRATS_TAG) != null) return
+        if (congrats != null) return
         updateSettings { it.copy(practiceDone = true) }
         val box = LinearLayout(this).apply {
-            tag = CONGRATS_TAG
             orientation = LinearLayout.VERTICAL
+            background = GlassTheme.rounded(this@PracticeActivity, GlassTheme.panelSolid or 0xFF000000.toInt(), GlassTheme.RADIUS_CARD, GlassTheme.BORDER)
+            val p = (14 * density).toInt()
+            setPadding(p, p, p, p)
+            isClickable = true // no deja pasar toques al escritorio
             addView(GlassTheme.text(this@PracticeActivity, getString(R.string.prac_congrats_title), 20f, GlassTheme.GREEN, bold = true))
             addView(GlassTheme.text(this@PracticeActivity, getString(R.string.prac_congrats_text), 14f, GlassTheme.TEXT_SECONDARY))
             addView(LinearLayout(this@PracticeActivity).apply {
@@ -401,25 +545,70 @@ class PracticeActivity : Activity() {
                 })
                 addView(GlassTheme.button(this@PracticeActivity, getString(R.string.prac_keep_practising)) {
                     keepPracticing = true
-                    panel.removeView(panel.findViewWithTag(CONGRATS_TAG))
-                    details.visibility = View.VISIBLE
-                    controls.visibility = View.VISIBLE
+                    topFrame.removeView(congrats)
+                    congrats = null
                 })
             })
         }
-        panel.addView(box)
+        val wrapper = ScrollView(this).apply { addView(box) }
+        congrats = wrapper
+        val m = (10 * density).toInt()
+        topFrame.addView(wrapper, 1, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER).apply { setMargins(m, m, m, m) })
     }
 
-    /** Un ScrollView que no pasa de una altura máxima. */
-    private class CappedScrollView(context: Context, private val maxHeightPx: Int) : ScrollView(context) {
+    /** Pone los hijos en filas que se parten cuando no caben: la rejilla de gestos de la bandeja. */
+    private class FlowLayout(context: Context, private val gap: Int) : ViewGroup(context) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(maxHeightPx, View.MeasureSpec.AT_MOST))
+            val maxW = MeasureSpec.getSize(widthMeasureSpec)
+            var x = 0
+            var y = 0
+            var rowH = 0
+            for (i in 0 until childCount) {
+                val child = getChildAt(i)
+                child.measure(MeasureSpec.makeMeasureSpec(maxW, MeasureSpec.AT_MOST), MeasureSpec.UNSPECIFIED)
+                if (x > 0 && x + child.measuredWidth > maxW) {
+                    x = 0
+                    y += rowH + gap
+                    rowH = 0
+                }
+                x += child.measuredWidth + gap
+                rowH = maxOf(rowH, child.measuredHeight)
+            }
+            setMeasuredDimension(maxW, y + rowH)
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val maxW = r - l
+            var x = 0
+            var y = 0
+            var rowH = 0
+            for (i in 0 until childCount) {
+                val child = getChildAt(i)
+                if (x > 0 && x + child.measuredWidth > maxW) {
+                    x = 0
+                    y += rowH + gap
+                    rowH = 0
+                }
+                child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight)
+                x += child.measuredWidth + gap
+                rowH = maxOf(rowH, child.measuredHeight)
+            }
         }
     }
 
     private companion object {
-        const val CONGRATS_TAG = "congrats"
         const val KEY_CHALLENGE = "challenge"
+        const val KEY_KEEP_PRACTISING = "keep_practising"
+        const val KEY_TRAY = "tray_open"
+
+        /** Lado de cada icono de control (el círculo se dibuja más pequeño: ≥ 48 dp de objetivo táctil). */
+        const val CONTROL_DP = 48f
+
+        /** Alto de la banda de controles que reserva el trackpad arriba. */
+        const val CONTROLS_DP = 52
+
+        const val PROMPTER_TOUCH_ALPHA = 0.25f
+        const val NEXT_STEP_ALPHA = 0.5f
 
         /** ~60 fotogramas por segundo: la demo se calcula con el reloj, no con el número de fotogramas. */
         const val FRAME_MS = 8L

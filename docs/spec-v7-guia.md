@@ -14,6 +14,7 @@ Cada fase es una release que se cierra antes de empezar la siguiente.
 | **v7.2** | Modo demo, material de la ficha de Play y primera subida a Play (test cerrado) | Lista para Play |
 | **v7.3** | Ajustes de la guía tras probar la v7.2.1 en el móvil (§3.6) | Guía más clara y asistente de Bluetooth arreglado |
 | **v7.4** | El modo demo se funde con la práctica: «¿Cómo funciona MyMouse?» (§3.7) | Cada gesto tiene su demo y su turno |
+| **v7.5** | Nueva distribución de «¿Cómo funciona MyMouse?»: 50/50, controles en el trackpad y prompter (§3.8) | Más sitio para el trackpad |
 
 ---
 
@@ -224,6 +225,13 @@ La zona de práctica pasa a llamarse **«¿Cómo funciona MyMouse?»** (en ingl�
   - `DemoRunner`: pasa la demo por un motor y un escritorio propios, con una configuración fija (sin aceleración y con la sensibilidad según el ancho). Así la demo no toca el escritorio ni el motor del usuario y sale igual con cualquier ajuste suyo.
 - **Capturas de la ficha:** salen de esta pantalla (la demo en marcha o el turno del usuario con la plantilla).
 - **Pruebas:** tests de `PracticeFlow` y de las demos (cada demo supera su reto con el motor real, en cuatro tamaños de trackpad y sin salirse de él).
+
+### 3.8. v7.5: nueva distribución de «¿Cómo funciona MyMouse?»
+La pantalla, bajo la barra de título, se reparte a partes iguales (50/50): el escritorio simulado arriba y el trackpad abajo; en horizontal, lado a lado (ejemplo a la izquierda). Desaparecen el panel intermedio y la fila de controles.
+- **Controles en el trackpad:** tres iconos vectoriales (Atrás, Play/Repetir, Saltar/Siguiente), arriba a la derecha, con objetivo táctil de 48 dp y su nombre (es/en) al mantenerlos pulsados. Son vistas aparte: sus toques no llegan al motor del trackpad. El punto de estado del trackpad no se dibuja en esta pantalla.
+- **Prompter:** abajo del trackpad, sin capturar toques, con la frase de estado, el paso en curso (destacado) y el siguiente (atenuado); se atenúa mientras se toca. La intro de la primera vez y el aviso de 3 dedos (versión corta) se muestran aquí. La plantilla, los dedos fantasma y los avisos se colocan en el hueco que queda entre los controles y el prompter (`TrackpadView.insetTop` e `insetBottom`; la demo se genera para ese alto). Qué enseña en cada fase lo decide `core` (`Prompter`).
+- **Botón «+ gesto» en la barra de título** (donde estaba el icono de la app): un chip con «+» y el nombre del gesto en curso. Despliega sobre el escritorio una bandeja con todos los gestos y su estado (hecho ✓, saltado, opcional); elegir uno llama a `PracticeFlow.select` y la pliega, igual que tocar fuera o el botón Atrás del sistema.
+- **Pruebas:** `PrompterTest` (qué se muestra en cada fase).
 
 ---
 
