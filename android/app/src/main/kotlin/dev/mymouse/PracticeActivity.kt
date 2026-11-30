@@ -24,6 +24,7 @@ import dev.mymouse.core.guide.DemoRunner
 import dev.mymouse.core.guide.GestureDemos
 import dev.mymouse.core.guide.PracticeDesktop
 import dev.mymouse.core.guide.PracticeFlow
+import dev.mymouse.core.guide.PracticeLayout
 import dev.mymouse.core.guide.PracticePhase
 import dev.mymouse.core.guide.Prompter
 import dev.mymouse.core.guide.PrompterStatus
@@ -35,7 +36,7 @@ import dev.mymouse.core.protocol.Message
 
 /**
  * «¿Cómo funciona MyMouse?» (docs/spec-v7-guia.md §2.6, §2.8 y §3.8): un escritorio simulado dentro del móvil, sin PC.
- * La pantalla se reparte a partes iguales: el monitor en miniatura ([DesktopView]) y el trackpad de verdad ([TrackpadView] con el mismo
+ * La pantalla se reparte (v7.7) dando al monitor lo justo para su aspecto y el resto al trackpad ([PracticeLayout]): el monitor en miniatura ([DesktopView]) y el trackpad de verdad ([TrackpadView] con el mismo
  * `TrackpadEngine`), conectado a un destino falso (el [PracticeDesktop]). Qué evento supera cada gesto lo decide `core`; aquí solo se dibuja.
  *
  * v7.4: cada gesto tiene una demo (Play): dedos fantasma sobre el trackpad y su efecto en un escritorio de mentira ([DemoRunner]); al
@@ -128,16 +129,11 @@ class PracticeActivity : Activity() {
         buildTopFrame()
         buildPadFrame()
 
-        val m = (8 * density).toInt()
-        if (landscape) {
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            row.addView(topFrame, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
-            row.addView(padFrame, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = m })
-            screen.content.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        } else {
-            screen.content.addView(topFrame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-            screen.content.addView(padFrame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = m })
-        }
+        // v7.7: el escritorio mide lo que pide su aspecto y el trackpad se queda el resto (PracticeLayout, con topes).
+        val split = SplitLayout(this, landscape, (8 * density).toInt(), density)
+        split.addView(topFrame)
+        split.addView(padFrame)
+        screen.content.addView(split, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         refreshPanel()
         screen.setContentView()
         if (savedInstanceState?.getBoolean(KEY_TRAY) == true) openTray()
@@ -180,7 +176,7 @@ class PracticeActivity : Activity() {
             setBackgroundColor(0x66000000)
             setOnClickListener { closeTray() }
         }
-        trayGrid = FlowLayout(this, (6 * density).toInt())
+        trayGrid = FlowLayout(this, 0)
         tray = object : ScrollView(this) {
             // La bandeja no pasa de ~70 % del trackpad: si hay muchos gestos, se desplaza.
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -191,7 +187,7 @@ class PracticeActivity : Activity() {
             visibility = View.GONE
             isVerticalScrollBarEnabled = false
             isClickable = true // consume los toques: no llegan al trackpad
-            val p = (10 * density).toInt()
+            val p = (7 * density).toInt()
             setPadding(p, p, p, p)
             clipToPadding = false
             background = GlassTheme.rounded(this@PracticeActivity, GlassTheme.panelSolid or 0xFF000000.toInt(), GlassTheme.RADIUS_CARD, GlassTheme.BORDER)
@@ -328,24 +324,33 @@ class PracticeActivity : Activity() {
             val done = ch in desktop.done
             val skipped = ch in flow.skipped
             val label = UiText.challengeLabel(this, ch)
-            trayGrid.addView(TextView(this).apply {
+            // v7.7: la misma píldora que el chip «+ gesto» (26 dp, 12 sp en negrita, 10 dp de relleno, radio 18); el padding invisible
+            // del contenedor amplía el objetivo táctil (~38 dp de alto) sin agrandarla.
+            val pill = TextView(this).apply {
                 text = when {
                     done -> "✓ $label"
                     skipped && !ch.optional -> getString(R.string.prac_chip_skipped, label)
                     else -> label
                 }
-                textSize = 14f
-                setTextColor(if (done) GlassTheme.GREEN else if (skipped) GlassTheme.TEXT_TERTIARY else GlassTheme.TEXT)
+                textSize = 12f
+                setTypeface(typeface, Typeface.BOLD)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setTextColor(if (done) GlassTheme.GREEN else if (skipped || ch.optional) GlassTheme.TEXT_TERTIARY else GlassTheme.TEXT)
                 gravity = Gravity.CENTER
-                minHeight = (44 * density).toInt() // objetivo táctil
-                val h = (14 * density).toInt()
-                setPadding(h, (6 * density).toInt(), h, (6 * density).toInt())
+                val h = (10 * density).toInt()
+                setPadding(h, 0, h, 0)
                 background = GlassTheme.ripple(
                     this@PracticeActivity,
                     GlassTheme.rounded(this@PracticeActivity, GlassTheme.ELEVATED, GlassTheme.RADIUS_CHIP + 12, if (ch == flow.challenge) GlassTheme.accent else 0),
                     GlassTheme.RADIUS_CHIP + 12,
                 )
+            }
+            trayGrid.addView(FrameLayout(this).apply {
+                setPadding((3 * density).toInt(), (6 * density).toInt(), (3 * density).toInt(), (6 * density).toInt())
+                isClickable = true
                 setOnClickListener { select(ch) } // tocar un gesto saltado lo vuelve a pedir
+                addView(pill, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (26 * density).toInt()))
             })
         }
     }
@@ -556,11 +561,11 @@ class PracticeActivity : Activity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = GlassTheme.rounded(this@PracticeActivity, GlassTheme.panelSolid or 0xFF000000.toInt(), GlassTheme.RADIUS_CARD, GlassTheme.BORDER)
-            val p = (14 * density).toInt()
+            val p = (10 * density).toInt() // compacta (v7.7): la tarjeta del escritorio ya no ocupa media pantalla
             setPadding(p, p, p, p)
             isClickable = true // no deja pasar toques al escritorio
-            addView(GlassTheme.text(this@PracticeActivity, getString(R.string.prac_congrats_title), 20f, GlassTheme.GREEN, bold = true))
-            addView(GlassTheme.text(this@PracticeActivity, getString(R.string.prac_congrats_text), 14f, GlassTheme.TEXT_SECONDARY))
+            addView(GlassTheme.text(this@PracticeActivity, getString(R.string.prac_congrats_title), 17f, GlassTheme.GREEN, bold = true))
+            addView(GlassTheme.text(this@PracticeActivity, getString(R.string.prac_congrats_text), 12f, GlassTheme.TEXT_SECONDARY))
             addView(LinearLayout(this@PracticeActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 addView(GlassTheme.button(this@PracticeActivity, getString(R.string.prac_use_trackpad), accent = true) {
@@ -576,8 +581,49 @@ class PracticeActivity : Activity() {
         }
         val wrapper = ScrollView(this).apply { addView(box) }
         congrats = wrapper
-        val m = (10 * density).toInt()
-        topFrame.addView(wrapper, 1, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER).apply { setMargins(m, m, m, m) })
+        val m = (6 * density).toInt()
+        topFrame.addView(wrapper, 1,FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER).apply { setMargins(m, m, m, m) })
+    }
+
+    /**
+     * Reparte el espacio entre la tarjeta del escritorio (primer hijo) y el trackpad (segundo): al escritorio, lo justo para su
+     * aspecto (alto en vertical, ancho en horizontal); al trackpad, todo lo demás ([PracticeLayout]).
+     */
+    private class SplitLayout(context: Context, private val horizontal: Boolean, private val gap: Int, private val density: Float) : ViewGroup(context) {
+        private var desktopPx = 0
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val w = MeasureSpec.getSize(widthMeasureSpec)
+            val h = MeasureSpec.getSize(heightMeasureSpec)
+            val frame = PracticeLayout.FRAME_DP
+            val minDesk = PracticeLayout.MIN_DESKTOP_DP
+            val minPad = PracticeLayout.MIN_PAD_DP
+            val g = gap / density
+            val top = getChildAt(0)
+            val pad = getChildAt(1)
+            if (horizontal) {
+                desktopPx = (PracticeLayout.desktopWidth(w / density, h / density, g, frame, minDesk, minPad) * density).toInt()
+                top.measure(MeasureSpec.makeMeasureSpec(desktopPx, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+                pad.measure(MeasureSpec.makeMeasureSpec((w - desktopPx - gap).coerceAtLeast(0), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+            } else {
+                desktopPx = (PracticeLayout.desktopHeight(h / density, w / density, g, frame, minDesk, minPad) * density).toInt()
+                top.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(desktopPx, MeasureSpec.EXACTLY))
+                pad.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec((h - desktopPx - gap).coerceAtLeast(0), MeasureSpec.EXACTLY))
+            }
+            setMeasuredDimension(w, h)
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val top = getChildAt(0)
+            val pad = getChildAt(1)
+            if (horizontal) {
+                top.layout(0, 0, top.measuredWidth, top.measuredHeight)
+                pad.layout(top.measuredWidth + gap, 0, top.measuredWidth + gap + pad.measuredWidth, pad.measuredHeight)
+            } else {
+                top.layout(0, 0, top.measuredWidth, top.measuredHeight)
+                pad.layout(0, top.measuredHeight + gap, pad.measuredWidth, top.measuredHeight + gap + pad.measuredHeight)
+            }
+        }
     }
 
     /** Pone los hijos en filas que se parten cuando no caben: la rejilla de gestos de la bandeja. */

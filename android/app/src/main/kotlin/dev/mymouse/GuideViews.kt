@@ -8,6 +8,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.os.SystemClock
 import android.view.View
+import dev.mymouse.core.guide.ActiveElements
 import dev.mymouse.core.guide.Challenge
 import dev.mymouse.core.guide.DesktopRect
 import dev.mymouse.core.guide.PracticeDesktop
@@ -325,27 +326,51 @@ class DesktopView(context: Context, var desktop: PracticeDesktop) : View(context
         return list.firstOrNull { it.state == StepState.CURRENT } ?: list.firstOrNull()
     }
 
+    /** Los elementos que se resaltan ahora (v7.7): el objetivo del paso en curso y lo que está bajo el cursor o agarrado. */
+    private var active: Set<StepTarget> = emptySet()
+
+    /** Escala del escritorio a la vista (px por unidad del escritorio): el grosor de los anillos se mide en dp, no en unidades. */
+    private var unit = 1f
+
+    private val activeFill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val activeRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+
     /**
-     * Rodea un elemento con el color de su paso: anillo grueso que late si es el actual, fino si está pendiente y solo la insignia
-     * con ✓ si ya está hecho. La insignia lleva el número del paso, así que no se depende solo del color (acentos verdes o
-     * amarillos, daltonismo). El anillo lleva un halo oscuro para leerse sobre cualquier fondo.
+     * Resalta un elemento (v7.7): si está activo (objetivo del paso en curso, o bajo el cursor o agarrado), anillo grueso del color
+     * de acento con un relleno suave (~20 % de alfa) del mismo color y un halo oscuro para leerse con cualquier tema. Si solo
+     * es objetivo de un paso pendiente, un anillo fino del color del paso. La insignia con el número (o ✓) se mantiene: así no
+     * se depende solo del color.
      */
     private fun stepRing(canvas: Canvas, target: StepTarget, rect: RectF, radius: Float = 18f, circle: Boolean = false) {
-        val p = stepFor(target) ?: return
-        val color = StepPalette.color(p.step.color)
-        val current = p.state == StepState.CURRENT
-        if (p.state != StepState.DONE) {
-            val r = if (circle) rect.width() / 2 else radius
-            fun shape(paint: Paint) = if (circle) canvas.drawCircle(rect.centerX(), rect.centerY(), r, paint) else canvas.drawRoundRect(rect, r, r, paint)
-            halo.strokeWidth = if (current) 18f else 12f
+        val p = stepFor(target)
+        val r = if (circle) rect.width() / 2 else radius
+        fun shape(paint: Paint) = if (circle) canvas.drawCircle(rect.centerX(), rect.centerY(), r, paint) else canvas.drawRoundRect(rect, r, r, paint)
+        if (target in active) {
+            val w = (3.5f * d / unit).coerceAtLeast(14f)
+            val pulse = p?.state == StepState.CURRENT
+            val beat = Math.sin(SystemClock.uptimeMillis() / 250.0)
+            activeFill.color = GlassTheme.accent
+            activeFill.alpha = if (pulse) (46 + 12 * beat).toInt() else 46 // ≈ 18-23 %
+            shape(activeFill)
+            activeRing.strokeWidth = w + 10f
+            activeRing.color = StepPalette.HALO
+            shape(activeRing)
+            activeRing.strokeWidth = w
+            activeRing.color = GlassTheme.accent
+            if (pulse) activeRing.alpha = (225 + 30 * beat).toInt().coerceIn(0, 255)
+            shape(activeRing)
+            if (pulse) postInvalidateOnAnimation()
+        } else if (p != null && p.state == StepState.PENDING) {
+            halo.strokeWidth = 12f
             shape(halo)
-            glow.color = color
-            glow.strokeWidth = if (current) 9f else 5f
-            glow.alpha = if (current) (170 + 85 * Math.sin(SystemClock.uptimeMillis() / 250.0)).toInt().coerceIn(90, 255) else 140
+            glow.color = StepPalette.color(p.step.color)
+            glow.strokeWidth = 5f
+            glow.alpha = 140
             shape(glow)
             glow.strokeWidth = 8f
-            if (current) postInvalidateOnAnimation()
         }
+        if (p == null) return
+        val color = StepPalette.color(p.step.color)
         val number = steps.indexOfFirst { it.step == p.step } + 1
         val bx = if (circle) rect.centerX() - rect.width() / 2 * 0.7f else rect.left
         val by = if (circle) rect.centerY() - rect.height() / 2 * 0.7f else rect.top
@@ -364,6 +389,8 @@ class DesktopView(context: Context, var desktop: PracticeDesktop) : View(context
         val sw = width - 2 * pad
         val sh = height - 2 * pad
         val s = min(sw / PracticeDesktop.WIDTH, sh / PracticeDesktop.HEIGHT)
+        unit = s
+        active = ActiveElements.of(steps, desktop)
         canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), 12 * d, 12 * d, bezel)
         canvas.save()
         canvas.translate(pad + (sw - PracticeDesktop.WIDTH * s) / 2, pad + (sh - PracticeDesktop.HEIGHT * s) / 2)
