@@ -11,6 +11,10 @@ import android.view.View
 import dev.mymouse.core.guide.Challenge
 import dev.mymouse.core.guide.DesktopRect
 import dev.mymouse.core.guide.PracticeDesktop
+import dev.mymouse.core.guide.StepColor
+import dev.mymouse.core.guide.StepProgress
+import dev.mymouse.core.guide.StepState
+import dev.mymouse.core.guide.StepTarget
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
@@ -397,12 +401,25 @@ class HowToView(context: Context) : View(context) {
 class DesktopView(context: Context, var desktop: PracticeDesktop) : View(context) {
     private val d = resources.displayMetrics.density
 
-    /** El reto que se está intentando: su elemento brilla. */
-    var highlight: Challenge? = null
+    /** Los pasos del reto que se está intentando: el elemento de cada uno se rodea con el color del paso y su número (v7.3). */
+    var steps: List<StepProgress> = emptyList()
         set(value) {
             field = value
             invalidate()
         }
+
+    private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 16f
+        color = StepPalette.HALO
+    }
+    private val badgeFill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val badgeText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        isFakeBoldText = true
+        textSize = 40f
+        color = StepPalette.ON_COLOR
+    }
 
     private val bezel = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = GlassTheme.panelSolid }
     private val screen = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -450,12 +467,42 @@ class DesktopView(context: Context, var desktop: PracticeDesktop) : View(context
 
     private fun r(rect: DesktopRect) = RectF(rect.left, rect.top, rect.right, rect.bottom)
 
-    private fun glowIf(c: Challenge, canvas: Canvas, rect: RectF, radius: Float = 18f) {
-        if (highlight != c || c in desktop.done) return
-        glow.color = GlassTheme.accent
-        glow.alpha = (140 + 100 * Math.sin(SystemClock.uptimeMillis() / 250.0)).toInt().coerceIn(40, 255)
-        canvas.drawRoundRect(rect, radius, radius, glow)
-        postInvalidateOnAnimation()
+    /** El paso que apunta a este elemento: el actual si lo hay (dos pasos pueden compartir elemento, como apuntar y tocar). */
+    private fun stepFor(target: StepTarget): StepProgress? {
+        val list = steps.filter { it.step.target == target }
+        return list.firstOrNull { it.state == StepState.CURRENT } ?: list.firstOrNull()
+    }
+
+    /**
+     * Rodea un elemento con el color de su paso: anillo grueso que late si es el actual, fino si está pendiente y solo la insignia
+     * con ✓ si ya está hecho. La insignia lleva el número del paso, así que no se depende solo del color (acentos verdes o
+     * amarillos, daltonismo). El anillo lleva un halo oscuro para leerse sobre cualquier fondo.
+     */
+    private fun stepRing(canvas: Canvas, target: StepTarget, rect: RectF, radius: Float = 18f, circle: Boolean = false) {
+        val p = stepFor(target) ?: return
+        val color = StepPalette.color(p.step.color)
+        val current = p.state == StepState.CURRENT
+        if (p.state != StepState.DONE) {
+            val r = if (circle) rect.width() / 2 else radius
+            fun shape(paint: Paint) = if (circle) canvas.drawCircle(rect.centerX(), rect.centerY(), r, paint) else canvas.drawRoundRect(rect, r, r, paint)
+            halo.strokeWidth = if (current) 18f else 12f
+            shape(halo)
+            glow.color = color
+            glow.strokeWidth = if (current) 9f else 5f
+            glow.alpha = if (current) (170 + 85 * Math.sin(SystemClock.uptimeMillis() / 250.0)).toInt().coerceIn(90, 255) else 140
+            shape(glow)
+            glow.strokeWidth = 8f
+            if (current) postInvalidateOnAnimation()
+        }
+        val number = steps.indexOfFirst { it.step == p.step } + 1
+        val bx = if (circle) rect.centerX() - rect.width() / 2 * 0.7f else rect.left
+        val by = if (circle) rect.centerY() - rect.height() / 2 * 0.7f else rect.top
+        badgeFill.color = color
+        badgeFill.alpha = if (p.state == StepState.PENDING) 170 else 255
+        canvas.drawCircle(bx, by, 34f, halo.apply { style = Paint.Style.FILL })
+        halo.style = Paint.Style.STROKE
+        canvas.drawCircle(bx, by, 29f, badgeFill)
+        canvas.drawText(if (p.state == StepState.DONE) "✓" else number.toString(), bx, by + 14f, badgeText)
     }
 
     private fun tick(c: Challenge) = if (c in desktop.done) "✓ " else ""
@@ -492,14 +539,14 @@ class DesktopView(context: Context, var desktop: PracticeDesktop) : View(context
         canvas.drawRoundRect(button, 20f, 20f, accentFill)
         label.textAlign = Paint.Align.CENTER
         canvas.drawText(tick(Challenge.CLICK) + context.getString(R.string.prac_desktop_button), button.centerX(), button.centerY() + 16f, label)
-        glowIf(Challenge.CLICK, canvas, RectF(button).apply { inset(-10f, -10f) })
+        stepRing(canvas, StepTarget.BUTTON, RectF(button).apply { inset(-10f, -10f) })
 
         val folder = r(PracticeDesktop.FOLDER)
         canvas.drawRoundRect(folder, 16f, 16f, folderPaint)
         canvas.drawRoundRect(folder.left, folder.top - 22f, folder.left + 70f, folder.top + 14f, 8f, 8f, folderPaint)
         small.textAlign = Paint.Align.CENTER
         canvas.drawText(tick(Challenge.DRAG) + context.getString(R.string.prac_desktop_folder), folder.centerX(), folder.bottom + 44f, small)
-        glowIf(Challenge.DRAG, canvas, RectF(folder).apply { inset(-12f, -28f) })
+        stepRing(canvas, StepTarget.FOLDER, RectF(folder).apply { inset(-12f, -28f) })
 
         val half = PracticeDesktop.ICON_SIZE / 2
         val icon = RectF(desktop.iconX - half, desktop.iconY - half, desktop.iconX + half, desktop.iconY + half)
@@ -507,7 +554,7 @@ class DesktopView(context: Context, var desktop: PracticeDesktop) : View(context
         canvas.drawRoundRect(icon, 16f, 16f, accentFill)
         accentFill.color = GlassTheme.accent
         canvas.drawRoundRect(icon.left + 20f, icon.top + 24f, icon.right - 20f, icon.bottom - 24f, 8f, 8f, accentFill)
-        if (!desktop.dragging) glowIf(Challenge.DRAG, canvas, RectF(icon).apply { inset(-10f, -10f) })
+        stepRing(canvas, StepTarget.ICON, RectF(icon).apply { inset(-10f, -10f) })
 
         // Diana del reto de mover.
         val target = if (Challenge.MOVE in desktop.done) GlassTheme.GREEN else GlassTheme.accent
@@ -518,11 +565,8 @@ class DesktopView(context: Context, var desktop: PracticeDesktop) : View(context
         accentFill.alpha = 90
         canvas.drawCircle(PracticeDesktop.TARGET_X, PracticeDesktop.TARGET_Y, PracticeDesktop.TARGET_RADIUS, accentFill)
         accentFill.alpha = 255
-        if (highlight == Challenge.MOVE && Challenge.MOVE !in desktop.done) {
-            glow.alpha = (140 + 100 * Math.sin(SystemClock.uptimeMillis() / 250.0)).toInt().coerceIn(40, 255)
-            canvas.drawCircle(PracticeDesktop.TARGET_X, PracticeDesktop.TARGET_Y, PracticeDesktop.TARGET_RADIUS + 22f, glow)
-            postInvalidateOnAnimation()
-        }
+        val reach = PracticeDesktop.TARGET_RADIUS + 22f
+        stepRing(canvas, StepTarget.MOVE_TARGET, RectF(PracticeDesktop.TARGET_X - reach, PracticeDesktop.TARGET_Y - reach, PracticeDesktop.TARGET_X + reach, PracticeDesktop.TARGET_Y + reach), circle = true)
         small.textAlign = Paint.Align.CENTER
         canvas.drawText(tick(Challenge.MOVE) + context.getString(R.string.prac_desktop_target), PracticeDesktop.TARGET_X, PracticeDesktop.TARGET_Y + PracticeDesktop.TARGET_RADIUS + 54f, small)
 
@@ -598,8 +642,7 @@ class DesktopView(context: Context, var desktop: PracticeDesktop) : View(context
             canvas.drawLine(w.left + 40f, y, w.left + 40f + len, y, textLine)
         }
         canvas.restore()
-        glowIf(Challenge.SCROLL, canvas, RectF(w))
-        glowIf(Challenge.RIGHT_CLICK, canvas, RectF(w).apply { inset(-4f, -4f) })
+        stepRing(canvas, StepTarget.NOTES_WINDOW, RectF(w).apply { inset(-4f, -4f) })
     }
 
     private fun drawImageWindow(canvas: Canvas, front: Boolean) {
@@ -626,10 +669,26 @@ class DesktopView(context: Context, var desktop: PracticeDesktop) : View(context
         canvas.drawPath(path, accentFill)
         accentFill.color = GlassTheme.accent
         canvas.restore()
-        glowIf(Challenge.ZOOM, canvas, RectF(w))
+        stepRing(canvas, StepTarget.IMAGE_WINDOW, RectF(w).apply { inset(-4f, -4f) })
     }
 
     private companion object {
         const val LINES = 30
+    }
+}
+
+/**
+ * Los colores de los pasos de la práctica (v7.3). Son fijos, no del tema: todos los temas son oscuros y son claros y saturados,
+ * así que se leen igual con cualquier fondo y acento. El texto sobre ellos es casi negro ([ON_COLOR]); sobre el escritorio, un
+ * halo oscuro ([HALO]) separa el anillo de colores parecidos (un acento verde, la carpeta amarilla). Además cada paso lleva su número.
+ */
+object StepPalette {
+    val ON_COLOR: Int = 0xFF10131A.toInt()
+    val HALO: Int = 0xCC10131A.toInt()
+
+    fun color(c: StepColor): Int = when (c) {
+        StepColor.GREEN -> 0xFF3DDC84.toInt()
+        StepColor.YELLOW -> 0xFFFFD60A.toInt()
+        StepColor.BLUE -> 0xFF4DA3FF.toInt()
     }
 }

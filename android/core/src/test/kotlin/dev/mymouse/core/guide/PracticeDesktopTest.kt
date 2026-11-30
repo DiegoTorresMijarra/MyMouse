@@ -176,4 +176,110 @@ class PracticeDesktopTest {
         assertFalse(d.keyboardOpen)
         assertTrue(Challenge.FOUR_FINGERS in d.done)
     }
+
+    // ---- v7.3: retos opcionales y pasos numerados ----
+
+    @Test
+    fun threeFingersIsTheOnlyOptionalChallenge() {
+        assertEquals(listOf(Challenge.THREE_FINGERS), Challenge.entries.filter { it.optional })
+        assertFalse(Challenge.THREE_FINGERS in Challenge.required(shapesEnabled = true))
+        assertTrue(Challenge.THREE_FINGERS in Challenge.available(shapesEnabled = true))
+    }
+
+    @Test
+    fun thePracticeIsCompleteWithoutTheOptionalChallenge() {
+        val everythingButThree = Challenge.available(true).filter { it != Challenge.THREE_FINGERS }.toSet()
+        val d = PracticeDesktop(shapesEnabled = true, initiallyDone = everythingButThree)
+        assertTrue(d.allDone)
+        assertFalse(Challenge.THREE_FINGERS in d.done)
+        assertEquals(Challenge.THREE_FINGERS, d.nextPending()) // sigue ofreciéndose hasta que se salta
+    }
+
+    @Test
+    fun anOptionalChallengeCanBeSkippedButARequiredOneCannot() {
+        assertFalse(d.skip(Challenge.CLICK))
+        assertTrue(d.skip(Challenge.THREE_FINGERS))
+        assertEquals(setOf(Challenge.THREE_FINGERS), d.skipped)
+        assertEquals(Challenge.MOVE, d.nextPending())
+        d.unskip(Challenge.THREE_FINGERS)
+        assertTrue(d.skipped.isEmpty())
+    }
+
+    @Test
+    fun nextPendingPassesOverTheSkippedChallenge() {
+        val almost = Challenge.available(true).filter { it != Challenge.THREE_FINGERS && it != Challenge.FOUR_FINGERS }.toSet()
+        val d = PracticeDesktop(shapesEnabled = true, initiallyDone = almost)
+        assertEquals(Challenge.THREE_FINGERS, d.nextPending())
+        d.skip(Challenge.THREE_FINGERS)
+        assertEquals(Challenge.FOUR_FINGERS, d.nextPending())
+    }
+
+    @Test
+    fun aSkippedChallengeThatIsDoneAnywayStopsBeingSkipped() {
+        d.skip(Challenge.THREE_FINGERS)
+        d.onAction(SystemGesture(SystemGestureCommand.TASK_VIEW))
+        d.onAction(SystemGesture(SystemGestureCommand.SHOW_DESKTOP))
+        d.onAction(SystemGesture(SystemGestureCommand.APP_SWITCH_NEXT))
+        assertTrue(Challenge.THREE_FINGERS in d.done)
+        assertTrue(d.skipped.isEmpty())
+    }
+
+    @Test
+    fun aDoneChallengeCannotBeSkipped() {
+        d.onAction(SystemGesture(SystemGestureCommand.TASK_VIEW))
+        d.onAction(SystemGesture(SystemGestureCommand.SHOW_DESKTOP))
+        d.onAction(SystemGesture(SystemGestureCommand.APP_SWITCH_NEXT))
+        assertFalse(d.skip(Challenge.THREE_FINGERS))
+    }
+
+    private fun states(c: Challenge) = d.stepsOf(c).map { it.state }
+
+    @Test
+    fun everyChallengeHasAtLeastOneStep() {
+        for (c in Challenge.entries) assertTrue(PracticeStep.of(c).isNotEmpty(), c.name)
+    }
+
+    @Test
+    fun dragIsExplainedInTwoColouredSteps() {
+        val steps = PracticeStep.of(Challenge.DRAG)
+        assertEquals(listOf(StepColor.GREEN, StepColor.YELLOW), steps.map { it.color })
+        assertEquals(listOf(StepTarget.ICON, StepTarget.FOLDER), steps.map { it.target })
+        assertEquals(listOf(StepState.CURRENT, StepState.PENDING), states(Challenge.DRAG))
+
+        moveTo(PracticeDesktop.ICON.centerX, PracticeDesktop.ICON.centerY)
+        d.onAction(Button(LEFT, true)) // se coge el icono: paso 1 hecho, toca el 2
+        assertEquals(listOf(StepState.DONE, StepState.CURRENT), states(Challenge.DRAG))
+
+        moveTo(PracticeDesktop.FOLDER.centerX, PracticeDesktop.FOLDER.centerY)
+        d.onAction(Button(LEFT, false))
+        assertEquals(listOf(StepState.DONE, StepState.DONE), states(Challenge.DRAG))
+    }
+
+    @Test
+    fun clickAndRightClickStepsFollowTheCursor() {
+        assertEquals(listOf(StepState.CURRENT, StepState.PENDING), states(Challenge.CLICK))
+        moveTo(PracticeDesktop.BUTTON.centerX, PracticeDesktop.BUTTON.centerY)
+        assertEquals(listOf(StepState.DONE, StepState.CURRENT), states(Challenge.CLICK))
+        moveTo(PracticeDesktop.WINDOW_NOTES.centerX, PracticeDesktop.WINDOW_NOTES.centerY)
+        assertEquals(listOf(StepState.DONE, StepState.CURRENT), states(Challenge.RIGHT_CLICK))
+    }
+
+    @Test
+    fun threeFingerStepsTickOffInAnyOrder() {
+        assertEquals(listOf(StepState.CURRENT, StepState.PENDING, StepState.PENDING), states(Challenge.THREE_FINGERS))
+        d.onAction(SystemGesture(SystemGestureCommand.APP_SWITCH_NEXT))
+        assertEquals(listOf(StepState.CURRENT, StepState.PENDING, StepState.DONE), states(Challenge.THREE_FINGERS))
+    }
+
+    @Test
+    fun aSkippedChallengeHasNoCurrentStep() {
+        d.skip(Challenge.THREE_FINGERS)
+        assertEquals(List(3) { StepState.PENDING }, states(Challenge.THREE_FINGERS))
+    }
+
+    @Test
+    fun aDoneChallengeHasAllItsStepsDone() {
+        moveTo(PracticeDesktop.TARGET_X, PracticeDesktop.TARGET_Y)
+        assertEquals(listOf(StepState.DONE), states(Challenge.MOVE))
+    }
 }

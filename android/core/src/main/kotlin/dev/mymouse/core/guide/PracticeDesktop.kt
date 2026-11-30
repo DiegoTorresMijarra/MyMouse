@@ -23,7 +23,30 @@ class PracticeDesktop(private val shapesEnabled: Boolean, initiallyDone: Set<Cha
     /** Los retos que se pueden superar en esta práctica. */
     val challenges: List<Challenge> = Challenge.available(shapesEnabled)
 
-    val allDone: Boolean get() = challenges.all { it in _done }
+    /** Los retos opcionales que se han saltado (solo de esta sesión de práctica): no se piden ni cuentan. */
+    private val _skipped = mutableSetOf<Challenge>()
+    val skipped: Set<Challenge> get() = _skipped
+
+    /** Los que hay que superar: los opcionales (los de 3 dedos, que el sistema puede quitarle a la app) no cuentan. */
+    val required: List<Challenge> = Challenge.required(shapesEnabled)
+
+    /** La práctica está completa cuando están todos los retos obligatorios; los opcionales pueden quedar sin hacer. */
+    val allDone: Boolean get() = required.all { it in _done }
+
+    /** El primer reto sin superar ni saltar, en el orden de la lista. */
+    fun nextPending(): Challenge? = challenges.firstOrNull { it !in _done && it !in _skipped }
+
+    /** Salta un reto opcional. Devuelve false si no se puede (es obligatorio o ya está superado). */
+    fun skip(c: Challenge): Boolean {
+        if (!c.optional || c !in challenges || c in _done) return false
+        _skipped += c
+        return true
+    }
+
+    /** Vuelve a pedir un reto que se había saltado. */
+    fun unskip(c: Challenge) {
+        _skipped -= c
+    }
 
     var cursorX = WINDOW_NOTES.centerX
         private set
@@ -171,7 +194,36 @@ class PracticeDesktop(private val shapesEnabled: Boolean, initiallyDone: Set<Cha
     }
 
     private fun complete(c: Challenge) {
-        if (c in challenges) _done += c
+        if (c in challenges) {
+            _done += c
+            _skipped -= c
+        }
+    }
+
+    /**
+     * Los pasos de un reto con su estado, para dibujarlos numerados y de color. Un reto superado los tiene todos hechos; uno
+     * saltado, todos pendientes y ninguno actual. En los demás, el actual es el primero que falta.
+     */
+    fun stepsOf(c: Challenge): List<StepProgress> {
+        val steps = PracticeStep.of(c)
+        val finished = c in _done
+        val doneFlags = steps.map { finished || stepDone(it) }
+        val current = if (finished || c in _skipped) -1 else doneFlags.indexOfFirst { !it }
+        return steps.mapIndexed { i, step ->
+            StepProgress(step, if (doneFlags[i]) StepState.DONE else if (i == current) StepState.CURRENT else StepState.PENDING)
+        }
+    }
+
+    /** Pasos que se pueden ver hechos antes de acabar el reto (el último paso se da por hecho al superarlo). */
+    private fun stepDone(s: PracticeStep): Boolean = when (s) {
+        PracticeStep.CLICK_AIM -> BUTTON.contains(cursorX, cursorY)
+        PracticeStep.RIGHT_AIM -> WINDOW_NOTES.contains(cursorX, cursorY) || WINDOW_IMAGE.contains(cursorX, cursorY)
+        PracticeStep.DRAG_GRAB -> dragging
+        PracticeStep.THREE_UP -> seenThreeUp
+        PracticeStep.THREE_DOWN -> seenThreeDown
+        PracticeStep.THREE_SIDE -> seenThreeSide
+        PracticeStep.FOUR_OPEN -> openedKeyboard
+        else -> false
     }
 
     companion object {

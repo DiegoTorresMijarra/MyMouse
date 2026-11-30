@@ -173,6 +173,69 @@ class TrackpadView(
 
     // ---- Consejos al vuelo (docs/spec-v7-guia.md §2.7) ----
 
+    // ---- Pista de la zona de ratón (v7.3): texto gris en cursiva en el centro; no captura toques y se aparta mientras se toca ----
+
+    /** Texto de pista para quien no sabe qué es este panel (zona de práctica). null = sin pista. */
+    var padHint: String? = null
+        set(value) {
+            field = value
+            hintLayout = null
+            invalidate()
+        }
+    private var hintLayout: android.text.StaticLayout? = null
+    private var hintLayoutWidth = 0
+    private var hintTouching = false
+    private var hintLastTouchAt = 0L
+    private val hintPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = GlassTheme.TEXT_TERTIARY
+        textSize = 16 * resources.displayMetrics.scaledDensity
+        typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.ITALIC)
+    }
+
+    private fun trackHintTouch(event: MotionEvent) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_MOVE -> {
+                if (!hintTouching) invalidate()
+                hintTouching = true
+                hintLastTouchAt = SystemClock.uptimeMillis()
+            }
+
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                hintTouching = false
+                hintLastTouchAt = SystemClock.uptimeMillis()
+                invalidate()
+            }
+        }
+    }
+
+    /** Se desvanece al empezar a tocar y vuelve, más tenue, un par de segundos después de levantar los dedos. */
+    private fun drawPadHint(canvas: Canvas, now: Long) {
+        val text = padHint ?: return
+        val maxWidth = (width - 48 * density).toInt().coerceAtLeast(1)
+        if (hintLayout == null || hintLayoutWidth != maxWidth) {
+            hintLayout = android.text.StaticLayout.Builder.obtain(text, 0, text.length, hintPaint, maxWidth)
+                .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER).build()
+            hintLayoutWidth = maxWidth
+        }
+        val idle = now - hintLastTouchAt
+        val fade = when {
+            hintTouching -> 0f
+            hintLastTouchAt == 0L -> 1f
+            else -> ((idle - HINT_RETURN_AFTER_MS) / HINT_FADE_MS.toFloat()).coerceIn(0f, 1f)
+        }
+        if (fade <= 0f) {
+            if (!hintTouching) postInvalidateDelayed((HINT_RETURN_AFTER_MS - idle).coerceAtLeast(16L)) // vuelve sola
+            return
+        }
+        hintPaint.alpha = (200 * fade).toInt()
+        val layout = hintLayout ?: return
+        canvas.save()
+        canvas.translate((width - layout.width) / 2f, (height - layout.height) / 2f)
+        layout.draw(canvas)
+        canvas.restore()
+        if (fade < 1f) postInvalidateOnAnimation()
+    }
+
     /** Qué consejos ya salieron y si se muestran; null = sin consejos (p. ej. en el asistente de emparejado). */
     var tipCenter: TipCenter? = null
 
@@ -329,6 +392,7 @@ class TrackpadView(
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!acceptsTouch) return true
+        if (padHint != null) trackHintTouch(event)
         if (event.actionMasked == MotionEvent.ACTION_DOWN && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // Recibir eventos en cuanto llegan, sin esperar al vsync (Android 11+).
             requestUnbufferedDispatch(event)
@@ -446,6 +510,7 @@ class TrackpadView(
             canvas.drawText(text, width / 2f, cy, resultPaint)
             postInvalidateDelayed(resultUntil - now)
         }
+        if (padHint != null && !gestureMode) drawPadHint(canvas, now)
         if (demoFingers.isNotEmpty()) drawDemoFingers(canvas)
         val tip = tipText
         if (tip != null && now < tipUntil) {
@@ -494,6 +559,8 @@ class TrackpadView(
     private companion object {
         const val RESULT_MS = 1_500L
         const val TIP_MS = 6_000L
+        const val HINT_RETURN_AFTER_MS = 2_500L
+        const val HINT_FADE_MS = 600L
     }
 
     override fun onDetachedFromWindow() {

@@ -174,16 +174,26 @@ object UiText {
         dev.mymouse.core.guide.Challenge.SHAPE -> R.string.challenge_shape
     })
 
-    /** Cómo se supera el reto, en una frase. */
-    fun challengeHint(ctx: Context, c: dev.mymouse.core.guide.Challenge): String = ctx.getString(when (c) {
-        dev.mymouse.core.guide.Challenge.MOVE -> R.string.hint_move
-        dev.mymouse.core.guide.Challenge.CLICK -> R.string.hint_click
-        dev.mymouse.core.guide.Challenge.RIGHT_CLICK -> R.string.hint_right_click
-        dev.mymouse.core.guide.Challenge.SCROLL -> R.string.hint_scroll
-        dev.mymouse.core.guide.Challenge.DRAG -> R.string.hint_drag
-        dev.mymouse.core.guide.Challenge.ZOOM -> R.string.hint_zoom
-        dev.mymouse.core.guide.Challenge.THREE_FINGERS -> R.string.hint_three
-        dev.mymouse.core.guide.Challenge.FOUR_FINGERS -> R.string.hint_four
-        dev.mymouse.core.guide.Challenge.SHAPE -> R.string.hint_shape
+    /** El texto de un paso de la práctica (v7.3). */
+    fun step(ctx: Context, s: dev.mymouse.core.guide.PracticeStep): String = ctx.getString(when (s) {
+        dev.mymouse.core.guide.PracticeStep.MOVE_TO_TARGET -> R.string.step_move
+        dev.mymouse.core.guide.PracticeStep.CLICK_AIM -> R.string.step_click_aim
+        dev.mymouse.core.guide.PracticeStep.CLICK_TAP -> R.string.step_click_tap
+        dev.mymouse.core.guide.PracticeStep.RIGHT_AIM -> R.string.step_right_aim
+        dev.mymouse.core.guide.PracticeStep.RIGHT_TAP -> R.string.step_right_tap
+        dev.mymouse.core.guide.PracticeStep.SCROLL_DOWN -> R.string.step_scroll
+        dev.mymouse.core.guide.PracticeStep.DRAG_GRAB -> R.string.step_drag_grab
+        dev.mymouse.core.guide.PracticeStep.DRAG_DROP -> R.string.step_drag_drop
+        dev.mymouse.core.guide.PracticeStep.ZOOM_PINCH -> R.string.step_zoom
+        dev.mymouse.core.guide.PracticeStep.THREE_UP -> R.string.step_three_up
+        dev.mymouse.core.guide.PracticeStep.THREE_DOWN -> R.string.step_three_down
+        dev.mymouse.core.guide.PracticeStep.THREE_SIDE -> R.string.step_three_side
+        dev.mymouse.core.guide.PracticeStep.FOUR_OPEN -> R.string.step_four_open
+        dev.mymouse.core.guide.PracticeStep.FOUR_CLOSE -> R.string.step_four_close
+        dev.mymouse.core.guide.PracticeStep.SHAPE_DRAW -> R.string.step_shape
     })
+
+    /** El nombre de un reto con "(opcional)" si lo es. */
+    fun challengeLabel(ctx: Context, c: dev.mymouse.core.guide.Challenge): String =
+        if (c.optional) ctx.getString(R.string.prac_chip_optional, challenge(ctx, c)) else challenge(ctx, c)
 }
