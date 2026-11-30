@@ -9,6 +9,8 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import dev.mymouse.core.guide.ConnectionWizard
+import dev.mymouse.core.guide.ConnectionWizard.UsbStep
 import dev.mymouse.core.protocol.Protocol
 
 /**
@@ -18,9 +20,7 @@ import dev.mymouse.core.protocol.Protocol
  */
 class UsbWizardActivity : Activity() {
 
-    private enum class Step { DEV_OPTIONS, USB_DEBUGGING, CONNECT, CONNECTED }
-
-    private var step = Step.DEV_OPTIONS
+    private var step = UsbStep.DEV_OPTIONS
     private var connectStartedAt = 0L
     private var troubleShown = false
     private var connection: HostConnection? = null
@@ -37,12 +37,13 @@ class UsbWizardActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         step = firstPendingStep()
+        connectStartedAt = SystemClock.elapsedRealtime() // si ya está todo activado se empieza en "conectar": la espera cuenta desde ahora
         render()
     }
 
     override fun onResume() {
         super.onResume()
-        if (step == Step.CONNECT || step == Step.CONNECTED) startConnection() // se paró al pausar
+        if (step == UsbStep.CONNECT || step == UsbStep.CONNECTED) startConnection() // se paró al pausar
         check()
         ui.post(tick)
     }
@@ -56,31 +57,24 @@ class UsbWizardActivity : Activity() {
     private fun developerOptionsOn() = Settings.Global.getInt(contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
     private fun usbDebuggingOn() = Settings.Global.getInt(contentResolver, Settings.Global.ADB_ENABLED, 0) == 1
 
-    private fun firstPendingStep() = when {
-        !developerOptionsOn() -> Step.DEV_OPTIONS
-        !usbDebuggingOn() -> Step.USB_DEBUGGING
-        else -> Step.CONNECT
-    }
+    private fun firstPendingStep() = ConnectionWizard.nextUsb(UsbStep.DEV_OPTIONS, developerOptionsOn(), usbDebuggingOn(), connected = false)
 
     /** Cada segundo: si el ajuste del paso ya está activado, se pasa al siguiente; en el último, se mira la conexión con el PC. */
     private fun check() {
         if (isFinishing) return
-        val next = when (step) {
-            Step.DEV_OPTIONS -> if (developerOptionsOn()) firstPendingStep() else step
-            Step.USB_DEBUGGING -> if (usbDebuggingOn()) Step.CONNECT else if (!developerOptionsOn()) Step.DEV_OPTIONS else step
-            Step.CONNECT -> if (connected) Step.CONNECTED else step
-            Step.CONNECTED -> if (connected) step else Step.CONNECT
-        }
+        // El paso lo decide `core` con los hechos reales: ajustes del sistema y conexión con la app del PC.
+        val next = ConnectionWizard.nextUsb(step, developerOptionsOn(), usbDebuggingOn(), connected)
         if (next != step) {
             step = next
-            if (next == Step.CONNECT) {
+            if (next == UsbStep.CONNECT) {
                 connectStartedAt = SystemClock.elapsedRealtime()
                 troubleShown = false
             }
+            if (next == UsbStep.CONNECTED) useUsb() // con el PC conectado por cable, la app se queda en USB aunque se salga del asistente
             render()
             return
         }
-        if (step == Step.CONNECT && !troubleShown && SystemClock.elapsedRealtime() - connectStartedAt >= WAIT_MS) {
+        if (step == UsbStep.CONNECT && !troubleShown && ConnectionWizard.showTrouble(SystemClock.elapsedRealtime() - connectStartedAt)) {
             troubleShown = true
             render()
         }
@@ -103,7 +97,7 @@ class UsbWizardActivity : Activity() {
     private fun render() {
         val screen = GlassTheme.Screen(this, getString(R.string.usb_title))
         when (step) {
-            Step.DEV_OPTIONS -> {
+            UsbStep.DEV_OPTIONS -> {
                 val card = screen.card(getString(R.string.usb_step_dev))
                 card.addView(GlassTheme.text(this, getString(R.string.usb_dev_text), 15f))
                 card.addView(ArtView(this, Art.DEV_OPTIONS), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -113,7 +107,7 @@ class UsbWizardActivity : Activity() {
                 card.addView(GlassTheme.note(this, getString(R.string.usb_auto_next)))
             }
 
-            Step.USB_DEBUGGING -> {
+            UsbStep.USB_DEBUGGING -> {
                 val card = screen.card(getString(R.string.usb_step_debug))
                 card.addView(GlassTheme.text(this, getString(R.string.usb_debug_text), 15f))
                 card.addView(ArtView(this, Art.USB_DEBUGGING), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -124,19 +118,19 @@ class UsbWizardActivity : Activity() {
                 card.addView(GlassTheme.note(this, getString(R.string.usb_brand_note)))
             }
 
-            Step.CONNECT, Step.CONNECTED -> {
+            UsbStep.CONNECT, UsbStep.CONNECTED -> {
                 startConnection()
                 val card = screen.card(getString(R.string.usb_step_connect))
                 card.addView(GlassTheme.text(this, getString(R.string.usb_connect_text), 15f))
                 card.addView(ArtView(this, Art.USB_CABLE), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                if (step == Step.CONNECTED) {
+                if (step == UsbStep.CONNECTED) {
                     card.addView(GlassTheme.text(this, getString(R.string.usb_connected), 16f, GlassTheme.GREEN, bold = true))
                     card.addView(GlassTheme.button(this, getString(R.string.usb_to_practice), accent = true) { finishWith(practice = true) })
                     card.addView(GlassTheme.button(this, getString(R.string.usb_to_trackpad)) { finishWith(practice = false) })
                 } else {
                     card.addView(GlassTheme.text(this, getString(R.string.usb_waiting), 15f, GlassTheme.AMBER))
                 }
-                if (troubleShown && step == Step.CONNECT) {
+                if (troubleShown && step == UsbStep.CONNECT) {
                     val trouble = screen.card(getString(R.string.usb_trouble_title))
                     trouble.addView(GlassTheme.note(this, getString(R.string.usb_trouble_causes)))
                     trouble.addView(GlassTheme.button(this, getString(R.string.btw_keep_waiting)) {
@@ -162,13 +156,15 @@ class UsbWizardActivity : Activity() {
         }
     }
 
+    private fun useUsb() {
+        if (AppSettings.load(this).connection != AppSettings.Connection.USB) {
+            updateSettings { it.copy(connection = AppSettings.Connection.USB) }
+        }
+    }
+
     private fun finishWith(practice: Boolean) {
         updateSettings { it.copy(connection = AppSettings.Connection.USB) }
         startActivity(Intent(this, if (practice) PracticeActivity::class.java else MainActivity::class.java))
         finish()
-    }
-
-    private companion object {
-        const val WAIT_MS = 60_000L
     }
 }

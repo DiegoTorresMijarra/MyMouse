@@ -13,6 +13,8 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import androidx.annotation.RequiresApi
 import dev.mymouse.core.gesture.TrackpadEngine
+import dev.mymouse.core.guide.ConnectionWizard
+import dev.mymouse.core.guide.ConnectionWizard.BtStep
 
 /**
  * Emparejar rápido por Bluetooth, paso a paso (docs/spec-v7-guia.md §2.3), encima de lo que ya hace [BluetoothActivity]:
@@ -23,13 +25,13 @@ import dev.mymouse.core.gesture.TrackpadEngine
 @RequiresApi(Build.VERSION_CODES.P)
 class BtWizardActivity : Activity() {
 
-    private enum class Step { PERMISSIONS, PAIR, TEST }
-
     private lateinit var transport: BluetoothHidTransport
-    private var step = Step.PAIR
+    private var step = BtStep.PAIR
     private var waitStartedAt = 0L
     private var troubleShown = false
     private var testFailed = false
+    private var started = false // este asistente ha contado como usuario del transporte (start/stop siempre en pareja)
+    private var statusView: android.widget.TextView? = null
     private var trackpad: TrackpadView? = null
     private val ui = Handler(Looper.getMainLooper())
     private val density get() = resources.displayMetrics.density
@@ -43,8 +45,9 @@ class BtWizardActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         transport = BluetoothHidTransport.shared(this)
-        step = if (BluetoothActivity.hasPermissions(this)) Step.PAIR else Step.PERMISSIONS
+        step = ConnectionWizard.nextBt(BtStep.PAIR, BluetoothActivity.hasPermissions(this), transport.connectedHost != null)
         waitStartedAt = SystemClock.elapsedRealtime()
+        if (step == BtStep.TEST) useBluetooth()
         render()
     }
 
@@ -52,7 +55,7 @@ class BtWizardActivity : Activity() {
         super.onResume()
         transport.statusListener = { runOnUiThread { check() } }
         transport.eventListener = {}
-        if (BluetoothActivity.hasPermissions(this)) transport.start()
+        transport.connectNewBonds = true // primer emparejado: si Windows no abre el enlace HID, se le intenta conectar desde el móvil
         check()
         ui.post(tick)
     }
@@ -60,48 +63,87 @@ class BtWizardActivity : Activity() {
     override fun onPause() {
         ui.removeCallbacks(tick)
         transport.statusListener = {}
-        if (BluetoothActivity.hasPermissions(this)) transport.stop()
+        transport.connectNewBonds = false
+        stopTransport()
         super.onPause()
     }
 
-    /** Lo que se comprueba cada segundo: ¿ya conectó el PC? ¿pasaron 60 s esperando? */
+    private fun startTransport() {
+        if (started) return
+        started = true
+        transport.start()
+    }
+
+    private fun stopTransport() {
+        if (!started) return
+        started = false
+        transport.stop()
+    }
+
+    /**
+     * Lo que se comprueba cada segundo y con cada cambio de estado del transporte: permisos, ¿ya conectó el PC?, ¿pasaron 60 s
+     * esperando? El paso lo decide `core` ([ConnectionWizard.nextBt]) con esos hechos reales.
+     */
     private fun check() {
         if (isFinishing) return
+        val granted = BluetoothActivity.hasPermissions(this)
+        if (granted) startTransport() else stopTransport()
         val connected = transport.connectedHost != null
+        val next = ConnectionWizard.nextBt(step, granted, connected)
+        if (next != step) {
+            go(next)
+            return
+        }
         when (step) {
-            Step.PERMISSIONS -> if (BluetoothActivity.hasPermissions(this)) {
-                transport.start()
-                go(Step.PAIR)
-            }
+            BtStep.PERMISSIONS -> Unit
 
-            Step.PAIR -> when {
-                connected -> go(Step.TEST)
-                !troubleShown && SystemClock.elapsedRealtime() - waitStartedAt >= WAIT_MS -> {
+            BtStep.PAIR -> {
+                transport.ensureRunning() // Bluetooth encendido mientras tanto, o perfil HID cerrado por el sistema
+                if (!troubleShown && ConnectionWizard.showTrouble(SystemClock.elapsedRealtime() - waitStartedAt)) {
                     troubleShown = true
                     render()
+                } else {
+                    statusView?.text = transport.status // el estado real del transporte, en pantalla (apagado, registrando, esperando…)
                 }
             }
 
-            Step.TEST -> trackpad?.connected = connected
+            BtStep.TEST -> trackpad?.connected = connected
         }
     }
 
-    private fun go(next: Step) {
+    private fun go(next: BtStep) {
+        val previous = step
         step = next
-        if (next == Step.PAIR) {
+        if (next == BtStep.PAIR && previous != BtStep.PAIR) {
             waitStartedAt = SystemClock.elapsedRealtime()
             troubleShown = false
         }
+        // Con el PC conectado por Bluetooth, la app se queda en Bluetooth aunque se salga del asistente sin pulsar "Sí".
+        if (next == BtStep.TEST) useBluetooth()
+        render()
+    }
+
+    /** El asistente trabaja con el transporte Bluetooth directamente; aquí se guarda que es el que la app debe usar. */
+    private fun useBluetooth() {
+        if (AppSettings.load(this).connection != AppSettings.Connection.BLUETOOTH) {
+            updateSettings { it.copy(connection = AppSettings.Connection.BLUETOOTH) }
+        }
+    }
+
+    private fun keepWaiting() {
+        waitStartedAt = SystemClock.elapsedRealtime()
+        troubleShown = false
         render()
     }
 
     private fun render() {
         trackpad = null
+        statusView = null
         val screen = GlassTheme.Screen(this, getString(R.string.btw_title))
         when (step) {
-            Step.PERMISSIONS -> permissions(screen)
-            Step.PAIR -> pair(screen)
-            Step.TEST -> test(screen)
+            BtStep.PERMISSIONS -> permissions(screen)
+            BtStep.PAIR -> pair(screen)
+            BtStep.TEST -> test(screen)
         }
         screen.setContentView()
     }
@@ -120,6 +162,7 @@ class BtWizardActivity : Activity() {
         card.addView(GlassTheme.button(this, getString(R.string.bt_make_discoverable), accent = true) {
             // Mientras Windows empareja salen diálogos del sistema: el registro HID se mantiene 3 minutos pase lo que pase.
             transport.holdRegistration(HOLD_PAIRING_MS)
+            useBluetooth() // quien empieza a emparejar por Bluetooth quiere usar Bluetooth: no se espera a la prueba final
             startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 180))
         })
         val pc = screen.card(getString(R.string.btw_step_pc))
@@ -127,6 +170,7 @@ class BtWizardActivity : Activity() {
         pc.addView(ArtView(this, Art.WINDOWS_BLUETOOTH), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val wait = screen.card(getString(R.string.btw_step_wait))
         wait.addView(GlassTheme.text(this, getString(R.string.btw_waiting), 15f, GlassTheme.AMBER))
+        statusView = GlassTheme.note(this, transport.status).also { wait.addView(it) }
         if (troubleShown) {
             wait.addView(GlassTheme.text(this, getString(R.string.btw_trouble_title), 15f, bold = true).apply { setPadding(0, (12 * density).toInt(), 0, 0) })
             wait.addView(GlassTheme.note(this, getString(R.string.btw_trouble_causes)))
@@ -134,7 +178,7 @@ class BtWizardActivity : Activity() {
             row.addView(GlassTheme.button(this, getString(R.string.btw_open_diagnostics), accent = true) {
                 startActivity(Intent(this, BluetoothActivity::class.java).putExtra(BluetoothActivity.EXTRA_SHOW_DIAGNOSTICS, true))
             })
-            row.addView(GlassTheme.button(this, getString(R.string.btw_keep_waiting)) { go(Step.PAIR) })
+            row.addView(GlassTheme.button(this, getString(R.string.btw_keep_waiting)) { keepWaiting() })
             wait.addView(row)
         }
     }

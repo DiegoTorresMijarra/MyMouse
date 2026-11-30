@@ -97,6 +97,7 @@ class BluetoothHidTransport private constructor(context: Context) : Transport {
 
     private var users = 0
     private var hid: BluetoothHidDevice? = null
+    private var profileRequested = false // se pidió el perfil HID y aún no se ha cerrado (haya llegado ya o no)
     private var registered = false
     private var holdUntil = 0L // elapsedRealtime hasta el que se mantiene el registro HID aunque no haya pantallas
     @Volatile private var host: BluetoothDevice? = null
@@ -156,7 +157,8 @@ class BluetoothHidTransport private constructor(context: Context) : Transport {
             } else {
                 intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
             }
-            val state = when (intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR)) {
+            val bond = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR)
+            val state = when (bond) {
                 BluetoothDevice.BOND_BONDED -> "emparejado"
                 BluetoothDevice.BOND_BONDING -> "emparejando…"
                 BluetoothDevice.BOND_NONE -> "sin emparejar"
@@ -164,8 +166,22 @@ class BluetoothHidTransport private constructor(context: Context) : Transport {
             }
             val name = device?.let { nameOf(it) } ?: "?"
             log("emparejado con $name: $state (app HID registrada: ${if (registered) "sí" else "no"})")
+            // Primer emparejado: aún no hay "PC preferido" guardado, así que el móvil no sabe a quién conectarse por su cuenta y, si
+            // Windows no abre el enlace HID tras emparejar, se quedaría esperando para siempre. El asistente de la guía pide que, en
+            // cuanto un dispositivo se empareje, se le intente conectar si Windows no lo ha hecho en unos segundos.
+            if (connectNewBonds && bond == BluetoothDevice.BOND_BONDED && device != null) {
+                handler.postDelayed({
+                    if (host == null && registered && hid != null) {
+                        log("$name emparejado y sin enlace HID: se intenta conectar desde el móvil")
+                        connect(device)
+                    }
+                }, NEW_BOND_CONNECT_DELAY_MS)
+            }
         }
     }
+
+    /** Lo activa el asistente de emparejado mientras está abierto (ver el receptor de emparejado). */
+    @Volatile var connectNewBonds = false
 
     init {
         val filter = IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
@@ -295,7 +311,7 @@ class BluetoothHidTransport private constructor(context: Context) : Transport {
         users++
         log("pantalla en uso (usuarios: $users)")
         reloadActions()
-        if (hid != null || users > 1) {
+        if (hid != null || profileRequested) {
             // Si se cambió "Scroll fino" con la app ya registrada, hay que registrar el otro descriptor.
             if (hid != null && registered && registeredFine != AppSettings.load(app).btFineScroll) {
                 log("el ajuste de scroll fino cambió: se vuelve a registrar el descriptor")
@@ -304,6 +320,22 @@ class BluetoothHidTransport private constructor(context: Context) : Transport {
             replayState()
             return
         }
+        openProfile()
+    }
+
+    /**
+     * Para pantallas que esperan una conexión (el asistente de emparejado): si hay usuarios pero el perfil HID aún no se pidió
+     * (el Bluetooth estaba apagado al empezar, o el sistema cerró el perfil), lo vuelve a pedir. Antes, con otra pantalla ya contada
+     * como usuario, `start()` salía sin hacer nada y el móvil nunca llegaba a registrarse.
+     */
+    fun ensureRunning() {
+        if (users > 0 && hid == null && !profileRequested) {
+            log("el perfil HID no estaba pedido: se pide de nuevo")
+            openProfile()
+        }
+    }
+
+    private fun openProfile() {
         val a = adapter
         when {
             a == null -> status = app.getString(R.string.bt_status_no_adapter)
@@ -318,12 +350,14 @@ class BluetoothHidTransport private constructor(context: Context) : Transport {
 
                     override fun onServiceDisconnected(profile: Int) {
                         hid = null
+                        profileRequested = false
                         registered = false
                         setHost(null)
                         log("registro HID perdido: el sistema cerró el perfil")
                         status = app.getString(R.string.bt_status_profile_closed)
                     }
                 }, BluetoothProfile.HID_DEVICE)
+                profileRequested = ok
                 log("getProfileProxy(HID_DEVICE) devolvió $ok")
                 status = app.getString(if (ok) R.string.bt_status_starting else R.string.bt_status_no_hid)
             } catch (e: SecurityException) {
@@ -354,6 +388,7 @@ class BluetoothHidTransport private constructor(context: Context) : Transport {
             Log.w(TAG, "No se pudo liberar el perfil HID: ${e.message}")
         }
         hid = null
+        profileRequested = false
         registered = false
         setHost(null)
         status = app.getString(R.string.bt_status_disconnected)
@@ -712,6 +747,7 @@ class BluetoothHidTransport private constructor(context: Context) : Transport {
         private const val QOS_TOKEN_BUCKET = 9
         private const val QOS_LATENCY_US = 11_250
         private const val RELEASE_DELAY_MS = 60_000L // docs/spec-v4.5-estilo.md §4: no cortar el registro HID mientras Windows empareja
+        private const val NEW_BOND_CONNECT_DELAY_MS = 4_000L // tiempo que se deja a Windows para abrir el enlace HID tras emparejar
         private const val ZOOM_RELEASE_MS = 150L // sin zoom durante este tiempo, se suelta el Ctrl del zoom fino
         private const val TEXT_BURST = 8 // hasta 8 informes (4 teclas) salen de golpe; el texto más largo, con hueco
         private const val TEXT_GAP_MS = 5L
