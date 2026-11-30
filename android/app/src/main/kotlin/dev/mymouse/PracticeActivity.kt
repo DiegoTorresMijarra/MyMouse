@@ -44,7 +44,7 @@ import dev.mymouse.core.protocol.Message
  *
  * v7.5: los controles (Atrás, Play/Repetir, Saltar/Siguiente) son tres iconos pequeños arriba a la derecha del trackpad; el texto
  * (estado y pasos) es un prompter abajo del trackpad (qué enseña lo decide [Prompter]); y la lista de gestos es una bandeja que se
- * despliega sobre el escritorio desde el botón «+ gesto» de la barra de título.
+ * despliega sobre el escritorio desde el botón «+ gesto» (v7.6: dentro del trackpad, arriba a la izquierda, con los iconos a la derecha).
  */
 class PracticeActivity : Activity() {
 
@@ -60,6 +60,7 @@ class PracticeActivity : Activity() {
     private lateinit var stepsBox: LinearLayout
     private lateinit var noteText: TextView
     private lateinit var chipText: TextView
+    private lateinit var chipHit: View
     private lateinit var tray: ScrollView
     private lateinit var trayGrid: FlowLayout
     private lateinit var scrim: View
@@ -126,7 +127,6 @@ class PracticeActivity : Activity() {
 
         buildTopFrame()
         buildPadFrame()
-        buildChip()
 
         val m = (8 * density).toInt()
         if (landscape) {
@@ -143,29 +143,10 @@ class PracticeActivity : Activity() {
         if (savedInstanceState?.getBoolean(KEY_TRAY) == true) openTray()
     }
 
-    /** La mitad del escritorio: el monitor simulado, y encima la enhorabuena (al acabar) y la bandeja de gestos con su telón. */
+    /** La mitad del escritorio: el monitor simulado, y encima la enhorabuena (al acabar). */
     private fun buildTopFrame() {
         topFrame = FrameLayout(this)
         topFrame.addView(desktopView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        // El telón recoge los toques fuera de la bandeja y la pliega.
-        scrim = View(this).apply {
-            visibility = View.GONE
-            setBackgroundColor(0x66000000)
-            setOnClickListener { closeTray() }
-        }
-        topFrame.addView(scrim, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        trayGrid = FlowLayout(this, (6 * density).toInt())
-        tray = ScrollView(this).apply {
-            visibility = View.GONE
-            isVerticalScrollBarEnabled = false
-            val p = (10 * density).toInt()
-            setPadding(p, p, p, p)
-            clipToPadding = false
-            background = GlassTheme.rounded(this@PracticeActivity, GlassTheme.panelSolid or 0xFF000000.toInt(), GlassTheme.RADIUS_CARD, GlassTheme.BORDER)
-            addView(trayGrid)
-        }
-        val tm = (6 * density).toInt()
-        topFrame.addView(tray, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply { setMargins(tm, tm, tm, tm) })
     }
 
     /** La mitad del trackpad: el trackpad, el prompter abajo y los tres iconos arriba a la derecha. */
@@ -193,6 +174,31 @@ class PracticeActivity : Activity() {
             addView(noteText)
         }
 
+        // El telón recoge los toques fuera de la bandeja y la pliega (y no deja pasar nada al motor del trackpad).
+        scrim = View(this).apply {
+            visibility = View.GONE
+            setBackgroundColor(0x66000000)
+            setOnClickListener { closeTray() }
+        }
+        trayGrid = FlowLayout(this, (6 * density).toInt())
+        tray = object : ScrollView(this) {
+            // La bandeja no pasa de ~70 % del trackpad: si hay muchos gestos, se desplaza.
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val cap = (MeasureSpec.getSize(heightMeasureSpec) * 0.7f).toInt()
+                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST))
+            }
+        }.apply {
+            visibility = View.GONE
+            isVerticalScrollBarEnabled = false
+            isClickable = true // consume los toques: no llegan al trackpad
+            val p = (10 * density).toInt()
+            setPadding(p, p, p, p)
+            clipToPadding = false
+            background = GlassTheme.rounded(this@PracticeActivity, GlassTheme.panelSolid or 0xFF000000.toInt(), GlassTheme.RADIUS_CARD, GlassTheme.BORDER)
+            addView(trayGrid)
+        }
+        buildChip()
+
         backButton = controlIcon(GlassTheme.IconButton.Kind.BACK, R.string.prac_back) { goBack() }
         playButton = controlIcon(GlassTheme.IconButton.Kind.PLAY, R.string.prac_play) { playDemo() }
         moveOnButton = controlIcon(GlassTheme.IconButton.Kind.NEXT, R.string.prac_skip) { moveOn() }
@@ -209,7 +215,22 @@ class PracticeActivity : Activity() {
         padFrame.addView(trackpad, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         val pm = (8 * density).toInt()
         padFrame.addView(prompter, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply { setMargins(pm, pm, pm, pm) })
-        padFrame.addView(controls, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply { setMargins(0, 0, (2 * density).toInt(), 0) })
+        // Franja superior: el chip «+ gesto» a la izquierda (con elipsis si el nombre es largo) y los iconos a la derecha.
+        val strip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            val side = (4 * density).toInt()
+            setPadding(side, 0, side, 0)
+            addView(chipHit, LinearLayout.LayoutParams(0, (CONTROL_DP * density).toInt(), 1f))
+            addView(controls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        // La bandeja se despliega dentro del trackpad, hacia abajo desde la franja.
+        padFrame.addView(scrim, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val tm = (6 * density).toInt()
+        padFrame.addView(tray, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply {
+            setMargins(tm, (CONTROL_DP * density).toInt(), tm, tm)
+        })
+        padFrame.addView(strip, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP)) // encima del telón: el chip sigue pulsable
 
         // Alto fijo del prompter (así la plantilla y la demo no se mueven cuando cambia el texto): una parte del trackpad, con tope.
         padFrame.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, orr, ob ->
@@ -225,34 +246,37 @@ class PracticeActivity : Activity() {
         }
     }
 
-    /** El botón de la barra de título: «+ gesto en curso». Despliega la bandeja. */
+    /** El chip «+ gesto en curso» de la franja del trackpad: compacto, a juego con los iconos. Despliega la bandeja. */
     private fun buildChip() {
-        chipText = GlassTheme.text(this, "", 13f, GlassTheme.TEXT, bold = true).apply {
+        chipText = GlassTheme.text(this, "", 12f, GlassTheme.TEXT, bold = true).apply {
             gravity = Gravity.CENTER
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            maxWidth = (150 * density).toInt()
-            val h = (12 * density).toInt()
+            maxWidth = (170 * density).toInt()
+            val h = (10 * density).toInt()
             setPadding(h, 0, h, 0)
             background = GlassTheme.rounded(this@PracticeActivity, GlassTheme.ELEVATED, GlassTheme.RADIUS_CHIP + 12, GlassTheme.accent)
         }
-        // El botón mide 48 dp de alto (la píldora, 34): objetivo táctil de la guía de accesibilidad.
+        // El objetivo mide 40 dp de alto (la píldora, 26) y consume sus toques: no llegan al motor del trackpad.
         val hit = FrameLayout(this).apply {
-            minimumHeight = (48 * density).toInt()
             isClickable = true
             isFocusable = true
             contentDescription = getString(R.string.prac_pick_gesture)
             tooltipText = getString(R.string.prac_pick_gesture)
             setOnClickListener { if (tray.visibility == View.VISIBLE) closeTray() else openTray() }
-            addView(chipText, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (34 * density).toInt(), Gravity.CENTER))
+            val v = (7 * density).toInt()
+            setPadding(0, v, (6 * density).toInt(), v)
+            addView(chipText, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (26 * density).toInt(), Gravity.CENTER_VERTICAL))
         }
-        screen.barEnd.removeAllViews()
-        screen.barEnd.addView(hit, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // Un contenedor que ocupa el hueco y deja el chip pegado a la izquierda: los toques fuera del chip pasan al trackpad.
+        chipHit = FrameLayout(this).apply {
+            addView(hit, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START or Gravity.CENTER_VERTICAL))
+        }
     }
 
-    /** Un icono de 48 dp (círculo de 36) con su nombre al mantenerlo pulsado. */
+    /** Un icono de 40 dp (círculo de 26, glifo de 15) con su nombre al mantenerlo pulsado. */
     private fun controlIcon(kind: GlassTheme.IconButton.Kind, nameRes: Int, onClick: () -> Unit) =
-        GlassTheme.IconButton(this, kind, sizeDp = CONTROL_DP, insetDp = 6f).apply {
+        GlassTheme.IconButton(this, kind, sizeDp = ICON_DP, insetDp = 7f, glyphScale = 0.58f).apply {
             setName(getString(nameRes))
             setOnClickListener { onClick() }
         }
@@ -601,11 +625,14 @@ class PracticeActivity : Activity() {
         const val KEY_KEEP_PRACTISING = "keep_practising"
         const val KEY_TRAY = "tray_open"
 
-        /** Lado de cada icono de control (el círculo se dibuja más pequeño: ≥ 48 dp de objetivo táctil). */
-        const val CONTROL_DP = 48f
+        /** Lado de cada icono de control (el círculo se dibuja de 26 dp; el resto es objetivo táctil invisible). */
+        const val ICON_DP = 40f
 
-        /** Alto de la banda de controles que reserva el trackpad arriba. */
-        const val CONTROLS_DP = 52
+        /** Alto de la franja de arriba (chip e iconos). */
+        const val CONTROL_DP = 40f
+
+        /** Alto de la banda que reserva el trackpad arriba. */
+        const val CONTROLS_DP = 40
 
         const val PROMPTER_TOUCH_ALPHA = 0.25f
         const val NEXT_STEP_ALPHA = 0.5f

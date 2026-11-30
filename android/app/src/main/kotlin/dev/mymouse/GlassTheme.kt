@@ -426,6 +426,8 @@ object GlassTheme {
         private val sizeDp: Float = 44f,
         /** Margen transparente alrededor del círculo (cuenta para el toque, no se dibuja): un icono pequeño con objetivo táctil grande. */
         private val insetDp: Float = 0f,
+        /** Qué fracción del círculo ocupa el glifo (la mitad por defecto). */
+        private val glyphScale: Float = 0.5f,
     ) : View(context) {
         enum class Kind { BACK, SLIDERS, LOCK, POWER, CLOSE, UPDATE, PLAY, REPEAT, NEXT }
 
@@ -508,7 +510,7 @@ object GlassTheme {
                     canvas.drawCircle(w / 2, h / 2, w / 2 - d, fill)
                     canvas.drawCircle(w / 2, h / 2, w / 2 - d, ring)
                 }
-                s = minOf(w, h) * 0.5f // el icono ocupa la mitad del botón
+                s = minOf(w, h) * glyphScale // el icono ocupa la mitad del botón por defecto
                 x0 = (w - s) / 2
             }
             val y0 = (h - s) / 2
@@ -566,16 +568,10 @@ object GlassTheme {
                     canvas.drawLine(x(0.725f), y(0.11f), x(0.82f), y(0.37f), line)
                     canvas.drawLine(x(0.725f), y(0.11f), x(1f), y(0.06f), line)
                 }
-                Kind.NEXT -> { // saltar: triángulo y barra
-                    triangle.reset()
-                    triangle.moveTo(x(0f), y(0f))
-                    triangle.lineTo(x(0.78f), y(0.5f))
-                    triangle.lineTo(x(0f), y(1f))
-                    triangle.close()
-                    glyph.color = line.color
-                    canvas.drawPath(triangle, glyph)
-                    canvas.drawPath(triangle, line)
-                    canvas.drawLine(x(1f), y(0f), x(1f), y(1f), line)
+                Kind.NEXT -> { // saltar: flecha a la derecha, simétrica con Atrás
+                    canvas.drawLine(x(0.05f), y(0.5f), x(0.95f), y(0.5f), line)
+                    canvas.drawLine(x(0.55f), y(0.08f), x(0.95f), y(0.5f), line)
+                    canvas.drawLine(x(0.95f), y(0.5f), x(0.55f), y(0.92f), line)
                 }
             }
         }
