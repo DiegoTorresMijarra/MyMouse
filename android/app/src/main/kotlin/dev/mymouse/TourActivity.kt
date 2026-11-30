@@ -53,19 +53,30 @@ class TourActivity : Activity() {
         card.addView(GlassTheme.text(this, getString(page.title), 22f, bold = true).apply { setPadding(0, (12 * density).toInt(), 0, (4 * density).toInt()) })
         card.addView(GlassTheme.text(this, getString(page.text), 16f, GlassTheme.TEXT_SECONDARY))
         card.addView(dots())
-        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        buttons.addView(GlassTheme.button(this, getString(R.string.guide_skip)) { finish() })
-        if (index > 0) buttons.addView(GlassTheme.button(this, getString(R.string.guide_back)) { go(-1) })
+        // Los mismos botones y en el mismo sitio en todas las páginas (v7.3): la acción principal a todo el ancho, en su propia fila
+        // (así su texto, largo en algunos idiomas, nunca se parte ni se corta), y debajo "Atrás" y "Saltar" a partes iguales.
+        // En la primera página "Atrás" se oculta pero conserva su hueco, para que "Saltar" no cambie de sitio.
         val last = index == pages.lastIndex
-        buttons.addView(GlassTheme.button(this, getString(if (last) R.string.tour_choose_connection else R.string.guide_next), accent = true) {
+        val gap = (8 * density).toInt()
+        card.addView(GlassTheme.button(this, getString(if (last) R.string.tour_choose_connection else R.string.guide_next), accent = true) {
             if (last) {
                 startActivity(Intent(this, ConnectActivity::class.java))
                 finish()
             } else {
                 go(1)
             }
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = gap }
         })
-        card.addView(buttons)
+        val secondary = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        secondary.addView(GlassTheme.button(this, getString(R.string.guide_back)) { go(-1) }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { topMargin = gap; marginEnd = gap }
+            if (index == 0) visibility = android.view.View.INVISIBLE
+        })
+        secondary.addView(GlassTheme.button(this, getString(R.string.guide_skip)) { finish() }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { topMargin = gap }
+        })
+        card.addView(secondary)
         screen.setContentView()
     }
 
