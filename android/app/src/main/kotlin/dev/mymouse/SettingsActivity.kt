@@ -239,11 +239,14 @@ class SettingsActivity : Activity() {
             settings.save(this) // las pantallas de la guía leen los ajustes (y onResume recoge lo que cambien)
             startActivity(android.content.Intent(this, target))
         }
-        list.addView(GlassTheme.button(this, getString(R.string.settings_guide_welcome)) { open(TourActivity::class.java) })
-        list.addView(GlassTheme.button(this, getString(R.string.settings_guide_connect)) { open(ConnectActivity::class.java) })
-        list.addView(GlassTheme.button(this, getString(R.string.settings_guide_practice)) { open(PracticeActivity::class.java) })
-        list.addView(GlassTheme.button(this, getString(R.string.settings_guide_tips)) { showAllTips() })
-        list.addView(GlassTheme.button(this, getString(R.string.settings_guide_demo)) { open(DemoActivity::class.java) })
+        // Los cinco botones en una rejilla adaptable: 2 columnas en vertical, más en horizontal o en tableta, todos del mismo tamaño.
+        val grid = AdaptiveGrid(this)
+        grid.addView(GlassTheme.button(this, getString(R.string.settings_guide_welcome)) { open(TourActivity::class.java) })
+        grid.addView(GlassTheme.button(this, getString(R.string.settings_guide_connect)) { open(ConnectActivity::class.java) })
+        grid.addView(GlassTheme.button(this, getString(R.string.settings_guide_practice)) { open(PracticeActivity::class.java) })
+        grid.addView(GlassTheme.button(this, getString(R.string.settings_guide_tips)) { showAllTips() })
+        grid.addView(GlassTheme.button(this, getString(R.string.settings_guide_demo)) { open(DemoActivity::class.java) })
+        list.addView(grid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (8 * density).toInt() })
         list.addView(GlassTheme.note(this, getString(R.string.settings_guide_demo_note)))
         list.addView(switch(getString(R.string.settings_show_tips), settings.showTips) { settings = settings.copy(showTips = it) })
     }
@@ -285,6 +288,7 @@ class SettingsActivity : Activity() {
                 textSize = 12f
                 gravity = Gravity.CENTER
                 maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
                 setTextColor(if (isSelected) GlassTheme.TEXT else GlassTheme.TEXT_SECONDARY)
                 setPadding(0, (6 * density).toInt(), 0, 0)
             }, LinearLayout.LayoutParams((ThemeSwatchView.WIDTH_DP * density).toInt() + (8 * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -296,6 +300,8 @@ class SettingsActivity : Activity() {
         val scroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
+            isHorizontalFadingEdgeEnabled = true // el borde se difumina: se ve que hay más a un lado en vez de quedar cortado
+            setFadingEdgeLength((20 * density).toInt())
             addView(row)
         }
         swatchScroll = scroll
@@ -324,6 +330,8 @@ class SettingsActivity : Activity() {
         list.addView(HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
+            isHorizontalFadingEdgeEnabled = true // el borde se difumina: se ve que hay más a un lado en vez de quedar cortado
+            setFadingEdgeLength((20 * density).toInt())
             addView(dots)
         })
 
