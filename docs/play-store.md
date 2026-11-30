@@ -8,7 +8,7 @@ Estado de cada paso para la primera subida (docs/spec-v7-guia.md §3.4). Lo que 
 | ⬜ | Probar la app con `targetSdk 36` en un móvil real (los dos variantes) | tú |
 | ✅ | Variante `play` sin autoactualizador, sin `REQUEST_INSTALL_PACKAGES` y sin administración del dispositivo | hecho en la v7.0 |
 | ✅ | Textos de la ficha (inglés y español), icono y gráfico destacado: `store/` | hecho |
-| ⬜ | Capturas del móvil en los dos idiomas (guía en `store/README.md`) | tú, con el modo demo |
+| ⬜ | Capturas del móvil en los dos idiomas (guía en `store/README.md`) | tú, con «¿Cómo funciona MyMouse?» (Ajustes → Guía) |
 | ⬜ | Vídeo opcional (`tools/demo/record.ps1`) y subirlo a YouTube | tú |
 | ✅ | Política de privacidad: `docs/privacy.md` | hecho |
 | ⬜ | Publicar la política: activar GitHub Pages (Settings → Pages → rama y carpeta `docs`) y copiar la URL (`…github.io/MyMouse/privacy`) | tú |

@@ -192,44 +192,6 @@ class PracticeDesktopTest {
         val d = PracticeDesktop(shapesEnabled = true, initiallyDone = everythingButThree)
         assertTrue(d.allDone)
         assertFalse(Challenge.THREE_FINGERS in d.done)
-        assertEquals(Challenge.THREE_FINGERS, d.nextPending()) // sigue ofreciéndose hasta que se salta
-    }
-
-    @Test
-    fun anOptionalChallengeCanBeSkippedButARequiredOneCannot() {
-        assertFalse(d.skip(Challenge.CLICK))
-        assertTrue(d.skip(Challenge.THREE_FINGERS))
-        assertEquals(setOf(Challenge.THREE_FINGERS), d.skipped)
-        assertEquals(Challenge.MOVE, d.nextPending())
-        d.unskip(Challenge.THREE_FINGERS)
-        assertTrue(d.skipped.isEmpty())
-    }
-
-    @Test
-    fun nextPendingPassesOverTheSkippedChallenge() {
-        val almost = Challenge.available(true).filter { it != Challenge.THREE_FINGERS && it != Challenge.FOUR_FINGERS }.toSet()
-        val d = PracticeDesktop(shapesEnabled = true, initiallyDone = almost)
-        assertEquals(Challenge.THREE_FINGERS, d.nextPending())
-        d.skip(Challenge.THREE_FINGERS)
-        assertEquals(Challenge.FOUR_FINGERS, d.nextPending())
-    }
-
-    @Test
-    fun aSkippedChallengeThatIsDoneAnywayStopsBeingSkipped() {
-        d.skip(Challenge.THREE_FINGERS)
-        d.onAction(SystemGesture(SystemGestureCommand.TASK_VIEW))
-        d.onAction(SystemGesture(SystemGestureCommand.SHOW_DESKTOP))
-        d.onAction(SystemGesture(SystemGestureCommand.APP_SWITCH_NEXT))
-        assertTrue(Challenge.THREE_FINGERS in d.done)
-        assertTrue(d.skipped.isEmpty())
-    }
-
-    @Test
-    fun aDoneChallengeCannotBeSkipped() {
-        d.onAction(SystemGesture(SystemGestureCommand.TASK_VIEW))
-        d.onAction(SystemGesture(SystemGestureCommand.SHOW_DESKTOP))
-        d.onAction(SystemGesture(SystemGestureCommand.APP_SWITCH_NEXT))
-        assertFalse(d.skip(Challenge.THREE_FINGERS))
     }
 
     private fun states(c: Challenge) = d.stepsOf(c).map { it.state }
@@ -272,9 +234,13 @@ class PracticeDesktopTest {
     }
 
     @Test
-    fun aSkippedChallengeHasNoCurrentStep() {
-        d.skip(Challenge.THREE_FINGERS)
-        assertEquals(List(3) { StepState.PENDING }, states(Challenge.THREE_FINGERS))
+    fun theCursorCanBePlacedButNotOutsideTheMonitor() {
+        d.placeCursor(300f, 400f)
+        assertEquals(300f, d.cursorX)
+        assertEquals(400f, d.cursorY)
+        d.placeCursor(-5f, 5_000f)
+        assertEquals(0f, d.cursorX)
+        assertEquals(PracticeDesktop.HEIGHT, d.cursorY)
     }
 
     @Test

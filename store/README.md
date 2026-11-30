@@ -21,10 +21,10 @@ py -3 tools/store/make_store_assets.py
 ```
 
 ## Las capturas
-Necesitan un móvil. El modo demo (Ajustes → Guía → Modo demo) reproduce un guion fijo a pantalla completa, con el tema elegido, así que salen iguales cada vez. Seis capturas, con el móvil en cada idioma:
+Necesitan un móvil. «¿Cómo funciona MyMouse?» (Ajustes → Guía) reproduce una demo fija de cada gesto, con el tema elegido, así que las capturas salen iguales cada vez (pulsa Play y captura durante la demo, o al acabar para ver la plantilla). Seis capturas, con el móvil en cada idioma:
 
 1. **Trackpad:** la pantalla principal con la chuleta de gestos.
-2. **Práctica:** la zona de práctica con algún reto hecho.
+2. **Práctica:** «¿Cómo funciona MyMouse?» con una demo en marcha o algún gesto hecho.
 3. **Formas:** el modo gestos con la hoja de formas.
 4. **Widgets:** el panel de widgets (por Bluetooth se definen en Ajustes → Botones propios).
 5. **Teclado:** el modo teclado.

@@ -16,6 +16,9 @@ import android.view.View
 import dev.mymouse.core.gesture.OutputAction
 import dev.mymouse.core.gesture.TouchInput
 import dev.mymouse.core.gesture.TrackpadEngine
+import dev.mymouse.core.guide.Challenge
+import dev.mymouse.core.guide.GestureDemos
+import dev.mymouse.core.guide.PracticeStep
 import dev.mymouse.core.guide.Tip
 import dev.mymouse.core.guide.TipCenter
 import dev.mymouse.core.guide.TipDetector
@@ -139,36 +142,180 @@ class TrackpadView(
     /** ¿Puede el destino hacer los gestos de 3 dedos de Windows? Si no (sin conexión), solo se anotan en depuración. */
     var systemGesturesAvailable: () -> Boolean = { true }
 
-    // ---- Modo demo (docs/spec-v7-guia.md §3.1): el guion inyecta toques en el motor, y se dibujan los dedos ----
+    // ---- Demos y plantilla de la zona de práctica (docs/spec-v7-guia.md §2.8) ----
 
-    /** false = ignora los dedos reales (en el modo demo solo mandan los del guion). */
+    /** false = ignora los dedos reales (durante la demo solo mandan los dedos fantasma, que no pasan por el motor de esta vista). */
     var acceptsTouch = true
 
-    private val demoFingers = HashMap<Int, Pair<Float, Float>>()
-    private val demoPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-
-    /** Un toque del guion de la demo: pasa por el mismo motor que un toque real. */
-    fun inject(input: TouchInput) {
-        when (input) {
-            is TouchInput.Down -> demoFingers[input.id] = input.x to input.y
-            is TouchInput.Move -> if (input.id in demoFingers) demoFingers[input.id] = input.x to input.y
-            is TouchInput.Up -> demoFingers.remove(input.id)
-            is TouchInput.Cancel -> demoFingers.clear()
+    /** Los dedos fantasma de la demo en curso (posiciones en píxeles de esta vista). Vacío = sin demo. */
+    var ghostFingers: Map<Int, GestureDemos.Pt> = emptyMap()
+        set(value) {
+            field = value
+            invalidate()
         }
-        debugOverlay?.onTouch(input)
-        interpreter.onTouch(input).forEach(::emit)
-        scheduleTick()
-        invalidate()
+    private val ghostPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    private fun drawGhostFingers(canvas: Canvas) {
+        ghostPaint.color = GlassTheme.accent
+        for (p in ghostFingers.values) {
+            ghostPaint.alpha = 70
+            canvas.drawCircle(p.x, p.y, 26 * density, ghostPaint)
+            ghostPaint.alpha = 220
+            canvas.drawCircle(p.x, p.y, 13 * density, ghostPaint)
+        }
     }
 
-    private fun drawDemoFingers(canvas: Canvas) {
-        demoPaint.color = GlassTheme.accent
-        for ((x, y) in demoFingers.values) {
-            demoPaint.alpha = 70
-            canvas.drawCircle(x, y, 26 * density, demoPaint)
-            demoPaint.alpha = 220
-            canvas.drawCircle(x, y, 13 * density, demoPaint)
+    /**
+     * La plantilla del gesto en el turno del usuario: los dedos y trayectorias de la demo, en semitransparente, con el color y el
+     * número de cada paso. No captura toques (los toques siguen yendo al motor) y se atenúa mientras se toca. [templateStep] es el
+     * paso en curso: se anima y se ve más fuerte que los demás. Null = sin plantilla.
+     */
+    var templateChallenge: Challenge? = null
+        set(value) {
+            field = value
+            templateCache = null
+            invalidate()
         }
+    var templateStep: PracticeStep? = null
+        set(value) {
+            field = value
+            invalidate()
+        }
+    private var templateCache: List<GestureDemos.Segment>? = null
+    private var templateCacheSize = 0 to 0
+    private var templateTouching = false
+    private val templatePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        strokeWidth = 3 * density
+    }
+    private val templateFill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val templateText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        isFakeBoldText = true
+        textSize = 11 * resources.displayMetrics.scaledDensity
+        color = StepPalette.ON_COLOR
+    }
+    private val templatePath = Path()
+    private val templateDash = android.graphics.DashPathEffect(floatArrayOf(10 * density, 8 * density), 0f)
+
+    private fun trackTemplateTouch(event: MotionEvent) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_MOVE -> if (!templateTouching) {
+                templateTouching = true
+                invalidate()
+            }
+
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                templateTouching = false
+                invalidate()
+            }
+        }
+    }
+
+    private fun template(): List<GestureDemos.Segment> {
+        val c = templateChallenge ?: return emptyList()
+        val size = width to height
+        templateCache?.let { if (templateCacheSize == size) return it }
+        return GestureDemos.template(c, width.toFloat(), height.toFloat()).also {
+            templateCache = it
+            templateCacheSize = size
+        }
+    }
+
+    private fun drawTemplate(canvas: Canvas, now: Long) {
+        if (width == 0 || height == 0) return
+        val segments = template()
+        val steps = segments.map { it.step }.distinct()
+        val active = templateStep ?: steps.firstOrNull()
+        val phase = (now % TEMPLATE_PERIOD_MS) / TEMPLATE_PERIOD_MS.toFloat()
+        val dim = if (templateTouching) 0.25f else 1f
+        for (seg in segments) {
+            val isActive = seg.step == active
+            val color = StepPalette.color(seg.step.color)
+            val strength = (if (isActive) 1f else 0.45f) * dim
+            templatePaint.color = color
+            templateFill.color = color
+            val fingers = seg.from.size
+            // La trayectoria de cada dedo: línea de puntos de la salida a la llegada (o la forma entera).
+            templatePaint.alpha = (110 * strength).toInt()
+            templatePaint.pathEffect = templateDash
+            val path = seg.path
+            for (i in 0 until fingers) {
+                if (path != null) {
+                    templatePath.reset()
+                    path.forEachIndexed { k, p -> if (k == 0) templatePath.moveTo(p.x, p.y) else templatePath.lineTo(p.x, p.y) }
+                    canvas.drawPath(templatePath, templatePaint)
+                } else if (seg.kind == GestureDemos.Kind.STROKE) {
+                    canvas.drawLine(seg.from[i].x, seg.from[i].y, seg.to[i].x, seg.to[i].y, templatePaint)
+                }
+            }
+            templatePaint.pathEffect = null
+            // Los dedos: en la salida un círculo de contorno; en la llegada un dedo lleno (o, si el gesto es un toque, un pulso).
+            for (i in 0 until fingers) {
+                val from = seg.from[i]
+                templatePaint.alpha = (170 * strength).toInt()
+                canvas.drawCircle(from.x, from.y, 15 * density, templatePaint)
+                when (seg.kind) {
+                    GestureDemos.Kind.STROKE -> {
+                        val to = path?.lastOrNull() ?: seg.to[i]
+                        templateFill.alpha = (70 * strength).toInt()
+                        canvas.drawCircle(to.x, to.y, 15 * density, templateFill)
+                        if (isActive && !templateTouching) {
+                            // Un dedo que recorre el trazo una y otra vez, suave, con una pausa al final.
+                            val u = ease((phase / 0.75f).coerceIn(0f, 1f))
+                            val pos = along(seg, i, u)
+                            templateFill.alpha = 150
+                            canvas.drawCircle(pos.x, pos.y, 12 * density, templateFill)
+                        }
+                    }
+
+                    GestureDemos.Kind.TAP -> if (isActive && !templateTouching) {
+                        val u = (phase * 2f) % 1f
+                        templatePaint.alpha = (200 * (1 - u)).toInt()
+                        canvas.drawCircle(from.x, from.y, (15 + 16 * u) * density, templatePaint)
+                        templateFill.alpha = 110
+                        canvas.drawCircle(from.x, from.y, 9 * density, templateFill)
+                    } else {
+                        templateFill.alpha = (70 * strength).toInt()
+                        canvas.drawCircle(from.x, from.y, 9 * density, templateFill)
+                    }
+
+                    GestureDemos.Kind.HOLD -> {
+                        templateFill.alpha = (90 * strength).toInt()
+                        canvas.drawCircle(from.x, from.y, 12 * density, templateFill)
+                    }
+                }
+            }
+            // El número del paso, con el color del paso, junto a la salida del primer dedo (solo si el gesto tiene varios pasos).
+            if (steps.size > 1) {
+                val p = seg.from.first()
+                val cx = p.x
+                val cy = (p.y - 26 * density).coerceAtLeast(14 * density)
+                templateFill.alpha = (230 * strength).toInt()
+                canvas.drawCircle(cx, cy, 10 * density, templateFill)
+                templateText.alpha = (255 * strength).toInt()
+                canvas.drawText((steps.indexOf(seg.step) + 1).toString(), cx, cy + templateText.textSize / 3, templateText)
+            }
+        }
+        // Se anima sola mientras no se toca.
+        if (!templateTouching) postInvalidateOnAnimation()
+    }
+
+    private fun ease(u: Float) = u * u * (3 - 2 * u)
+
+    /** Dónde está el dedo [i] del trozo [seg] cuando ha recorrido la fracción [u] de su trayectoria. */
+    private fun along(seg: GestureDemos.Segment, i: Int, u: Float): GestureDemos.Pt {
+        val path = seg.path
+        if (path != null && path.size > 1) {
+            val k = (u * (path.size - 1)).toInt().coerceIn(0, path.size - 2)
+            val f = u * (path.size - 1) - k
+            return GestureDemos.Pt(path[k].x + (path[k + 1].x - path[k].x) * f, path[k].y + (path[k + 1].y - path[k].y) * f)
+        }
+        val a = seg.from[i]
+        val b = seg.to[i]
+        return GestureDemos.Pt(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u)
     }
 
     // ---- Consejos al vuelo (docs/spec-v7-guia.md §2.7) ----
@@ -393,6 +540,7 @@ class TrackpadView(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!acceptsTouch) return true
         if (padHint != null) trackHintTouch(event)
+        if (templateChallenge != null) trackTemplateTouch(event)
         if (event.actionMasked == MotionEvent.ACTION_DOWN && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // Recibir eventos en cuanto llegan, sin esperar al vsync (Android 11+).
             requestUnbufferedDispatch(event)
@@ -511,7 +659,8 @@ class TrackpadView(
             postInvalidateDelayed(resultUntil - now)
         }
         if (padHint != null && !gestureMode) drawPadHint(canvas, now)
-        if (demoFingers.isNotEmpty()) drawDemoFingers(canvas)
+        if (templateChallenge != null && ghostFingers.isEmpty()) drawTemplate(canvas, now)
+        if (ghostFingers.isNotEmpty()) drawGhostFingers(canvas)
         val tip = tipText
         if (tip != null && now < tipUntil) {
             drawTip(canvas, tip)
@@ -561,6 +710,9 @@ class TrackpadView(
         const val TIP_MS = 6_000L
         const val HINT_RETURN_AFTER_MS = 2_500L
         const val HINT_FADE_MS = 600L
+
+        /** Lo que tarda el dedo de la plantilla en recorrer el trazo y volver a empezar. */
+        const val TEMPLATE_PERIOD_MS = 2_800L
     }
 
     override fun onDetachedFromWindow() {

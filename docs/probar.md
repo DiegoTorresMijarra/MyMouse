@@ -128,12 +128,12 @@ Comprobar:
 3. **Bluetooth:** con el PC con el Bluetooth encendido, sigue el asistente sin salir de la app. Tiene que pasar solo de «esperando» a la prueba cuando Windows conecte, y el cursor tiene que moverse en el recuadro.
 4. **App del PC:** con el Bluetooth conectado, «Escríbelo en el PC por mí» abre el navegador del PC con la página de la release.
 5. **USB:** activa las opciones de desarrollador y la depuración USB (cada paso avanza solo) y conecta el cable con la app del PC abierta.
-6. **Práctica:** sin PC, supera los 9 retos (el de la forma solo sale si hay formas activadas). Al acabar sale la enhorabuena.
+6. **¿Cómo funciona MyMouse?:** sin PC, supera los 9 retos (el de la forma solo sale si hay formas activadas). Al acabar sale la enhorabuena.
 7. **Consejos:** pon dos dedos muy juntos, o apoya la palma en el borde mientras haces un gesto: sale el aviso una vez y no repite.
 
-## Modo demo y vídeo (v7.2)
+## ¿Cómo funciona MyMouse? y vídeo (v7.4)
 
-1. **Ajustes → Guía → Modo demo:** pantalla completa con el monitor arriba y el trackpad abajo, y un guion que se repite solo (se ven los dedos dibujados). Atrás para salir. Tocar la pantalla no hace nada.
+1. **Ajustes → Guía → ¿Cómo funciona MyMouse?:** elige un gesto, pulsa **Play** y mira la demo (dedos fantasma sobre el trackpad y su efecto en el escritorio simulado; los pasos de color se iluminan a la vez). Al acabar, haz tú el gesto sobre la plantilla. Prueba **Atrás**, **Repetir**, **Saltar** (no cuenta como hecho) y **Siguiente** (al superar el gesto). En horizontal no se tiene que cortar nada. El «Modo demo» de Ajustes ya no existe.
 2. **Vídeo:** con el móvil por USB, `powershell -File tools\demoecord.ps1 -Seconds 20` y haz los gestos. Sale `out\demo-<fecha>.mp4` con el móvil y el PC lado a lado. Si falta ffmpeg o adb, el script dice cómo instalarlos.
 3. **Android 16:** la app apunta a la API 36; prueba las dos variantes (`github` y `play`) en un móvil real.
 

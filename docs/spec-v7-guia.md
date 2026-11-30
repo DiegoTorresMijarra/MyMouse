@@ -13,6 +13,7 @@ Cada fase es una release que se cierra antes de empezar la siguiente.
 | **v7.1** | La guía: bienvenida, conexión, práctica y consejos | La guía completa |
 | **v7.2** | Modo demo, material de la ficha de Play y primera subida a Play (test cerrado) | Lista para Play |
 | **v7.3** | Ajustes de la guía tras probar la v7.2.1 en el móvil (§3.6) | Guía más clara y asistente de Bluetooth arreglado |
+| **v7.4** | El modo demo se funde con la práctica: «¿Cómo funciona MyMouse?» (§3.7) | Cada gesto tiene su demo y su turno |
 
 ---
 
@@ -166,12 +167,9 @@ La detección va en `core`, alimentada por el `TrackpadEngine`, con tests. Los u
 
 ## 3. v7.2: demos y Play Store
 
-### 3.1. Modo demo
-- Es la zona de práctica sin los retos, a pantalla completa y con el tema elegido. Se activa desde Ajustes → Guía → **Modo demo**.
-- Sirve para hacer capturas y vídeos del móvil sin depender del PC.
-- **Reproducción guionizada** *(decisión)*: un guion fijo (mover, clic, scroll, arrastrar, forma) se reproduce solo, con dedos dibujados.
-  - Así las capturas y el vídeo salen iguales cada vez.
-  - El guion inyecta eventos en el `TrackpadEngine`, no toques reales.
+### 3.1. Modo demo (sustituido en la v7.4)
+- *v7.2:* una pantalla aparte, a pantalla completa, con un guion fijo que se repetía solo (Ajustes → Guía → Modo demo).
+- *v7.4:* el modo demo ya no existe como pantalla: su guion, troceado por gesto, es la demo de cada gesto en «¿Cómo funciona MyMouse?» (§3.7). Las capturas de la ficha salen de esa pantalla.
 
 ### 3.2. Vídeo "cómo queda en el escritorio"
 Script `tools/demo/record.ps1`:
@@ -200,7 +198,7 @@ Todo en `store/` (en inglés y español), versionado:
 - Checklist en `docs/play-store.md` con cada paso y su estado.
 
 ### 3.5. Criterios de "hecho"
-1. El modo demo reproduce el guion igual cada vez.
+1. La demo de cada gesto se reproduce igual cada vez (desde la v7.4, §3.7).
 2. `tools/demo/record.ps1` produce un vídeo lado a lado.
 3. `store/` tiene todo el material de §3.3 en los dos idiomas.
 4. El AAB `play` está subido a un test cerrado.
@@ -208,10 +206,24 @@ Todo en `store/` (en inglés y español), versionado:
 ### 3.6. v7.3: ajustes tras probar la guía en el móvil
 - **Práctica con pasos numerados:** los retos compuestos (clic, clic derecho, arrastrar, 3 y 4 dedos) se explican en pasos, cada uno con un número y un color (verde, amarillo, azul) que es el del elemento del escritorio al que se refiere (por ejemplo, arrastrar: 1 verde en el icono, 2 amarillo en la carpeta). Los retos simples tienen un solo paso. Los colores son fijos y claros, con un halo oscuro, y cada paso lleva además su número, así que se leen con cualquier tema y acento. La lógica de los pasos está en `core` (`PracticeStep`, `PracticeDesktop.stepsOf`).
 - **Pista en el trackpad de la práctica:** "Zona de ratón: usa aquí tus dedos", en cursiva y gris, que no captura toques, se desvanece al tocar y vuelve unos segundos después de levantar los dedos.
-- **3 dedos opcional:** en muchos Android el sistema se queda con los gestos de 3 dedos y la app no los recibe. El reto lleva un aviso y un botón "Saltar este reto", no cuenta para dar la práctica por completada (`Challenge.optional`, `Challenge.required`) y se puede volver a pedir tocándolo. Ningún consejo ni el modo demo dependen de 3 dedos.
+- **3 dedos opcional:** en muchos Android el sistema se queda con los gestos de 3 dedos y la app no los recibe. El reto lleva un aviso y un botón "Saltar este reto", no cuenta para dar la práctica por completada (`Challenge.optional`, `Challenge.required`) y se puede volver a pedir tocándolo. Ningún consejo depende de 3 dedos.
 - **Bienvenida:** la acción principal ("Siguiente" / "Elegir cómo conectar") ocupa su fila a todo el ancho y debajo van "Atrás" y "Saltar" a partes iguales; en todas las páginas están en el mismo sitio.
 - **Ajustes → Guía:** los botones van en una rejilla adaptable (`AdaptiveGrid`): 2 columnas en vertical, más en horizontal o en tableta, todos del mismo tamaño. Los carruseles de Tema y acentos se difuminan en los bordes y los nombres largos se recortan con "…".
 - **Asistentes de conexión:** el paso lo decide `core` (`ConnectionWizard`) con hechos reales. El de Bluetooth guarda el transporte Bluetooth al empezar a emparejar y al conectar (antes solo al pulsar "Sí" en la prueba final), pide el perfil HID de nuevo si el Bluetooth estaba apagado, enseña el estado real del transporte y, tras un primer emparejado sin enlace HID, conecta desde el móvil. El de USB guarda USB al conectar y ya no muestra "está tardando" nada más abrirse con todo activado.
+
+### 3.7. v7.4: el modo demo se funde con la práctica
+La zona de práctica pasa a llamarse **«¿Cómo funciona MyMouse?»** (en inglés, *How does MyMouse work?*), en el título de la pantalla y en el botón de Ajustes → Guía. Se quita el botón «Modo demo» de Ajustes.
+- **Un gesto cada vez**, con la lista de gestos arriba (Mover, Clic, Clic derecho, Desplazar, Arrastrar, Zoom, 3 dedos, 4 dedos y, si hay formas activadas, Forma).
+- **Play:** reproduce la demo del gesto. Dos dedos fantasma (círculos del acento) se mueven sobre el trackpad y, en el escritorio simulado, se ve el efecto: el cursor se mueve, el icono va a la carpeta, el zoom, el menú… Los pasos numerados y de color de la v7.3 se iluminan a la vez que avanza la demo. Durante la demo el trackpad no recibe toques.
+- **Turno del usuario:** al acabar la demo, sobre el trackpad se queda la **plantilla** del gesto: la trayectoria (línea de puntos) y los dedos en semitransparente, con el color y el número de cada paso, y un dedo suave que la recorre en bucle. No captura toques y se atenúa mientras se toca. El paso en curso se ve más fuerte. Si el usuario hace el gesto, el escritorio simulado lo da por superado igual que en la v7.3.
+- **Controles siempre a la vista:** *Atrás* (gesto anterior), *Play / Repetir* (la demo, desde donde sea) y *Saltar*. Un salto no cuenta como superado y los saltados se vuelven a ofrecer al final. Al superar un gesto, *Saltar* pasa a ser *Siguiente* (no se avanza solo). El de 3 dedos sigue siendo opcional y con su aviso del gesto del sistema.
+- **Textos:** debajo del nombre del gesto hay una línea de estado («Pulsa Play…», «Mira cómo se hace…», «Ahora tú: sigue la plantilla del trackpad.», «¡Hecho!…»). La primera vez, la de la intro explica que se aprende sin el PC.
+- **Lógica en `core`** (la vista solo dibuja):
+  - `PracticeFlow`: la máquina de estados Intro → Demo → Turno del usuario → Hecho o Saltado, con Atrás, Repetir, Saltar y Siguiente.
+  - `GestureDemos`: el guion por gesto (toques para el `TrackpadEngine`) y la plantilla (los mismos trazos). Función pura del tamaño del trackpad.
+  - `DemoRunner`: pasa la demo por un motor y un escritorio propios, con una configuración fija (sin aceleración y con la sensibilidad según el ancho). Así la demo no toca el escritorio ni el motor del usuario y sale igual con cualquier ajuste suyo.
+- **Capturas de la ficha:** salen de esta pantalla (la demo en marcha o el turno del usuario con la plantilla).
+- **Pruebas:** tests de `PracticeFlow` y de las demos (cada demo supera su reto con el motor real, en cuatro tamaños de trackpad y sin salirse de él).
 
 ---
 

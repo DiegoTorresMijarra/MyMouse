@@ -7,7 +7,7 @@ Necesita Pillow. Escribe:
   store/icon-512.png                      icono de la app, 512×512 (Play pone su propia máscara: va sin esquinas redondeadas)
   store/en/feature-graphic.png            gráfico destacado 1024×500, en inglés
   store/es/feature-graphic.png            gráfico destacado 1024×500, en español
-Las capturas del móvil no se generan aquí: se hacen con el modo demo (Ajustes → Guía → Modo demo), ver store/README.md.
+Las capturas del móvil no se generan aquí: se hacen en «¿Cómo funciona MyMouse?» (Ajustes → Guía), ver store/README.md.
 """
 import importlib.util
 import pathlib

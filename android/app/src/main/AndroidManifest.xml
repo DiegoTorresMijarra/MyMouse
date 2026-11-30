@@ -59,7 +59,6 @@
         <activity android:name=".ConnectActivity" android:exported="false" />
         <activity android:name=".BtWizardActivity" android:exported="false" />
         <activity android:name=".PcAppActivity" android:exported="false" />
-        <activity android:name=".DemoActivity" android:exported="false" />
         <activity android:name=".UsbWizardActivity" android:exported="false" />
         <activity
             android:name=".PracticeActivity"
