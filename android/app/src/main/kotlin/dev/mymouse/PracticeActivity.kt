@@ -2,6 +2,7 @@ package dev.mymouse
 
 import android.app.Activity
 import android.content.Context
+import android.content.res.Configuration
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -62,6 +63,8 @@ class PracticeActivity : Activity() {
     private lateinit var noteText: TextView
     private lateinit var chipText: TextView
     private lateinit var chipHit: View
+    private lateinit var chipHint: TextView
+    private lateinit var split: SplitLayout
     private lateinit var tray: ScrollView
     private lateinit var trayGrid: FlowLayout
     private lateinit var scrim: View
@@ -130,7 +133,7 @@ class PracticeActivity : Activity() {
         buildPadFrame()
 
         // v7.7: el escritorio mide lo que pide su aspecto y el trackpad se queda el resto (PracticeLayout, con topes).
-        val split = SplitLayout(this, landscape, (8 * density).toInt(), density)
+        split = SplitLayout(this, landscape, (8 * density).toInt(), density)
         split.addView(topFrame)
         split.addView(padFrame)
         screen.content.addView(split, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -194,6 +197,7 @@ class PracticeActivity : Activity() {
             addView(trayGrid)
         }
         buildChip()
+        buildChipHint()
 
         backButton = controlIcon(GlassTheme.IconButton.Kind.BACK, R.string.prac_back) { goBack() }
         playButton = controlIcon(GlassTheme.IconButton.Kind.PLAY, R.string.prac_play) { playDemo() }
@@ -226,6 +230,9 @@ class PracticeActivity : Activity() {
         padFrame.addView(tray, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply {
             setMargins(tm, (CONTROL_DP * density).toInt(), tm, tm)
         })
+        padFrame.addView(chipHint, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).apply {
+            setMargins((14 * density).toInt(), (CONTROL_DP * density).toInt() - (4 * density).toInt(), 0, 0)
+        })
         padFrame.addView(strip, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP)) // encima del telón: el chip sigue pulsable
 
         // Alto fijo del prompter (así la plantilla y la demo no se mueven cuando cambia el texto): una parte del trackpad, con tope.
@@ -239,6 +246,14 @@ class PracticeActivity : Activity() {
                 prompter.layoutParams = lp
             }
             trackpad.insetBottom = wanted + pm * 2
+        }
+    }
+
+    /** «Toca para ver más gestos», bajo el chip. No es clicable: los toques pasan al trackpad. */
+    private fun buildChipHint() {
+        chipHint = GlassTheme.text(this, getString(R.string.prac_pick_hint), 11f, GlassTheme.TEXT_TERTIARY).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
         }
     }
 
@@ -282,6 +297,14 @@ class PracticeActivity : Activity() {
         tooltipText = name
     }
 
+    /** Al girar el móvil no se recrea la pantalla (se perdería el avance): solo se recoloca el reparto y se corta la demo, que iba a medida. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        stopDemo()
+        split.horizontal = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
+        split.requestLayout()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(KEY_CHALLENGE, flow.challenge.id)
@@ -310,11 +333,13 @@ class PracticeActivity : Activity() {
         rebuildTray()
         scrim.visibility = View.VISIBLE
         tray.visibility = View.VISIBLE
+        chipHint.visibility = View.INVISIBLE
     }
 
     private fun closeTray() {
         scrim.visibility = View.GONE
         tray.visibility = View.GONE
+        chipHint.visibility = View.VISIBLE
     }
 
     /** La rejilla de gestos con su estado: hecho (✓), saltado u opcional; el actual lleva el borde del acento. */
@@ -589,7 +614,7 @@ class PracticeActivity : Activity() {
      * Reparte el espacio entre la tarjeta del escritorio (primer hijo) y el trackpad (segundo): al escritorio, lo justo para su
      * aspecto (alto en vertical, ancho en horizontal); al trackpad, todo lo demás ([PracticeLayout]).
      */
-    private class SplitLayout(context: Context, private val horizontal: Boolean, private val gap: Int, private val density: Float) : ViewGroup(context) {
+    private class SplitLayout(context: Context, var horizontal: Boolean, private val gap: Int, private val density: Float) : ViewGroup(context) {
         private var desktopPx = 0
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -678,7 +703,7 @@ class PracticeActivity : Activity() {
         const val CONTROL_DP = 40f
 
         /** Alto de la banda que reserva el trackpad arriba. */
-        const val CONTROLS_DP = 40
+        const val CONTROLS_DP = 52
 
         const val PROMPTER_TOUCH_ALPHA = 0.25f
         const val NEXT_STEP_ALPHA = 0.5f

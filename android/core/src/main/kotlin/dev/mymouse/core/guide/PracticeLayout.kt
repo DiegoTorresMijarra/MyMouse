@@ -15,6 +15,9 @@ object PracticeLayout {
     const val MIN_DESKTOP_DP = 140f
     const val MIN_PAD_DP = 240f
 
+    /** En horizontal el escritorio no pasa de esta parte del ancho: el trackpad, que es donde se practica, se lleva más de la mitad. */
+    const val MAX_DESKTOP_SHARE = 0.42f
+
     /** Ancho y alto de una tarjeta de escritorio, a partir del otro lado con la relación de aspecto del monitor. */
     fun heightForWidth(width: Float, frame: Float) = (width - 2 * frame) / ASPECT + 2 * frame
     fun widthForHeight(height: Float, frame: Float) = (height - 2 * frame) * ASPECT + 2 * frame
@@ -29,9 +32,9 @@ object PracticeLayout {
         return natural.coerceAtMost(room).coerceAtLeast(minDesktop).coerceAtMost((total - gap).coerceAtLeast(0f))
     }
 
-    /** Horizontal: el ancho de la tarjeta del escritorio, con el mismo criterio sobre el ancho. */
+    /** Horizontal: el ancho de la tarjeta del escritorio, con el mismo criterio sobre el ancho y el tope [MAX_DESKTOP_SHARE]. */
     fun desktopWidth(total: Float, height: Float, gap: Float, frame: Float, minDesktop: Float, minPad: Float): Float {
-        val natural = widthForHeight(height, frame)
+        val natural = widthForHeight(height, frame).coerceAtMost(total * MAX_DESKTOP_SHARE)
         val room = total - gap - minPad
         return natural.coerceAtMost(room).coerceAtLeast(minDesktop).coerceAtMost((total - gap).coerceAtLeast(0f))
     }

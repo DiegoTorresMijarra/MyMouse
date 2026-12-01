@@ -63,6 +63,7 @@
         <activity
             android:name=".PracticeActivity"
             android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:screenOrientation="unspecified" />
     </application>
 </manifest>

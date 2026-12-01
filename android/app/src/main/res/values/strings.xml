@@ -503,6 +503,7 @@
     <string name="prac_three_note">On some phones the system keeps the three-finger gestures (for example, the three-finger screenshot) and the app never receives them. You can turn that off in the system settings, or skip this challenge: it is optional.</string>
     <string name="prac_three_note_short">Some phones keep the three-finger gestures for the system. It is optional: you can skip it.</string>
     <string name="prac_pick_gesture">Choose a gesture</string>
+    <string name="prac_pick_hint">Tap to see more gestures</string>
     <string name="prac_chip_skipped">%1$s (skipped)</string>
     <string name="prac_pad_hint">Mouse area: use your fingers here</string>
     <string name="pc_copy_link">Copy link</string>

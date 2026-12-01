@@ -503,6 +503,7 @@
     <string name="prac_three_note">En algunos móviles el sistema se queda con los gestos de tres dedos (por ejemplo, la captura de pantalla con tres dedos) y la app no los recibe. Puedes desactivarlo en los ajustes del sistema o saltar este reto: es opcional.</string>
     <string name="prac_three_note_short">Algunos móviles se quedan con los gestos de tres dedos. Es opcional: puedes saltarlo.</string>
     <string name="prac_pick_gesture">Elegir gesto</string>
+    <string name="prac_pick_hint">Toca para ver más gestos</string>
     <string name="prac_chip_skipped">%1$s (saltado)</string>
     <string name="prac_pad_hint">Zona de ratón: usa aquí tus dedos</string>
     <string name="pc_copy_link">Copiar enlace</string>
