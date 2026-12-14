@@ -35,6 +35,9 @@ Spec: [spec-v7-guia.md](spec-v7-guia.md). Seguimiento: Notion (TheCoop), proyect
 | **v7.2** ✅ (COOP-21) | Modo demo, material de la ficha de Play y primera subida a un test cerrado. Preparada; la subida la hace el dueño de la cuenta de Play (lista en [play-store.md](play-store.md)) |
 | **v7.3** ✅ | Ajustes de la guía tras probar la v7.2.1: práctica con pasos numerados y de color, pista en el trackpad, 3 dedos opcional, botones de la bienvenida y de Ajustes adaptables y arreglo del asistente de Bluetooth. Pendiente de probar en un móvil real |
 | **v7.4** ✅ | El modo demo se funde con la práctica: «¿Cómo funciona MyMouse?» con Play por gesto, dedos fantasma, plantilla en el turno del usuario y Atrás, Repetir, Saltar y Siguiente. Pendiente de probar en un móvil real |
+| **v7.5** ✅ | «¿Cómo funciona MyMouse?» con más sitio para el trackpad: pantalla 50/50 entre el escritorio simulado y el trackpad, y desaparecen el panel intermedio y la fila de botones. Pendiente de probar en un móvil real |
+| **v7.6** ✅ | «¿Cómo funciona MyMouse?» más limpia: el chip «+ gesto» pasa a la esquina del trackpad, con la lista de gestos desplegable dentro, e iconos más pequeños. Pendiente de probar en un móvil real |
+| **v7.7** ✅ | Más trackpad (el escritorio mide lo justo para su aspecto 16:9), bandeja de gestos más compacta y anillo más visible en el elemento activo. La v7.7.1 conserva el avance de la práctica al girar el móvil. Pendiente de probar en un móvil real |
 
 ## Después (en especificación)
 Sin spec en el repo todavía; el seguimiento está en Notion.
