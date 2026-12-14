@@ -508,7 +508,7 @@
     <string name="prac_pad_hint">Mouse area: use your fingers here</string>
     <string name="pc_copy_link">Copy link</string>
     <string name="pc_free_windows">It is free and works on Windows 10 and 11.</string>
-    <string name="pc_get_text">Open this link in the PC browser and download the installer:</string>
+    <string name="pc_get_text">Open this link in the PC browser: it explains which file to download and how to install it.</string>
     <string name="pc_get_title">Get the installer</string>
     <string name="pc_link_copied">Link copied</string>
     <string name="pc_next_button">Next: USB cable</string>
@@ -585,4 +585,10 @@
     <string name="usb_trouble_causes">• The cable only charges: try another one that carries data.\n• The phone maker\'s USB driver is missing on the PC.\n• The MyMouse PC app is closed.\n• You rejected the \"Allow USB debugging?\" prompt: unplug the cable and plug it in again.\n• Hover over the tray icon of the PC app to read what it says.</string>
     <string name="usb_trouble_title">It is taking long. Common causes:</string>
     <string name="usb_waiting">Waiting for the PC… the dot turns green when it is ready.</string>
+    <!-- Aviso de la app para Windows (docs/spec-v7.8-aviso-app-windows.md) -->
+    <string name="settings_guide_pc_app">Windows app</string>
+    <string name="pc_notice_title">Using Windows?</string>
+    <string name="pc_notice_text">The free MyMouse for Windows app adds the toolbox, shapes with PC shortcuts, music and volume widgets and the synced theme. It works over a USB cable.</string>
+    <string name="pc_notice_open">See how to install it</string>
+    <string name="pc_notice_close">Close</string>
 </resources>

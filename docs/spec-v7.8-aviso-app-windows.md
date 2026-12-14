@@ -35,7 +35,7 @@ Lo que sí se mantiene es la versión que pide el usuario: el botón «Escríbel
 ### 3.1. Cuándo sale
 Se cumplen **todas** estas condiciones:
 1. La conexión elegida es Bluetooth y el PC está conectado.
-2. Es como mínimo la **3.ª sesión** con el Bluetooth conectado *(decisión: la primera es para aprender; avisar entonces satura)*. Una sesión cuenta cuando el transporte pasa a conectado; varias reconexiones en menos de 10 min cuentan como una.
+2. Es como mínimo la **3.ª sesión** con el Bluetooth conectado *(decisión: la primera es para aprender; avisar entonces satura)*. Una sesión cuenta cuando el transporte pasa a conectado. Si hace menos de 10 min que se vio conectado por última vez (al desconectar o al salir de la pantalla), sigue siendo la misma sesión: así, volver de Ajustes tras una hora de uso no cuenta como sesión nueva.
 3. Lleva **30 s seguidos** conectado, no hay ningún dedo en la pantalla y el modo teclado está cerrado.
 4. «Mostrar consejos» está activado *(decisión: es de la misma familia; quien apaga los consejos no quiere avisos)*.
 5. No se ha mostrado nunca y la app del PC nunca se ha conectado por cable en este móvil (§3.4).
@@ -62,7 +62,7 @@ Una tarjeta glass pequeña, abajo del trackpad, como el resto de avisos. Tiene u
 | Campo | Para qué |
 |---|---|
 | `btSessions: Int` | Sesiones con el Bluetooth conectado (§3.1 punto 2). Deja de contar al llegar a 3 |
-| `btLastSessionAt: Long` | Para no contar las reconexiones de menos de 10 min |
+| `btLastSessionAt: Long` | La última vez que se vio conectado, para no contar las reconexiones de menos de 10 min |
 | `pcAppNoticeShown: Boolean` | Ya salió el aviso |
 | `pcAppConnected: Boolean` | La app del PC se ha conectado alguna vez por cable. Se pone a `true` en la primera conexión USB y no vuelve a `false` |
 

@@ -508,7 +508,7 @@
     <string name="prac_pad_hint">Zona de ratón: usa aquí tus dedos</string>
     <string name="pc_copy_link">Copiar enlace</string>
     <string name="pc_free_windows">Es gratis y funciona en Windows 10 y 11.</string>
-    <string name="pc_get_text">Abre este enlace en el navegador del PC y descarga el instalador:</string>
+    <string name="pc_get_text">Abre este enlace en el navegador del PC: explica qué archivo descargar y cómo instalarlo.</string>
     <string name="pc_get_title">Consigue el instalador</string>
     <string name="pc_link_copied">Enlace copiado</string>
     <string name="pc_next_button">Siguiente: cable USB</string>
@@ -585,4 +585,10 @@
     <string name="usb_trouble_causes">• El cable solo carga: prueba con otro que lleve datos.\n• Falta el driver USB del fabricante del móvil en el PC.\n• La app MyMouse del PC está cerrada.\n• Rechazaste el aviso «¿Permitir depuración USB?»: desconecta el cable y vuelve a conectarlo.\n• Mira el texto del icono de la bandeja de la app del PC (pasa el ratón por encima).</string>
     <string name="usb_trouble_title">Está tardando. Causas habituales:</string>
     <string name="usb_waiting">Esperando al PC… el punto se pone verde cuando esté listo.</string>
+    <!-- Aviso de la app para Windows (docs/spec-v7.8-aviso-app-windows.md) -->
+    <string name="settings_guide_pc_app">App para Windows</string>
+    <string name="pc_notice_title">¿Usas Windows?</string>
+    <string name="pc_notice_text">La app gratuita MyMouse para Windows añade la toolbox, formas con atajos del PC, widgets de música y volumen y el tema sincronizado. Funciona por cable USB.</string>
+    <string name="pc_notice_open">Ver cómo instalarla</string>
+    <string name="pc_notice_close">Cerrar</string>
 </resources>

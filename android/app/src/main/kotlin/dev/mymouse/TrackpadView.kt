@@ -178,6 +178,9 @@ class TrackpadView(
     /** Se avisa cuando empieza (true) o acaba (false) un toque en el trackpad: el prompter se atenúa mientras se toca. */
     var onTouching: ((Boolean) -> Unit)? = null
 
+    /** Se pidió la toolbox (4 dedos ↑/↓) sin tenerla; recibe cuánto dura el aviso que se acaba de mostrar (spec v7.8 §3.1). */
+    var onToolboxUnavailable: (noticeMs: Long) -> Unit = {}
+
     /** false = sin el punto de estado ni la cifra del enlace (donde los controles ocupan esa esquina). */
     var showStatusDot = true
         set(value) {
@@ -451,7 +454,10 @@ class TrackpadView(
             is OutputAction.SystemGesture -> if (!systemGesturesAvailable() && action.command.isStart()) {
                 noteDebug(context.getString(R.string.trackpad_pc_needs_3_1))
             }
-            is OutputAction.FourFingerSwipe -> if (!toolboxAvailable()) showNotice(context.getString(toolboxUnavailableRes()))
+            is OutputAction.FourFingerSwipe -> if (!toolboxAvailable()) {
+                showNotice(context.getString(toolboxUnavailableRes()))
+                onToolboxUnavailable(RESULT_MS)
+            }
             is OutputAction.FourFingerDoubleTap -> onKeyboardGesture()
             is OutputAction.GestureMode -> {
                 if (action.active) vibrate()

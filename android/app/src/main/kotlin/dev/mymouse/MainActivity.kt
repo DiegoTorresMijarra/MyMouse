@@ -37,6 +37,8 @@ import dev.mymouse.core.theme.ThemeChoice
 import dev.mymouse.core.theme.ThemeSync
 import dev.mymouse.core.debug.WidgetDescriber
 import dev.mymouse.core.gesture.TrackpadEngine
+import dev.mymouse.core.guide.PcAppNotice
+import dev.mymouse.core.guide.PcAppNoticeState
 import dev.mymouse.core.protocol.Message
 import dev.mymouse.core.protocol.Protocol
 import dev.mymouse.core.protocol.ShapeStatus
@@ -93,6 +95,16 @@ class MainActivity : Activity() {
     private val dim = Runnable { setDimmed(true) }
     private val density get() = resources.displayMetrics.density
 
+    // ---- Aviso de la app para Windows (docs/spec-v7.8-aviso-app-windows.md §3) ----
+    /** El Bluetooth está conectado ahora (para contar solo el paso de desconectado a conectado). */
+    private var btLinked = false
+    /** Hay algún dedo en el trackpad. */
+    private var touching = false
+    private var pcNotice: View? = null
+    /** El aviso viene del atajo de 4 dedos (no espera a la 3.ª sesión), también en los reintentos. */
+    private var pcNoticeViaToolbox = false
+    private val pcNoticeCheck = Runnable { maybeShowPcNotice(pcNoticeViaToolbox) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Flavor.kiosk.applyPolicies(this)
@@ -127,6 +139,17 @@ class MainActivity : Activity() {
             }
         }
         trackpad.onKeyboardGesture = { enterKeyboardMode() } // doble toque con 4 dedos
+        trackpad.onTouching = { down ->
+            touching = down
+            if (down) hidePcNotice() // empezar a usar el trackpad cierra el aviso (spec v7.8 §3.2)
+        }
+        trackpad.onToolboxUnavailable = { noticeMs ->
+            if (isBluetooth()) {
+                pcNoticeViaToolbox = true
+                handler.removeCallbacks(pcNoticeCheck)
+                handler.postDelayed(pcNoticeCheck, noticeMs)
+            }
+        }
         keyboardView = KeyboardView(this).apply {
             visibility = View.GONE
             bluetooth = connectionType == AppSettings.Connection.BLUETOOTH && connection is BluetoothHidTransport
@@ -151,6 +174,7 @@ class MainActivity : Activity() {
         connection.onHostTheme = { remote -> trackpad.post { adoptHostTheme(remote) } }
         connection.onConnectionChanged = { connected ->
             trackpad.post {
+                onLinkChangedForPcNotice(connected)
                 trackpad.connected = connected
                 keyboardView.connected = connected
                 if (connected) {
@@ -244,6 +268,11 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        handler.removeCallbacks(pcNoticeCheck)
+        pcNoticeViaToolbox = false
+        hidePcNotice(animate = false)
+        if (btLinked) updatePcNotice { PcAppNotice.onBluetoothStillConnected(it, System.currentTimeMillis()) }
+        btLinked = false // al volver, el transporte repite "conectado"; la regla de los 10 min evita contarlo como sesión nueva
         finishPanelAnimation()
         handler.removeCallbacks(autoRelock)
         handler.removeCallbacks(dim)
@@ -257,6 +286,94 @@ class MainActivity : Activity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) applySystemBars() // el diálogo de "fijar app" u otros pueden mostrar las barras
+    }
+
+    // ---- Aviso de la app para Windows (docs/spec-v7.8-aviso-app-windows.md §3) ----
+
+    private fun isBluetooth() = connectionType == AppSettings.Connection.BLUETOOTH && connection is BluetoothHidTransport
+
+    /** Guarda el estado del aviso sin pisar el resto de ajustes. */
+    private fun updatePcNotice(change: (PcAppNoticeState) -> PcAppNoticeState) {
+        val disk = AppSettings.load(this)
+        val next = change(disk.pcAppNotice)
+        if (next != disk.pcAppNotice) disk.copy(pcAppNotice = next).save(this)
+        settings = settings.copy(pcAppNotice = next)
+    }
+
+    private fun onLinkChangedForPcNotice(connected: Boolean) {
+        val now = System.currentTimeMillis()
+        if (!isBluetooth()) {
+            if (connected) updatePcNotice(PcAppNotice::onPcAppConnected) // la app del PC ya está instalada: no hace falta avisar
+            return
+        }
+        if (connected && !btLinked) {
+            btLinked = true
+            updatePcNotice { PcAppNotice.onBluetoothConnected(it, now) }
+            handler.removeCallbacks(pcNoticeCheck)
+            handler.postDelayed(pcNoticeCheck, PcAppNotice.CONNECTED_MS)
+        } else if (!connected && btLinked) {
+            btLinked = false
+            updatePcNotice { PcAppNotice.onBluetoothStillConnected(it, now) }
+            handler.removeCallbacks(pcNoticeCheck)
+        }
+    }
+
+    /** Tras 30 s conectado o tras el aviso de la toolbox: sale si toca, sin dedos en pantalla y sin el teclado abierto. */
+    private fun maybeShowPcNotice(fromToolbox: Boolean) {
+        if (pcNotice != null || isFinishing || !isBluetooth()) return
+        val state = AppSettings.load(this).let { it.pcAppNotice to it.showTips }
+        val due = if (fromToolbox) PcAppNotice.dueAfterToolboxNotice(state.first, state.second)
+        else btLinked && PcAppNotice.dueAfterConnected(state.first, state.second)
+        if (!due) return
+        if (touching || keyboardMode) { // se espera a que levante los dedos o cierre el teclado
+            handler.removeCallbacks(pcNoticeCheck)
+            handler.postDelayed(pcNoticeCheck, PC_NOTICE_RETRY_MS)
+            return
+        }
+        updatePcNotice(PcAppNotice::onShown) // sale una sola vez, se cierre como se cierre
+        showPcNotice()
+    }
+
+    /** Tarjeta glass abajo del trackpad: título, texto y dos botones. Los toques fuera de ella siguen llegando al trackpad. */
+    private fun showPcNotice() {
+        val pad = (16 * density).toInt()
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GlassTheme.cardDrawable(this@MainActivity)
+            setPadding(pad, pad, pad, pad)
+            isClickable = true // los toques sobre la tarjeta no pasan al trackpad
+            addView(GlassTheme.cardTitle(this@MainActivity, getString(R.string.pc_notice_title)))
+            addView(GlassTheme.text(this@MainActivity, getString(R.string.pc_notice_text), 14f))
+            val row = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.END
+                setPadding(0, (8 * density).toInt(), 0, 0)
+            }
+            row.addView(GlassTheme.button(this@MainActivity, getString(R.string.pc_notice_close)) { hidePcNotice() })
+            row.addView(GlassTheme.button(this@MainActivity, getString(R.string.pc_notice_open), accent = true) {
+                hidePcNotice()
+                startActivity(Intent(this@MainActivity, PcAppActivity::class.java))
+            })
+            addView(row)
+        }
+        val margin = (16 * density).toInt()
+        root.addView(card, FrameLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply {
+            setMargins(margin + systemInsets.left, margin, margin + systemInsets.right, margin + systemInsets.bottom)
+        })
+        card.alpha = 0f
+        card.animate().alpha(1f).setDuration(PC_NOTICE_FADE_MS).start()
+        pcNotice = card
+    }
+
+    private fun hidePcNotice(animate: Boolean = true) {
+        val card = pcNotice ?: return
+        pcNotice = null
+        if (!animate) {
+            card.animate().cancel()
+            root.removeView(card)
+            return
+        }
+        card.animate().alpha(0f).setDuration(PC_NOTICE_FADE_MS).withEndAction { root.removeView(card) }.start()
     }
 
     // ---- Ajustes y atenuación ----
@@ -506,6 +623,7 @@ class MainActivity : Activity() {
             return
         }
         keyboardMode = true
+        hidePcNotice()
         trackpad.cancelTouches()
         connection.setKeyboardMode(true)
         applyMargins() // el panel de widgets se oculta
@@ -726,6 +844,9 @@ class MainActivity : Activity() {
         const val KEY_WINDOW = "window_mode"
         const val DOUBLE_PRESS_MS = 500L
         const val KEYBOARD_ANIM_MS = 200L
+        /** Aviso de la app para Windows: reintento mientras hay dedos o teclado, y fundido. */
+        const val PC_NOTICE_RETRY_MS = 2_000L
+        const val PC_NOTICE_FADE_MS = 200L
         const val KEYBOARD_SLIDE_FRACTION = 0.4f
         const val AUTO_RELOCK_MS = 30_000L
         const val CONTROLS_HEIGHT_DP = 64

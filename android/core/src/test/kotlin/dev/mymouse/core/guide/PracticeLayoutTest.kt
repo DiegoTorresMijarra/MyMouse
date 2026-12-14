@@ -38,8 +38,9 @@ class PracticeLayoutTest {
         val w = PracticeLayout.desktopWidth(total = 880f, height = 200f, gap = 8f, frame = frame, minDesktop = 140f, minPad = 240f)
         assertEquals(PracticeLayout.widthForHeight(200f, frame), w, 0.01f)
         assertTrue(880f - 8f - w >= 240f)
-        val narrow = PracticeLayout.desktopWidth(total = 640f, height = 340f, gap = 8f, frame = frame, minDesktop = 140f, minPad = 240f)
-        assertEquals(640f - 8f - 240f, narrow, 0.01f)
+        // Tan estrecho que ni el tope del 42 % (v7.7.1) deja al trackpad su mínimo: manda el mínimo.
+        val narrow = PracticeLayout.desktopWidth(total = 420f, height = 340f, gap = 8f, frame = frame, minDesktop = 140f, minPad = 240f)
+        assertEquals(420f - 8f - 240f, narrow, 0.01f)
     }
 
     @Test

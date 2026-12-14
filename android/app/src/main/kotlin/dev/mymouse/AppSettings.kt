@@ -4,6 +4,7 @@ import android.content.Context
 import dev.mymouse.core.btactions.KeyboardLayouts
 import dev.mymouse.core.gesture.TrackpadConfig
 import dev.mymouse.core.guide.Challenge
+import dev.mymouse.core.guide.PcAppNoticeState
 import dev.mymouse.core.guide.Tip
 import dev.mymouse.core.keyboard.KeySize
 import dev.mymouse.core.keyboard.KeyboardLayoutSetting
@@ -68,6 +69,8 @@ data class AppSettings(
     /** Consejos al vuelo (§2.7): si se muestran y cuáles ya salieron (cada uno sale una sola vez). */
     val showTips: Boolean = true,
     val tipsShown: Set<Tip> = emptySet(),
+    /** Aviso de la app para Windows (docs/spec-v7.8-aviso-app-windows.md §3.4). */
+    val pcAppNotice: PcAppNoticeState = PcAppNoticeState(),
 ) {
     enum class Orientation { FREE, PORTRAIT, LANDSCAPE }
 
@@ -90,6 +93,7 @@ data class AppSettings(
     /** Los valores de fábrica, pero sin perder el progreso de la guía (qué se ha visto y qué consejos han salido). */
     fun resetKeepingGuide() = AppSettings(
         guideSeen = guideSeen, practiceDone = practiceDone, guideChallenges = guideChallenges, tipsShown = tipsShown,
+        pcAppNotice = pcAppNotice,
     )
 
     fun save(context: Context) {
@@ -134,6 +138,10 @@ data class AppSettings(
             .putString("guideChallenges", Challenge.format(guideChallenges))
             .putBoolean("showTips", showTips)
             .putString("tipsShown", Tip.format(tipsShown))
+            .putInt("btSessions", pcAppNotice.btSessions)
+            .putLong("btLastSessionAt", pcAppNotice.btLastSessionAt)
+            .putBoolean("pcAppNoticeShown", pcAppNotice.shown)
+            .putBoolean("pcAppConnected", pcAppNotice.pcAppConnected)
             .apply()
     }
 
@@ -205,6 +213,12 @@ data class AppSettings(
                 guideChallenges = Challenge.parse(p.getString("guideChallenges", null)),
                 showTips = p.getBoolean("showTips", d.showTips),
                 tipsShown = Tip.parse(p.getString("tipsShown", null)),
+                pcAppNotice = PcAppNoticeState(
+                    btSessions = p.getInt("btSessions", 0),
+                    btLastSessionAt = p.getLong("btLastSessionAt", 0),
+                    shown = p.getBoolean("pcAppNoticeShown", false),
+                    pcAppConnected = p.getBoolean("pcAppConnected", false),
+                ),
             )
         }
     }

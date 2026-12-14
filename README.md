@@ -26,6 +26,21 @@ En los dos casos el móvil interpreta los toques y envía órdenes simples; el P
 
 Descarga el APK y el instalador de Windows (`MyMouse-Setup-<versión>.exe`, con adb incluido) de la [última release](https://github.com/DiegoTorresMijarra/MyMouse/releases) y sigue [docs/probar.md](docs/probar.md). El instalador no está firmado: SmartScreen avisará ("Más información" → "Ejecutar de todas formas").
 
+### Windows
+<!-- La app del móvil enlaza a esta sección (github.com/DiegoTorresMijarra/MyMouse#windows): no cambiar el título sin cambiar el enlace. -->
+
+**MyMouse para Windows** es gratis y opcional. Con el móvil conectado por **cable USB**, añade la toolbox del PC (panel flotante, gesto en vivo, editor de formas y widgets), formas que lanzan atajos del PC, widgets de música y volumen, y el tema sincronizado. Por Bluetooth no hace falta: el móvil ya funciona como ratón y teclado sin instalar nada.
+
+1. Abre la [lista de releases](https://github.com/DiegoTorresMijarra/MyMouse/releases) y, en la primera (la más reciente), descarga `MyMouse-Setup-<versión>.exe`.
+2. Ejecútalo. El instalador no está firmado: si sale SmartScreen, pulsa «Más información» → «Ejecutar de todas formas».
+3. En el móvil, activa las opciones de desarrollador y la depuración USB, y conecta el cable con MyMouse abierto en el PC. La app del móvil te guía: Ajustes → Guía → Cómo conectar → Cable USB.
+
+**MyMouse for Windows** is free and optional. With the phone connected by **USB cable**, it adds the PC toolbox (floating panel, live gesture, shape and widget editor), shapes that run PC shortcuts, music and volume widgets, and the synced theme. Over Bluetooth you don't need it: the phone already works as a mouse and keyboard with nothing installed.
+
+1. Open the [list of releases](https://github.com/DiegoTorresMijarra/MyMouse/releases) and, in the first one (the newest), download `MyMouse-Setup-<version>.exe`.
+2. Run it. The installer is not signed: if SmartScreen appears, click "More info" → "Run anyway".
+3. On the phone, turn on developer options and USB debugging, and plug in the cable with MyMouse open on the PC. The phone app guides you: Settings → Guide → How to connect → USB cable.
+
 ## Documentación
 
 | Documento | Contenido |
@@ -44,7 +59,7 @@ Descarga el APK y el instalador de Windows (`MyMouse-Setup-<versión>.exe`, con 
 - **Móvil:** Android 8 o superior (el Bluetooth necesita Android 9).
 - **Para la app:** Android Studio, o el SDK de Android con `sdk.dir` en `android/local.properties`.
 
-### Windows
+### PC (Windows)
 ```powershell
 cd windows
 dotnet test                                   # tests del protocolo y del host

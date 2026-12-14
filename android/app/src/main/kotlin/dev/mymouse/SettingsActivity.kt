@@ -239,12 +239,13 @@ class SettingsActivity : Activity() {
             settings.save(this) // las pantallas de la guía leen los ajustes (y onResume recoge lo que cambien)
             startActivity(android.content.Intent(this, target))
         }
-        // Los cuatro botones en una rejilla adaptable: 2 columnas en vertical, más en horizontal o en tableta, todos del mismo tamaño.
+        // Los botones en una rejilla adaptable: 2 columnas en vertical, más en horizontal o en tableta, todos del mismo tamaño.
         val grid = AdaptiveGrid(this)
         grid.addView(GlassTheme.button(this, getString(R.string.settings_guide_welcome)) { open(TourActivity::class.java) })
         grid.addView(GlassTheme.button(this, getString(R.string.settings_guide_connect)) { open(ConnectActivity::class.java) })
         grid.addView(GlassTheme.button(this, getString(R.string.settings_guide_practice)) { open(PracticeActivity::class.java) })
         grid.addView(GlassTheme.button(this, getString(R.string.settings_guide_tips)) { showAllTips() })
+        grid.addView(GlassTheme.button(this, getString(R.string.settings_guide_pc_app)) { open(PcAppActivity::class.java) }) // spec v7.8 §3.3
         list.addView(grid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (8 * density).toInt() })
         list.addView(switch(getString(R.string.settings_show_tips), settings.showTips) { settings = settings.copy(showTips = it) })
     }
@@ -402,7 +403,7 @@ class SettingsActivity : Activity() {
         val connectionChanged = disk.connection != settings.connection
         settings = settings.copy(
             connection = disk.connection, guideSeen = disk.guideSeen, practiceDone = disk.practiceDone,
-            guideChallenges = disk.guideChallenges, tipsShown = disk.tipsShown,
+            guideChallenges = disk.guideChallenges, tipsShown = disk.tipsShown, pcAppNotice = disk.pcAppNotice,
         )
         if (connectionChanged) rebuildWithCrossfade()
         updatesUi.onShown()

@@ -114,8 +114,11 @@ class PcAppActivity : Activity() {
     }
 
     private companion object {
-        /** La página de la última release de GitHub: ahí está el instalador. Corto y fácil de teclear. */
-        val URL = "https://github.com/${Releases.REPOSITORY}/releases/latest"
+        /**
+         * La sección «Windows» del README: explica qué bajar e instalar y enlaza a las releases. Corto y fácil de teclear.
+         * No se usa `/releases/latest`: todas las releases son prerelease y GitHub lo resuelve en un 404 (spec v7.8 §4).
+         */
+        val URL = "https://github.com/${Releases.REPOSITORY}#windows"
         const val OPEN_RUN_MS = 900L
         const val TYPING_MS = 2_500L
     }
