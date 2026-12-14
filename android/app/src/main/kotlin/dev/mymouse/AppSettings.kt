@@ -3,6 +3,8 @@ package dev.mymouse
 import android.content.Context
 import dev.mymouse.core.btactions.KeyboardLayouts
 import dev.mymouse.core.gesture.TrackpadConfig
+import dev.mymouse.core.guide.Challenge
+import dev.mymouse.core.guide.Tip
 import dev.mymouse.core.keyboard.KeySize
 import dev.mymouse.core.keyboard.KeyboardLayoutSetting
 import dev.mymouse.core.theme.ThemeChoice
@@ -59,6 +61,13 @@ data class AppSettings(
     /** Combinación de bloques recordada por orientación (`fn,nav,num`…); null = la de por defecto. */
     val kbComboPortrait: String? = null,
     val kbComboLandscape: String? = null,
+    /** La guía (docs/spec-v7-guia.md §2): ya se abrió la bienvenida, se terminó la práctica y qué retos se superaron. */
+    val guideSeen: Boolean = false,
+    val practiceDone: Boolean = false,
+    val guideChallenges: Set<Challenge> = emptySet(),
+    /** Consejos al vuelo (§2.7): si se muestran y cuáles ya salieron (cada uno sale una sola vez). */
+    val showTips: Boolean = true,
+    val tipsShown: Set<Tip> = emptySet(),
 ) {
     enum class Orientation { FREE, PORTRAIT, LANDSCAPE }
 
@@ -76,6 +85,11 @@ data class AppSettings(
         zoomSpeed = zoomSpeed,
         scrollInertia = scrollInertia,
         gestureStrokeTimeoutMs = gestureStrokeTimeoutSeconds * 1000L,
+    )
+
+    /** Los valores de fábrica, pero sin perder el progreso de la guía (qué se ha visto y qué consejos han salido). */
+    fun resetKeepingGuide() = AppSettings(
+        guideSeen = guideSeen, practiceDone = practiceDone, guideChallenges = guideChallenges, tipsShown = tipsShown,
     )
 
     fun save(context: Context) {
@@ -115,6 +129,11 @@ data class AppSettings(
             .putBoolean("kbTrackpadBar", kbTrackpadBar)
             .putString("kbComboPortrait", kbComboPortrait)
             .putString("kbComboLandscape", kbComboLandscape)
+            .putBoolean("guideSeen", guideSeen)
+            .putBoolean("practiceDone", practiceDone)
+            .putString("guideChallenges", Challenge.format(guideChallenges))
+            .putBoolean("showTips", showTips)
+            .putString("tipsShown", Tip.format(tipsShown))
             .apply()
     }
 
@@ -181,6 +200,11 @@ data class AppSettings(
                 kbTrackpadBar = p.getBoolean("kbTrackpadBar", d.kbTrackpadBar),
                 kbComboPortrait = p.getString("kbComboPortrait", null),
                 kbComboLandscape = p.getString("kbComboLandscape", null),
+                guideSeen = p.getBoolean("guideSeen", d.guideSeen),
+                practiceDone = p.getBoolean("practiceDone", d.practiceDone),
+                guideChallenges = Challenge.parse(p.getString("guideChallenges", null)),
+                showTips = p.getBoolean("showTips", d.showTips),
+                tipsShown = Tip.parse(p.getString("tipsShown", null)),
             )
         }
     }

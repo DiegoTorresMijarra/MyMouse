@@ -68,8 +68,8 @@ class BluetoothHidTransport private constructor(context: Context) : Transport {
 
     // ---- Acciones guardadas en el móvil (docs/spec-v5-bluetooth-completo.md §2 y §3) ----
     private val actionStore = BtActionStore(app)
-    private var gestureConfig: BtGestureConfig = BtGestureConfig.DEFAULT
-    private var widgetConfig: BtWidgetConfig = BtWidgetConfig.DEFAULT
+    private var gestureConfig: BtGestureConfig = BtGestureConfig.defaultFor(BtActionStore.language())
+    private var widgetConfig: BtWidgetConfig = BtWidgetConfig.defaultFor(BtActionStore.language())
     private var layout: KeyboardLayout = AppSettings().keyboardLayout
 
     /** Descriptor con el que se registró la app: con o sin scroll fino (el ajuste puede cambiar con la app registrada). */
@@ -93,10 +93,11 @@ class BluetoothHidTransport private constructor(context: Context) : Transport {
     val stats = HidSendStats()
 
     /** "Bluetooth · 120 inf/s · 8 ms" mientras haya conexión: el intervalo real entre informes. */
-    fun linkInfo(): String? = if (host == null) null else "Bluetooth · " + stats.snapshot(SystemClock.uptimeMillis()).label()
+    fun linkInfo(): String? = if (host == null) null else app.getString(R.string.bt_link_info, UiText.statsLabel(app, stats.snapshot(SystemClock.uptimeMillis())))
 
     private var users = 0
     private var hid: BluetoothHidDevice? = null
+    private var profileRequested = false // se pidió el perfil HID y aún no se ha cerrado (haya llegado ya o no)
     private var registered = false
     private var holdUntil = 0L // elapsedRealtime hasta el que se mantiene el registro HID aunque no haya pantallas
     @Volatile private var host: BluetoothDevice? = null
@@ -116,18 +117,18 @@ class BluetoothHidTransport private constructor(context: Context) : Transport {
     override var onKeyboardLayout: (String) -> Unit = {} // Windows no dice cuál es su distribución por Bluetooth: "Automática" usa el ajuste de texto
     override val supportsKeyboard = true // informes de teclado HID
     override val hostRepeatsKeys = true // la repetición al mantener pulsada la tecla la hace Windows
-    override val keyboardUnavailableText = "Sin conexión Bluetooth con el PC"
+    override val keyboardUnavailableRes = R.string.bt_keyboard_unavailable
     override val supportsGestures = true // las acciones de las formas viven en el móvil (bt-gestures.json)
     override val supportsSystemGestures = true // atajos de teclado HID (HidMapper)
     override val supportsToolbox = false // sin MyMouse en el PC no hay toolbox
-    override val toolboxUnavailableText = "La toolbox del PC solo funciona por USB"
+    override val toolboxUnavailableRes = R.string.bt_toolbox_unavailable
 
     /** Registro de depuración (docs/spec-v4.5-estilo.md §4): los últimos 30 eventos, para la sección "Diagnóstico". */
     val events = BluetoothEventLog()
     var eventListener: () -> Unit = {}
 
     /** Estado legible para la pantalla de emparejar. */
-    var status: String = "Sin iniciar"
+    var status: String = app.getString(R.string.bt_status_idle)
         private set(value) {
             field = value
             Log.i(TAG, "Bluetooth: $value")
@@ -156,7 +157,8 @@ class BluetoothHidTransport private constructor(context: Context) : Transport {
             } else {
                 intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
             }
-            val state = when (intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR)) {
+            val bond = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR)
+            val state = when (bond) {
                 BluetoothDevice.BOND_BONDED -> "emparejado"
                 BluetoothDevice.BOND_BONDING -> "emparejando…"
                 BluetoothDevice.BOND_NONE -> "sin emparejar"
@@ -164,8 +166,22 @@ class BluetoothHidTransport private constructor(context: Context) : Transport {
             }
             val name = device?.let { nameOf(it) } ?: "?"
             log("emparejado con $name: $state (app HID registrada: ${if (registered) "sí" else "no"})")
+            // Primer emparejado: aún no hay "PC preferido" guardado, así que el móvil no sabe a quién conectarse por su cuenta y, si
+            // Windows no abre el enlace HID tras emparejar, se quedaría esperando para siempre. El asistente de la guía pide que, en
+            // cuanto un dispositivo se empareje, se le intente conectar si Windows no lo ha hecho en unos segundos.
+            if (connectNewBonds && bond == BluetoothDevice.BOND_BONDED && device != null) {
+                handler.postDelayed({
+                    if (host == null && registered && hid != null) {
+                        log("$name emparejado y sin enlace HID: se intenta conectar desde el móvil")
+                        connect(device)
+                    }
+                }, NEW_BOND_CONNECT_DELAY_MS)
+            }
         }
     }
+
+    /** Lo activa el asistente de emparejado mientras está abierto (ver el receptor de emparejado). */
+    @Volatile var connectNewBonds = false
 
     init {
         val filter = IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
@@ -272,7 +288,7 @@ class BluetoothHidTransport private constructor(context: Context) : Transport {
 
     /** Lista de formas con acción (la misma forma que `GESTURE_LIST` del PC) para la hoja del modo gestos de la pantalla del trackpad. */
     fun gestureList(enabledShapes: Collection<String>): Message.GestureList =
-        Message.GestureList("por Bluetooth", gestureConfig.listEntries(enabledShapes))
+        Message.GestureList(app.getString(R.string.bt_via_bluetooth), gestureConfig.listEntries(enabledShapes) { UiText.action(app, it) })
 
     /**
      * Ejecuta una acción en el PC al momento (botón "Probar" de los editores). Devuelve false si el móvil no está conectado al PC por
@@ -295,7 +311,7 @@ class BluetoothHidTransport private constructor(context: Context) : Transport {
         users++
         log("pantalla en uso (usuarios: $users)")
         reloadActions()
-        if (hid != null || users > 1) {
+        if (hid != null || profileRequested) {
             // Si se cambió "Scroll fino" con la app ya registrada, hay que registrar el otro descriptor.
             if (hid != null && registered && registeredFine != AppSettings.load(app).btFineScroll) {
                 log("el ajuste de scroll fino cambió: se vuelve a registrar el descriptor")
@@ -304,10 +320,26 @@ class BluetoothHidTransport private constructor(context: Context) : Transport {
             replayState()
             return
         }
+        openProfile()
+    }
+
+    /**
+     * Para pantallas que esperan una conexión (el asistente de emparejado): si hay usuarios pero el perfil HID aún no se pidió
+     * (el Bluetooth estaba apagado al empezar, o el sistema cerró el perfil), lo vuelve a pedir. Antes, con otra pantalla ya contada
+     * como usuario, `start()` salía sin hacer nada y el móvil nunca llegaba a registrarse.
+     */
+    fun ensureRunning() {
+        if (users > 0 && hid == null && !profileRequested) {
+            log("el perfil HID no estaba pedido: se pide de nuevo")
+            openProfile()
+        }
+    }
+
+    private fun openProfile() {
         val a = adapter
         when {
-            a == null -> status = "Este móvil no tiene Bluetooth"
-            !a.isEnabled -> status = "El Bluetooth está apagado"
+            a == null -> status = app.getString(R.string.bt_status_no_adapter)
+            !a.isEnabled -> status = app.getString(R.string.bt_status_off)
             else -> try {
                 val ok = a.getProfileProxy(app, object : BluetoothProfile.ServiceListener {
                     override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
@@ -318,16 +350,18 @@ class BluetoothHidTransport private constructor(context: Context) : Transport {
 
                     override fun onServiceDisconnected(profile: Int) {
                         hid = null
+                        profileRequested = false
                         registered = false
                         setHost(null)
                         log("registro HID perdido: el sistema cerró el perfil")
-                        status = "El sistema cerró el perfil Bluetooth HID"
+                        status = app.getString(R.string.bt_status_profile_closed)
                     }
                 }, BluetoothProfile.HID_DEVICE)
+                profileRequested = ok
                 log("getProfileProxy(HID_DEVICE) devolvió $ok")
-                status = if (ok) "Iniciando el perfil Bluetooth HID…" else "Este móvil no permite hacer de ratón Bluetooth (perfil HID no disponible)"
+                status = app.getString(if (ok) R.string.bt_status_starting else R.string.bt_status_no_hid)
             } catch (e: SecurityException) {
-                status = "Falta el permiso de Bluetooth"
+                status = app.getString(R.string.bt_status_no_permission)
             }
         }
     }
@@ -354,9 +388,10 @@ class BluetoothHidTransport private constructor(context: Context) : Transport {
             Log.w(TAG, "No se pudo liberar el perfil HID: ${e.message}")
         }
         hid = null
+        profileRequested = false
         registered = false
         setHost(null)
-        status = "Desconectado"
+        status = app.getString(R.string.bt_status_disconnected)
     }
 
     private fun register() {
@@ -373,9 +408,9 @@ class BluetoothHidTransport private constructor(context: Context) : Transport {
             )
             val ok = h.registerApp(sdp, null, outQos, app.mainExecutor, callback)
             log("registerApp() devolvió $ok (descriptor ${if (registeredFine) "con scroll fino" else "antiguo, sin scroll fino"}; QoS de salida: mejor esfuerzo, tasa $QOS_TOKEN_RATE B/s, cubo $QOS_TOKEN_BUCKET, latencia $QOS_LATENCY_US µs; entrada: sin QoS)")
-            status = if (ok) "Registrando como ratón Bluetooth…" else "No se pudo registrar como ratón Bluetooth"
+            status = app.getString(if (ok) R.string.bt_status_registering else R.string.bt_status_register_failed)
         } catch (e: SecurityException) {
-            status = "Falta el permiso de Bluetooth"
+            status = app.getString(R.string.bt_status_no_permission)
         }
     }
 
@@ -385,10 +420,10 @@ class BluetoothHidTransport private constructor(context: Context) : Transport {
             log("onAppStatusChanged registered=$registered, dispositivo=${pluggedDevice?.let { nameOf(it) } ?: "ninguno"}")
             if (!registered) {
                 setHost(null)
-                status = "Registro Bluetooth cancelado"
+                status = app.getString(R.string.bt_status_unregistered)
                 return
             }
-            status = "Listo: esperando al PC"
+            status = app.getString(R.string.bt_status_waiting)
             val target = pluggedDevice ?: preferredHost()
             if (target != null) connect(target)
         }
@@ -406,12 +441,12 @@ class BluetoothHidTransport private constructor(context: Context) : Transport {
                 BluetoothProfile.STATE_CONNECTED -> {
                     setHost(device)
                     savePreferredHost(device.address)
-                    status = "Conectado a ${nameOf(device)}"
+                    status = app.getString(R.string.bt_status_connected, nameOf(device))
                 }
-                BluetoothProfile.STATE_CONNECTING -> status = "Conectando con ${nameOf(device)}…"
+                BluetoothProfile.STATE_CONNECTING -> status = app.getString(R.string.bt_status_connecting, nameOf(device))
                 BluetoothProfile.STATE_DISCONNECTED -> if (host == null || host?.address == device.address) {
                     setHost(null)
-                    status = "Listo: esperando al PC"
+                    status = app.getString(R.string.bt_status_waiting)
                 }
             }
         }
@@ -497,7 +532,7 @@ class BluetoothHidTransport private constructor(context: Context) : Transport {
             log("connect(${nameOf(device)}) devolvió $ok")
             savePreferredHost(device.address)
         } catch (e: SecurityException) {
-            status = "Falta el permiso de Bluetooth"
+            status = app.getString(R.string.bt_status_no_permission)
         }
     }
 
@@ -536,8 +571,8 @@ class BluetoothHidTransport private constructor(context: Context) : Transport {
     private fun replayState() {
         if (host == null) return
         onConnectionChanged(true)
-        onWidgetLayout(Message.WidgetLayout(widgetConfig.entries()))
-        onMediaState(Message.MediaState(false, "Multimedia del PC", "por Bluetooth"))
+        onWidgetLayout(Message.WidgetLayout(widgetConfig.entries(app.getString(R.string.widget_vol_down), app.getString(R.string.widget_vol_up), app.getString(R.string.widget_mute))))
+        onMediaState(Message.MediaState(false, app.getString(R.string.bt_media_title), app.getString(R.string.bt_via_bluetooth)))
     }
 
     override fun send(action: OutputAction) {
@@ -576,7 +611,7 @@ class BluetoothHidTransport private constructor(context: Context) : Transport {
             return
         }
         val reports = mapper.action(binding.action, layout)
-        log("forma $name → ${BtActions.describe(binding.action)}")
+        log("forma $name → ${BtActions.logText(binding.action)}")
         sendActionReports(device, binding.action, reports)
         onGestureResult(GestureStatus.EXECUTED)
     }
@@ -603,7 +638,7 @@ class BluetoothHidTransport private constructor(context: Context) : Transport {
             }
             if (button != null) {
                 val reports = mapper.action(button.action, layout)
-                log("botón ${button.label} → ${BtActions.describe(button.action)}")
+                log("botón ${button.label} → ${BtActions.logText(button.action)}")
                 sendActionReports(device, button.action, reports)
                 onWidgetResult(Message.WidgetResult(message.id, GestureStatus.EXECUTED))
                 return
@@ -679,7 +714,7 @@ class BluetoothHidTransport private constructor(context: Context) : Transport {
         val ok = try {
             hid?.sendReport(device, report.id, report.data) ?: false
         } catch (e: SecurityException) {
-            status = "Falta el permiso de Bluetooth"
+            status = app.getString(R.string.bt_status_no_permission)
             false
         }
         val now = SystemClock.uptimeMillis()
@@ -712,6 +747,7 @@ class BluetoothHidTransport private constructor(context: Context) : Transport {
         private const val QOS_TOKEN_BUCKET = 9
         private const val QOS_LATENCY_US = 11_250
         private const val RELEASE_DELAY_MS = 60_000L // docs/spec-v4.5-estilo.md §4: no cortar el registro HID mientras Windows empareja
+        private const val NEW_BOND_CONNECT_DELAY_MS = 4_000L // tiempo que se deja a Windows para abrir el enlace HID tras emparejar
         private const val ZOOM_RELEASE_MS = 150L // sin zoom durante este tiempo, se suelta el Ctrl del zoom fino
         private const val TEXT_BURST = 8 // hasta 8 informes (4 teclas) salen de golpe; el texto más largo, con hueco
         private const val TEXT_GAP_MS = 5L

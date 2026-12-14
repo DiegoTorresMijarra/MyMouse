@@ -30,19 +30,21 @@ Spec: [spec-v7-guia.md](spec-v7-guia.md). Seguimiento: Notion (TheCoop), proyect
 
 | Fase | Objetivo |
 |---|---|
-| **v7.0** (COOP-19) | Textos en español e inglés, y dos variantes de la app: Play (sin autoactualizador) y GitHub |
-| **v7.1** (COOP-20) | Guía para empezar: bienvenida, conexión paso a paso, zona de práctica y consejos |
-| **v7.2** (COOP-21) | Modo demo, material de la ficha de Play y primera subida a un test cerrado |
+| **v7.0** ✅ (COOP-19) | Textos en español e inglés, y dos variantes de la app: Play (sin autoactualizador) y GitHub. Hecha, pendiente de probar en un móvil y un PC reales |
+| **v7.1** ✅ (COOP-20) | Guía para empezar: bienvenida, conexión paso a paso, zona de práctica y consejos. Hecha, pendiente de probar en un móvil y un PC reales |
+| **v7.2** ✅ (COOP-21) | Modo demo, material de la ficha de Play y primera subida a un test cerrado. Preparada; la subida la hace el dueño de la cuenta de Play (lista en [play-store.md](play-store.md)) |
+| **v7.3** ✅ | Ajustes de la guía tras probar la v7.2.1: práctica con pasos numerados y de color, pista en el trackpad, 3 dedos opcional, botones de la bienvenida y de Ajustes adaptables y arreglo del asistente de Bluetooth. Pendiente de probar en un móvil real |
+| **v7.4** ✅ | El modo demo se funde con la práctica: «¿Cómo funciona MyMouse?» con Play por gesto, dedos fantasma, plantilla en el turno del usuario y Atrás, Repetir, Saltar y Siguiente. Pendiente de probar en un móvil real |
 
 ## Después (en especificación)
 Sin spec en el repo todavía; el seguimiento está en Notion.
 
 | Versión | Objetivo | Tarea |
 |---|---|---|
-| **v7.3** | Feedback de las pruebas | COOP-23 |
-| **v7.3** | Mejorar los modos Bluetooth y ADB y su oferta de funciones | COOP-24 |
-| **v7.3** | Aviso de que existe la app de escritorio para Windows | COOP-25 |
+| **v7.8** | Feedback de las pruebas | COOP-23 |
+| **v7.8** | Mejorar los modos Bluetooth y ADB y su oferta de funciones | COOP-24 |
+| **v7.8** | Aviso de que existe la app de escritorio para Windows | COOP-25 |
 | **v8** | Plataforma de módulos (plugins) y primer plugin: AiVerse | COOP-26 |
 
 ## Ideas sin versión
-Scripts desde gestos · gestos del sistema (zoom, cambio de escritorio) · más distribuciones de teclado (UK, AZERTY, QWERTZ).
+Scripts desde gestos · gestos del sistema (zoom, cambio de escritorio) · más distribuciones de teclado (UK, AZERTY, QWERTZ) · **Android a Android**: usar el móvil como trackpad y teclado de otro Android o tablet (pendiente de especificar cuando no haya desarrollos en marcha).

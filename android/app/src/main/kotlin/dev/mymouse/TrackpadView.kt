@@ -16,6 +16,12 @@ import android.view.View
 import dev.mymouse.core.gesture.OutputAction
 import dev.mymouse.core.gesture.TouchInput
 import dev.mymouse.core.gesture.TrackpadEngine
+import dev.mymouse.core.guide.Challenge
+import dev.mymouse.core.guide.GestureDemos
+import dev.mymouse.core.guide.PracticeStep
+import dev.mymouse.core.guide.Tip
+import dev.mymouse.core.guide.TipCenter
+import dev.mymouse.core.guide.TipDetector
 import dev.mymouse.core.protocol.GestureStatus
 import dev.mymouse.core.protocol.SystemGestureCommand
 
@@ -48,7 +54,7 @@ class TrackpadView(
     private val statusPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val density = resources.displayMetrics.density
 
-    val cheatSheet = CheatSheet(density)
+    val cheatSheet = CheatSheet(density, resources)
 
     /** Modo ventana: dibuja un borde alrededor del trackpad. */
     var framed: Boolean = false
@@ -129,23 +135,323 @@ class TrackpadView(
         invalidate()
     }
 
-    /** ¿Hay toolbox en el PC? Si no (sin conexión o por Bluetooth), 4 dedos ↑ / ↓ solo avisan con [toolboxUnavailableText]. */
+    /** ¿Hay toolbox en el PC? Si no (sin conexión o por Bluetooth), 4 dedos ↑ / ↓ solo avisan con [toolboxUnavailableRes]. */
     var toolboxAvailable: () -> Boolean = { true }
-    var toolboxUnavailableText: () -> String = { "Sin conexión con el PC" }
+    var toolboxUnavailableRes: () -> Int = { R.string.no_pc_connection }
 
     /** ¿Puede el destino hacer los gestos de 3 dedos de Windows? Si no (sin conexión), solo se anotan en depuración. */
     var systemGesturesAvailable: () -> Boolean = { true }
 
+    // ---- Demos y plantilla de la zona de práctica (docs/spec-v7-guia.md §2.8) ----
+
+    /** false = ignora los dedos reales (durante la demo solo mandan los dedos fantasma, que no pasan por el motor de esta vista). */
+    var acceptsTouch = true
+
+    /** Los dedos fantasma de la demo en curso (posiciones en píxeles de esta vista). Vacío = sin demo. */
+    var ghostFingers: Map<Int, GestureDemos.Pt> = emptyMap()
+        set(value) {
+            field = value
+            invalidate()
+        }
+    private val ghostPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    /**
+     * Bandas del trackpad que tapan los controles (arriba) y el prompter (abajo) en la zona de práctica: la plantilla, los dedos fantasma
+     * y los avisos se colocan en el hueco que queda entre las dos, para que nada del gesto quede debajo.
+     */
+    var insetTop = 0
+        set(value) {
+            field = value
+            templateCache = null
+            invalidate()
+        }
+    var insetBottom = 0
+        set(value) {
+            field = value
+            templateCache = null
+            invalidate()
+        }
+
+    /** Alto del hueco libre (el que usan la demo y la plantilla). */
+    val freeHeight: Int get() = (height - insetTop - insetBottom).coerceAtLeast(1)
+
+    /** Se avisa cuando empieza (true) o acaba (false) un toque en el trackpad: el prompter se atenúa mientras se toca. */
+    var onTouching: ((Boolean) -> Unit)? = null
+
+    /** false = sin el punto de estado ni la cifra del enlace (donde los controles ocupan esa esquina). */
+    var showStatusDot = true
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    private fun drawGhostFingers(canvas: Canvas) {
+        canvas.save()
+        canvas.translate(0f, insetTop.toFloat())
+        ghostPaint.color = GlassTheme.accent
+        for (p in ghostFingers.values) {
+            ghostPaint.alpha = 70
+            canvas.drawCircle(p.x, p.y, 26 * density, ghostPaint)
+            ghostPaint.alpha = 220
+            canvas.drawCircle(p.x, p.y, 13 * density, ghostPaint)
+        }
+        canvas.restore()
+    }
+
+    /**
+     * La plantilla del gesto en el turno del usuario: los dedos y trayectorias de la demo, en semitransparente, con el color y el
+     * número de cada paso. No captura toques (los toques siguen yendo al motor) y se atenúa mientras se toca. [templateStep] es el
+     * paso en curso: se anima y se ve más fuerte que los demás. Null = sin plantilla.
+     */
+    var templateChallenge: Challenge? = null
+        set(value) {
+            field = value
+            templateCache = null
+            invalidate()
+        }
+    var templateStep: PracticeStep? = null
+        set(value) {
+            field = value
+            invalidate()
+        }
+    private var templateCache: List<GestureDemos.Segment>? = null
+    private var templateCacheSize = 0 to 0
+    private var templateTouching = false
+    private val templatePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        strokeWidth = 3 * density
+    }
+    private val templateFill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val templateText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        isFakeBoldText = true
+        textSize = 11 * resources.displayMetrics.scaledDensity
+        color = StepPalette.ON_COLOR
+    }
+    private val templatePath = Path()
+    private val templateDash = android.graphics.DashPathEffect(floatArrayOf(10 * density, 8 * density), 0f)
+
+    private fun trackTemplateTouch(event: MotionEvent) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_MOVE -> if (!templateTouching) {
+                templateTouching = true
+                invalidate()
+            }
+
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                templateTouching = false
+                invalidate()
+            }
+        }
+    }
+
+    private fun template(): List<GestureDemos.Segment> {
+        val c = templateChallenge ?: return emptyList()
+        val size = width to freeHeight
+        templateCache?.let { if (templateCacheSize == size) return it }
+        return GestureDemos.template(c, width.toFloat(), freeHeight.toFloat()).also {
+            templateCache = it
+            templateCacheSize = size
+        }
+    }
+
+    private fun drawTemplate(canvas: Canvas, now: Long) {
+        if (width == 0 || height == 0) return
+        val segments = template()
+        val steps = segments.map { it.step }.distinct()
+        val active = templateStep ?: steps.firstOrNull()
+        val phase = (now % TEMPLATE_PERIOD_MS) / TEMPLATE_PERIOD_MS.toFloat()
+        val dim = if (templateTouching) 0.25f else 1f
+        for (seg in segments) {
+            val isActive = seg.step == active
+            val color = StepPalette.color(seg.step.color)
+            val strength = (if (isActive) 1f else 0.45f) * dim
+            templatePaint.color = color
+            templateFill.color = color
+            val fingers = seg.from.size
+            // La trayectoria de cada dedo: línea de puntos de la salida a la llegada (o la forma entera).
+            templatePaint.alpha = (110 * strength).toInt()
+            templatePaint.pathEffect = templateDash
+            val path = seg.path
+            for (i in 0 until fingers) {
+                if (path != null) {
+                    templatePath.reset()
+                    path.forEachIndexed { k, p -> if (k == 0) templatePath.moveTo(p.x, p.y) else templatePath.lineTo(p.x, p.y) }
+                    canvas.drawPath(templatePath, templatePaint)
+                } else if (seg.kind == GestureDemos.Kind.STROKE) {
+                    canvas.drawLine(seg.from[i].x, seg.from[i].y, seg.to[i].x, seg.to[i].y, templatePaint)
+                }
+            }
+            templatePaint.pathEffect = null
+            // Los dedos: en la salida un círculo de contorno; en la llegada un dedo lleno (o, si el gesto es un toque, un pulso).
+            for (i in 0 until fingers) {
+                val from = seg.from[i]
+                templatePaint.alpha = (170 * strength).toInt()
+                canvas.drawCircle(from.x, from.y, 15 * density, templatePaint)
+                when (seg.kind) {
+                    GestureDemos.Kind.STROKE -> {
+                        val to = path?.lastOrNull() ?: seg.to[i]
+                        templateFill.alpha = (70 * strength).toInt()
+                        canvas.drawCircle(to.x, to.y, 15 * density, templateFill)
+                        if (isActive && !templateTouching) {
+                            // Un dedo que recorre el trazo una y otra vez, suave, con una pausa al final.
+                            val u = ease((phase / 0.75f).coerceIn(0f, 1f))
+                            val pos = along(seg, i, u)
+                            templateFill.alpha = 150
+                            canvas.drawCircle(pos.x, pos.y, 12 * density, templateFill)
+                        }
+                    }
+
+                    GestureDemos.Kind.TAP -> if (isActive && !templateTouching) {
+                        val u = (phase * 2f) % 1f
+                        templatePaint.alpha = (200 * (1 - u)).toInt()
+                        canvas.drawCircle(from.x, from.y, (15 + 16 * u) * density, templatePaint)
+                        templateFill.alpha = 110
+                        canvas.drawCircle(from.x, from.y, 9 * density, templateFill)
+                    } else {
+                        templateFill.alpha = (70 * strength).toInt()
+                        canvas.drawCircle(from.x, from.y, 9 * density, templateFill)
+                    }
+
+                    GestureDemos.Kind.HOLD -> {
+                        templateFill.alpha = (90 * strength).toInt()
+                        canvas.drawCircle(from.x, from.y, 12 * density, templateFill)
+                    }
+                }
+            }
+            // El número del paso, con el color del paso, junto a la salida del primer dedo (solo si el gesto tiene varios pasos).
+            if (steps.size > 1) {
+                val p = seg.from.first()
+                val cx = p.x
+                val cy = (p.y - 26 * density).coerceAtLeast(14 * density)
+                templateFill.alpha = (230 * strength).toInt()
+                canvas.drawCircle(cx, cy, 10 * density, templateFill)
+                templateText.alpha = (255 * strength).toInt()
+                canvas.drawText((steps.indexOf(seg.step) + 1).toString(), cx, cy + templateText.textSize / 3, templateText)
+            }
+        }
+        // Se anima sola mientras no se toca.
+        if (!templateTouching) postInvalidateOnAnimation()
+    }
+
+    private fun ease(u: Float) = u * u * (3 - 2 * u)
+
+    /** Dónde está el dedo [i] del trozo [seg] cuando ha recorrido la fracción [u] de su trayectoria. */
+    private fun along(seg: GestureDemos.Segment, i: Int, u: Float): GestureDemos.Pt {
+        val path = seg.path
+        if (path != null && path.size > 1) {
+            val k = (u * (path.size - 1)).toInt().coerceIn(0, path.size - 2)
+            val f = u * (path.size - 1) - k
+            return GestureDemos.Pt(path[k].x + (path[k + 1].x - path[k].x) * f, path[k].y + (path[k + 1].y - path[k].y) * f)
+        }
+        val a = seg.from[i]
+        val b = seg.to[i]
+        return GestureDemos.Pt(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u)
+    }
+
+    // ---- Consejos al vuelo (docs/spec-v7-guia.md §2.7) ----
+
+    // ---- Pista de la zona de ratón (v7.3): texto gris en cursiva en el centro; no captura toques y se aparta mientras se toca ----
+
+    /** Texto de pista para quien no sabe qué es este panel (zona de práctica). null = sin pista. */
+    var padHint: String? = null
+        set(value) {
+            field = value
+            hintLayout = null
+            invalidate()
+        }
+    private var hintLayout: android.text.StaticLayout? = null
+    private var hintLayoutWidth = 0
+    private var hintTouching = false
+    private var hintLastTouchAt = 0L
+    private val hintPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = GlassTheme.TEXT_TERTIARY
+        textSize = 16 * resources.displayMetrics.scaledDensity
+        typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.ITALIC)
+    }
+
+    private fun trackHintTouch(event: MotionEvent) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_MOVE -> {
+                if (!hintTouching) invalidate()
+                hintTouching = true
+                hintLastTouchAt = SystemClock.uptimeMillis()
+            }
+
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                hintTouching = false
+                hintLastTouchAt = SystemClock.uptimeMillis()
+                invalidate()
+            }
+        }
+    }
+
+    /** Se desvanece al empezar a tocar y vuelve, más tenue, un par de segundos después de levantar los dedos. */
+    private fun drawPadHint(canvas: Canvas, now: Long) {
+        val text = padHint ?: return
+        val maxWidth = (width - 48 * density).toInt().coerceAtLeast(1)
+        if (hintLayout == null || hintLayoutWidth != maxWidth) {
+            hintLayout = android.text.StaticLayout.Builder.obtain(text, 0, text.length, hintPaint, maxWidth)
+                .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER).build()
+            hintLayoutWidth = maxWidth
+        }
+        val idle = now - hintLastTouchAt
+        val fade = when {
+            hintTouching -> 0f
+            hintLastTouchAt == 0L -> 1f
+            else -> ((idle - HINT_RETURN_AFTER_MS) / HINT_FADE_MS.toFloat()).coerceIn(0f, 1f)
+        }
+        if (fade <= 0f) {
+            if (!hintTouching) postInvalidateDelayed((HINT_RETURN_AFTER_MS - idle).coerceAtLeast(16L)) // vuelve sola
+            return
+        }
+        hintPaint.alpha = (200 * fade).toInt()
+        val layout = hintLayout ?: return
+        canvas.save()
+        canvas.translate((width - layout.width) / 2f, insetTop + (freeHeight - layout.height) / 2f)
+        layout.draw(canvas)
+        canvas.restore()
+        if (fade < 1f) postInvalidateOnAnimation()
+    }
+
+    /** Qué consejos ya salieron y si se muestran; null = sin consejos (p. ej. en el asistente de emparejado). */
+    var tipCenter: TipCenter? = null
+
+    /** En la zona de práctica no se sugiere "prueba la zona de práctica". */
+    var inPractice = false
+
+    /** Un consejo se acaba de mostrar: la pantalla guarda que ya salió. */
+    var onTipShown: (Tip) -> Unit = {}
+
+    private var tipDetector: TipDetector? = null
+    private var tipText: String? = null
+    private var tipUntil = 0L
+    private val tipPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = GlassTheme.TEXT
+        textSize = 15 * resources.displayMetrics.density
+    }
+
+    private fun offerTip(tip: Tip) {
+        val shown = tipCenter?.offer(tip, inPractice) ?: return
+        tipText = UiText.tip(context, shown)
+        tipUntil = SystemClock.uptimeMillis() + TIP_MS
+        invalidate()
+        onTipShown(shown)
+    }
+
     /** Envía al PC y, si el modo depuración está activo, lo anota. */
     private fun emit(action: OutputAction) {
+        tipDetector?.onOutput(action)?.let(::offerTip)
         send(action)
         debugOverlay?.onAction(action, SystemClock.uptimeMillis())
         when (action) {
             is OutputAction.WidgetPanel -> onPanelGesture(action.show)
             is OutputAction.SystemGesture -> if (!systemGesturesAvailable() && action.command.isStart()) {
-                noteDebug("Gestos de 3 dedos: el PC necesita MyMouse 3.1 o posterior")
+                noteDebug(context.getString(R.string.trackpad_pc_needs_3_1))
             }
-            is OutputAction.FourFingerSwipe -> if (!toolboxAvailable()) showNotice(toolboxUnavailableText())
+            is OutputAction.FourFingerSwipe -> if (!toolboxAvailable()) showNotice(context.getString(toolboxUnavailableRes()))
             is OutputAction.FourFingerDoubleTap -> onKeyboardGesture()
             is OutputAction.GestureMode -> {
                 if (action.active) vibrate()
@@ -155,11 +461,11 @@ class TrackpadView(
                 lastGesture = action.name
                 val item = gestureItems().firstOrNull { it.name == action.name }
                 showResult(
-                    "${ShapeStore.label(action.name)}${item?.help?.takeIf { it.isNotEmpty() }?.let { " → $it" } ?: ""}",
+                    "${ShapeStore.label(context, action.name)}${item?.help?.takeIf { it.isNotEmpty() }?.let { " → $it" } ?: ""}",
                     ok = true,
                 )
             }
-            is OutputAction.GestureRejected -> showResult(action.reason, ok = false)
+            is OutputAction.GestureRejected -> showResult(UiText.reject(context, action.reason, action.other), ok = false)
             else -> Unit
         }
     }
@@ -176,14 +482,14 @@ class TrackpadView(
             invalidate()
         }
 
-    private val gestureSheet = GestureSheet(density)
+    private val gestureSheet = GestureSheet(density, resources)
     private var lastGesture: String? = null
     private var resultText: String? = null
     private var resultOk = true
     private var resultUntil = 0L
 
     private fun gestureItems(): List<GestureSheet.Item> =
-        shapeStore?.let { GestureSheet.items(it, hostGestureList?.entries) } ?: emptyList()
+        shapeStore?.let { GestureSheet.items(context, it, hostGestureList?.entries) } ?: emptyList()
 
     private fun showResult(text: String, ok: Boolean) {
         resultText = text
@@ -192,15 +498,15 @@ class TrackpadView(
         invalidate()
     }
 
-    /** Lo que se dice de una forma sin acción: "sin acción en el PC" por USB; por Bluetooth las acciones son del móvil. */
-    var unassignedText: String = "sin acción en el PC"
+    /** Lo que se dice de una forma sin acción (recurso): "sin acción en el PC" por USB; por Bluetooth las acciones son del móvil. */
+    var unassignedRes: Int = R.string.trackpad_unassigned_pc
 
     /** Respuesta del PC a la última forma: solo se avisa si no se ha ejecutado. */
     fun showGestureStatus(status: GestureStatus) {
         when (status) {
             GestureStatus.EXECUTED -> Unit
-            GestureStatus.UNASSIGNED -> showResult("${lastGesture?.let(ShapeStore::label) ?: "Forma"}: $unassignedText", ok = false)
-            GestureStatus.ERROR -> showResult("El PC no la ha ejecutado (¿en pausa?)", ok = false)
+            GestureStatus.UNASSIGNED -> showResult(context.getString(R.string.trackpad_shape_unassigned, lastGesture?.let { ShapeStore.label(context, it) } ?: context.getString(R.string.shape_generic), context.getString(unassignedRes)), ok = false)
+            GestureStatus.ERROR -> showResult(context.getString(R.string.trackpad_pc_not_run), ok = false)
         }
     }
 
@@ -265,6 +571,13 @@ class TrackpadView(
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!acceptsTouch) return true
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> onTouching?.invoke(true)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> onTouching?.invoke(false)
+        }
+        if (padHint != null) trackHintTouch(event)
+        if (templateChallenge != null) trackTemplateTouch(event)
         if (event.actionMasked == MotionEvent.ACTION_DOWN && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // Recibir eventos en cuanto llegan, sin esperar al vsync (Android 11+).
             requestUnbufferedDispatch(event)
@@ -284,6 +597,7 @@ class TrackpadView(
         val debug = debugOverlay
         for (input in toInputs(event)) {
             debug?.onTouch(input)
+            tipDetector?.onTouch(input)?.let(::offerTip)
             interpreter.onTouch(input).forEach(::emit)
         }
         scheduleTick()
@@ -328,6 +642,8 @@ class TrackpadView(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         interpreter.setArea(w.toFloat(), h.toFloat()) // para normalizar el trazo que se envía al PC
+        val dpi = resources.displayMetrics.xdpi.takeIf { it > 0f } ?: resources.displayMetrics.densityDpi.toFloat()
+        tipDetector = TipDetector(dpi / 25.4f, w.toFloat(), h.toFloat()) // los umbrales de los consejos van en milímetros
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -339,8 +655,8 @@ class TrackpadView(
         if (gestureMode) {
             val list = hostGestureList
             val note = when {
-                !connected -> "Sin conexión: las formas no llegarán al PC"
-                list == null -> "El PC no tiene modo gestos (actualiza el host)"
+                !connected -> context.getString(R.string.trackpad_shapes_offline)
+                list == null -> context.getString(R.string.trackpad_pc_no_gesture_mode)
                 else -> null
             }
             gestureSheet.draw(canvas, width, height, gestureItems(), list?.context ?: "", note, null, debugOverlay?.occupiedArea(width, height))
@@ -367,7 +683,7 @@ class TrackpadView(
         if (text != null && now < resultUntil) {
             resultPaint.color = if (resultOk) GlassTheme.GREEN else GlassTheme.AMBER
             val tw = resultPaint.measureText(text)
-            val cy = height * 0.82f
+            val cy = insetTop + freeHeight * 0.82f
             canvas.drawRoundRect(
                 width / 2f - tw / 2 - 16 * density, cy - 30 * density, width / 2f + tw / 2 + 16 * density, cy + 14 * density,
                 12 * density, 12 * density, resultBg.apply { color = GlassTheme.panelSolid },
@@ -379,10 +695,24 @@ class TrackpadView(
             canvas.drawText(text, width / 2f, cy, resultPaint)
             postInvalidateDelayed(resultUntil - now)
         }
+        if (padHint != null && !gestureMode) drawPadHint(canvas, now)
+        if (templateChallenge != null && ghostFingers.isEmpty()) {
+            canvas.save()
+            canvas.translate(0f, insetTop.toFloat())
+            drawTemplate(canvas, now)
+            canvas.restore()
+        }
+        if (ghostFingers.isNotEmpty()) drawGhostFingers(canvas)
+        val tip = tipText
+        if (tip != null && now < tipUntil) {
+            drawTip(canvas, tip)
+            postInvalidateDelayed(tipUntil - now)
+        }
         if (framed && !gestureMode) {
             val inset = framePaint.strokeWidth / 2
             canvas.drawRoundRect(inset, inset, width - inset, height - inset, panelRadius, panelRadius, framePaint)
         }
+        if (!showStatusDot) return
         // Indicador discreto de estado: verde = conectado, gris = desconectado.
         statusPaint.color = if (connected) GlassTheme.GREEN else GlassTheme.TEXT_TERTIARY
         val r = 5 * density
@@ -394,6 +724,25 @@ class TrackpadView(
         if (onStatusDotTap != null) canvas.drawCircle(width - 16 * density, 16 * density, r + 4 * density, framePaint) // se puede tocar
     }
 
+    /** El consejo: una tarjeta con el texto en varias líneas, arriba del trackpad. */
+    private fun drawTip(canvas: Canvas, text: String) {
+        val pad = 14 * density
+        val maxW = (width - 48 * density).toInt().coerceAtLeast(100)
+        val layout = android.text.StaticLayout.Builder.obtain(text, 0, text.length, tipPaint, maxW).build()
+        val left = (width - layout.width) / 2f
+        val top = 36 * density + insetTop
+        val card = RectF(left - pad, top - pad / 2, left + layout.width + pad, top + layout.height + pad / 2)
+        resultBg.color = GlassTheme.panelSolid
+        canvas.drawRoundRect(card, 12 * density, 12 * density, resultBg)
+        framePaint.color = GlassTheme.accent
+        canvas.drawRoundRect(card, 12 * density, 12 * density, framePaint)
+        framePaint.color = GlassTheme.BORDER
+        canvas.save()
+        canvas.translate(left, top)
+        layout.draw(canvas)
+        canvas.restore()
+    }
+
     /** Primer mensaje de cada gesto de 3 dedos (el cambio de app envía varios). */
     private fun SystemGestureCommand.isStart() =
         this == SystemGestureCommand.TASK_VIEW || this == SystemGestureCommand.SHOW_DESKTOP ||
@@ -401,6 +750,12 @@ class TrackpadView(
 
     private companion object {
         const val RESULT_MS = 1_500L
+        const val TIP_MS = 6_000L
+        const val HINT_RETURN_AFTER_MS = 2_500L
+        const val HINT_FADE_MS = 600L
+
+        /** Lo que tarda el dedo de la plantilla en recorrer el trazo y volver a empezar. */
+        const val TEMPLATE_PERIOD_MS = 2_800L
     }
 
     override fun onDetachedFromWindow() {
