@@ -40,13 +40,13 @@ Spec: [spec-v7-guia.md](spec-v7-guia.md). Seguimiento: Notion (TheCoop), proyect
 | **v7.7** ✅ | Más trackpad (el escritorio mide lo justo para su aspecto 16:9), bandeja de gestos más compacta y anillo más visible en el elemento activo. La v7.7.1 conserva el avance de la práctica al girar el móvil. Pendiente de probar en un móvil real |
 
 ## Después (en especificación)
-Sin spec en el repo todavía; el seguimiento está en Notion.
+El seguimiento está en Notion. Solo COOP-25 tiene spec en el repo por ahora.
 
 | Versión | Objetivo | Tarea |
 |---|---|---|
 | **v7.8** | Feedback de las pruebas | COOP-23 |
 | **v7.8** | Mejorar los modos Bluetooth y ADB y su oferta de funciones | COOP-24 |
-| **v7.8** | Aviso de que existe la app de escritorio para Windows | COOP-25 |
+| **v7.8** | Aviso de que existe la app de escritorio para Windows ([spec](spec-v7.8-aviso-app-windows.md)) | COOP-25 |
 | **v8** | Plataforma de módulos (plugins) y primer plugin: AiVerse | COOP-26 |
 
 ## Ideas sin versión
