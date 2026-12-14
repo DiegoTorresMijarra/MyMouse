@@ -2,6 +2,8 @@
 
 > Base: todo hasta la [v6.1](spec-v6.1-tema-sincronizado.md).
 >
+> Seguimiento: Notion (TheCoop), proyecto MyMouse. Tareas: v7.0 = COOP-19, v7.1 = COOP-20, v7.2 = COOP-21.
+>
 > Origen: la app va a publicarse en Play Store. Un usuario nuevo tiene que poder conectarla y aprender a usarla sin leer `docs/probar.md`. Las decisiones marcadas con *(decisión)* se tomaron sin el usuario. Las marcadas con *(comprobar)* dependen de reglas de Google que cambian: hay que verificarlas en la documentación oficial al implementar.
 
 ## 0. Fases
