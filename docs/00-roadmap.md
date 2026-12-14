@@ -45,7 +45,7 @@ El seguimiento está en Notion. COOP-24 y COOP-25 tienen documento en el repo.
 | Versión | Objetivo | Tarea |
 |---|---|---|
 | **v7.8** | Feedback de las pruebas | COOP-23 |
-| **v7.8** | Mejorar los modos Bluetooth y ADB y su oferta de funciones ([análisis](spec-v7.8-paridad-bt-usb.md), pendiente de decidir) | COOP-24 |
+| **v7.8** | Mejorar los modos Bluetooth y ADB y su oferta de funciones ([spec](spec-v7.8-paridad-bt-usb.md): 4 huecos definidos para implementar, el resto por definir o investigar) | COOP-24 |
 | **v7.8** | Aviso de que existe la app de escritorio para Windows ([spec](spec-v7.8-aviso-app-windows.md)). Hecho, sin release todavía y pendiente de probar en un móvil real | COOP-25 |
 | **v8** | Plataforma de módulos (plugins) y primer plugin: AiVerse | COOP-26 |
 
