@@ -26,13 +26,23 @@ Probado en un PC con Windows 11 y un Xiaomi real. Cómo probar cada función: [p
 
 ## Siguiente: v7, lista para Play Store
 
-Spec: [spec-v7-guia.md](spec-v7-guia.md).
+Spec: [spec-v7-guia.md](spec-v7-guia.md). Seguimiento: Notion (TheCoop), proyecto MyMouse.
 
 | Fase | Objetivo |
 |---|---|
-| **v7.0** | Textos en español e inglés, y dos variantes de la app: Play (sin autoactualizador) y GitHub |
-| **v7.1** | Guía para empezar: bienvenida, conexión paso a paso, zona de práctica y consejos |
-| **v7.2** | Modo demo, material de la ficha de Play y primera subida a un test cerrado |
+| **v7.0** (COOP-19) | Textos en español e inglés, y dos variantes de la app: Play (sin autoactualizador) y GitHub |
+| **v7.1** (COOP-20) | Guía para empezar: bienvenida, conexión paso a paso, zona de práctica y consejos |
+| **v7.2** (COOP-21) | Modo demo, material de la ficha de Play y primera subida a un test cerrado |
+
+## Después (en especificación)
+Sin spec en el repo todavía; el seguimiento está en Notion.
+
+| Versión | Objetivo | Tarea |
+|---|---|---|
+| **v7.3** | Feedback de las pruebas | COOP-23 |
+| **v7.3** | Mejorar los modos Bluetooth y ADB y su oferta de funciones | COOP-24 |
+| **v7.3** | Aviso de que existe la app de escritorio para Windows | COOP-25 |
+| **v8** | Plataforma de módulos (plugins) y primer plugin: AiVerse | COOP-26 |
 
 ## Ideas sin versión
 Scripts desde gestos · gestos del sistema (zoom, cambio de escritorio) · más distribuciones de teclado (UK, AZERTY, QWERTZ).
