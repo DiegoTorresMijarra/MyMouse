@@ -56,5 +56,6 @@
       "folder": "C:\\Users\\ana\\AppData\\Local\\MyMouse\\plugins\\reloj"
     }
   ],
-  "zips": { "C:\\Users\\ana\\Downloads\\reloj-0.2.0.zip": "reloj" }
+  "zips": { "C:\\Users\\ana\\Downloads\\reloj-0.2.0.zip": "reloj", "ana/reloj@0.2.0": "reloj" },
+  "links": { "C:\\dev\\reloj": "reloj" }
 }

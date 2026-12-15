@@ -213,9 +213,30 @@ public sealed class CliTests : IAsyncLifetime
         Assert.Contains("Not a plugin .zip", run.Err);
         Assert.Empty(_backend.TakeCalls());
 
-        var github = await RunAsync(["plugin", "install", "https://github.com/ana/reloj"]);
-        Assert.Equal(CliExit.Usage, github.Exit);
-        Assert.Contains("GitHub", github.Err);
+        // Lo que no es un .zip ni un fichero va tal cual: MyMouse lo lee como dueño/repo de GitHub.
+        var github = await RunAsync(["plugin", "install", "ana/reloj@0.2.0"]);
+        Assert.Equal(CliExit.Ok, github.Exit);
+        Assert.Contains("Mira la vista previa en MyMouse", github.Err);
+        Assert.Contains("Instalado: Reloj 0.2.0", github.Out);
+        Assert.Equal(["install ana/reloj@0.2.0"], _backend.TakeCalls());
+    }
+
+    [Fact]
+    public async Task Plugin_link_manda_la_carpeta_completa_y_watch()
+    {
+        var folder = Path.GetFullPath("reloj-dev");
+        var run = await RunAsync(["plugin", "link", "reloj-dev", "--watch"]);
+        Assert.Equal(CliExit.Failed, run.Exit); // la carpeta de prueba no está en los vectores
+        Assert.Contains(folder, run.Err);
+        Assert.Empty(_backend.TakeCalls());
+
+        var json = await RunAsync(["plugin", "link", @"C:\dev\reloj", "--json"]);
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Equal(CliExit.Ok, json.Exit);
+            ApiSchema.AssertValid("plugin.link.result", JsonNode.Parse(json.Out), "mymouse plugin link --json");
+            Assert.Equal(["link C:\\dev\\reloj"], _backend.TakeCalls());
+        }
     }
 
     [Fact]
@@ -263,9 +284,10 @@ public sealed class CliTests : IAsyncLifetime
     [InlineData("action", "run")]
     [InlineData("notify", "x", "--title")]
     [InlineData("plugin")]
-    [InlineData("plugin", "link", "x")]
+    [InlineData("plugin", "link")]
+    [InlineData("plugin", "install", "x", "--watch")]
+    [InlineData("status", "--watch")]
     [InlineData("plugin", "enable")]
-    [InlineData("plugin", "install", "ana/reloj")]
     [InlineData("mcp")]
     [InlineData]
     public async Task Las_ordenes_no_validas_salen_con_2_sin_conectar(params string[] args)

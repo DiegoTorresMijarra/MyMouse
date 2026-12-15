@@ -130,6 +130,24 @@
       ]
     },
     {
+      "name": "Instalar desde GitHub y enlazar una carpeta",
+      "client": "user",
+      "open": true,
+      "steps": [
+        {"send": {"jsonrpc": "2.0", "id": 1, "method": "plugin.install", "params": {"source": "ana/reloj@0.2.0"}}},
+        {"expect": {"jsonrpc": "2.0", "id": 1, "result": {"plugin": {"id": "reloj", "name": "Reloj", "version": "0.2.0", "author": "Ana", "state": "disabled", "enabled": false, "permissions": ["toolbox", "network"], "folder": "C:\\Users\\ana\\AppData\\Local\\MyMouse\\plugins\\reloj"}}}},
+        {"send": {"jsonrpc": "2.0", "id": 2, "method": "plugin.link", "params": {"folder": "C:\\dev\\reloj", "watch": true}}},
+        {"expect": {"jsonrpc": "2.0", "id": 2, "result": {"plugin": {"id": "reloj", "name": "Reloj", "version": "0.2.0", "author": "Ana", "state": "disabled", "enabled": false, "permissions": ["toolbox", "network"], "folder": "C:\\dev\\reloj", "linked": true, "watch": true}}}},
+        {"send": {"jsonrpc": "2.0", "id": 3, "method": "plugin.link", "params": {"folder": "C:\\dev\\reloj"}}},
+        {"expect": {"jsonrpc": "2.0", "id": 3, "result": {"plugin": {"id": "reloj", "name": "Reloj", "version": "0.2.0", "author": "Ana", "state": "disabled", "enabled": false, "permissions": ["toolbox", "network"], "folder": "C:\\dev\\reloj", "linked": true, "watch": false}}}},
+        {"calls": ["install ana/reloj@0.2.0", "link C:\\dev\\reloj watch", "link C:\\dev\\reloj"]},
+        {"send": {"jsonrpc": "2.0", "id": 4, "method": "plugin.link", "params": {"folder": "C:\\dev\\nada"}}},
+        {"expect": {"jsonrpc": "2.0", "id": 4, "error": {"code": -32000, "data": {"code": "failed"}}}},
+        {"send": {"jsonrpc": "2.0", "id": 5, "method": "plugin.link", "params": {"watch": true}}},
+        {"expect": {"jsonrpc": "2.0", "id": 5, "error": {"code": -32602}}}
+      ]
+    },
+    {
       "name": "Las páginas del plugin: page.post, page.open y page.event",
       "client": "unknown",
       "transport": "websocket",

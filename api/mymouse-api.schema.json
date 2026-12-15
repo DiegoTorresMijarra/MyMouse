@@ -378,7 +378,7 @@
       ]
     },
     "plugin.install": {
-      "summary": "Instala un plugin desde un .zip (ruta completa). Queda desactivado hasta plugin.enable. Si ya estaba, lo actualiza y, si pide permisos nuevos, lo desactiva.",
+      "summary": "Instala un plugin desde un .zip (ruta completa) o desde GitHub (dueño/repo[/carpeta][@versión]: el .zip de la release o, si no lo hay, el código de esa versión, sin compilar). Antes, MyMouse enseña la vista previa y espera al usuario; si no quiere, not_allowed. Queda desactivado hasta plugin.enable. Si ya estaba, lo actualiza y, si pide permisos nuevos, lo desactiva.",
       "permission": "plugins.manage",
       "who": "solo el usuario (CLI)",
       "since": "8.1",
@@ -387,6 +387,22 @@
       },
       "result": {
         "$ref": "#/$defs/plugin.install.result"
+      },
+      "errors": [
+        "not_allowed",
+        "failed"
+      ]
+    },
+    "plugin.link": {
+      "summary": "Usa un plugin desde su carpeta (ruta completa), sin copiarlo, para desarrollarlo. Enseña la misma vista previa que plugin.install. Con watch, MyMouse lo recarga cuando cambia algo en la carpeta. plugin.uninstall quita solo el enlace. failed si ya está instalado (no enlazado) con ese id.",
+      "permission": "plugins.manage",
+      "who": "solo el usuario (CLI)",
+      "since": "8.1",
+      "params": {
+        "$ref": "#/$defs/plugin.link.params"
+      },
+      "result": {
+        "$ref": "#/$defs/plugin.link.result"
       },
       "errors": [
         "not_allowed",
@@ -427,7 +443,7 @@
       ]
     },
     "plugin.uninstall": {
-      "summary": "Desinstala un plugin: lo para y borra su carpeta. Su configuración y su estado se quedan.",
+      "summary": "Desinstala un plugin: lo para y borra su carpeta. Su configuración y su estado se quedan. Si está enlazado (plugin.link), solo quita el enlace y no toca su carpeta.",
       "permission": "plugins.manage",
       "who": "solo el usuario (CLI)",
       "since": "8.1",
@@ -1652,6 +1668,14 @@
         },
         "error": {
           "type": "string"
+        },
+        "linked": {
+          "type": "boolean",
+          "description": "Se usa desde su carpeta, sin copiarlo (plugin.link). Solo aparece si es true."
+        },
+        "watch": {
+          "type": "boolean",
+          "description": "Enlazado con watch: se recarga cuando cambia algo en su carpeta. Solo aparece en los enlazados."
         }
       },
       "required": [
@@ -1816,6 +1840,36 @@
       "additionalProperties": true
     },
     "plugin.install.result": {
+      "type": "object",
+      "properties": {
+        "plugin": {
+          "$ref": "#/$defs/PluginInfo"
+        }
+      },
+      "required": [
+        "plugin"
+      ],
+      "additionalProperties": false
+    },
+    "plugin.link.params": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "watch": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "folder"
+      ],
+      "additionalProperties": true
+    },
+    "plugin.link.result": {
       "type": "object",
       "properties": {
         "plugin": {

@@ -18,6 +18,9 @@ internal sealed class CliArgs
 
     public string? Title { get; private set; }
 
+    /// <summary><c>--watch</c>, solo en <c>mymouse plugin link</c>.</summary>
+    public bool Watch { get; private set; }
+
     public static CliArgs Parse(IReadOnlyList<string> args, CliTexts texts)
     {
         var a = new CliArgs(texts);
@@ -45,6 +48,9 @@ internal sealed class CliArgs
                 case "--json":
                     a.Json = true;
                     break;
+                case "--watch":
+                    a.Watch = true;
+                    break;
                 case "--title":
                     if (i + 1 >= args.Count) throw new CliUsageException(texts.F("option_value", arg));
                     a.Title = args[++i];
@@ -65,6 +71,7 @@ internal sealed class CliArgs
             a.Args.AddRange(positional.Skip(1));
         }
         if (a.Title is not null && a.Command != "notify") throw new CliUsageException(texts.F("unknown_option", "--title"));
+        if (a.Watch && (a.Command != "plugin" || a.Args.FirstOrDefault() != "link")) throw new CliUsageException(texts.F("unknown_option", "--watch"));
         return a;
     }
 

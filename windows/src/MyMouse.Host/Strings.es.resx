@@ -317,14 +317,30 @@ Si no ves el icono junto al reloj, arrástralo desde la flecha ˄ a la barra de 
   <data name="pl_events_open" xml:space="preserve"><value>Abrir Eventos…</value></data>
   <data name="pl_preview_title" xml:space="preserve"><value>Instalar «{0}»</value></data>
   <data name="pl_preview_body" xml:space="preserve"><value>{0} {1}, de {2} (autor sin verificar).
+Desde: {3}
 
 Podrá:
-{3}
-
-Ejecutará:
 {4}
 
-Queda desactivado hasta que lo actives.</value></data>
+Ejecutará:
+{5}
+
+{6}</value></data>
+  <data name="pl_preview_new" xml:space="preserve"><value>Queda desactivado hasta que lo actives.</value></data>
+  <data name="pl_preview_update" xml:space="preserve"><value>Sustituye a la versión {0}. Si estaba activado, sigue activado salvo que pida permisos nuevos.</value></data>
+  <data name="pl_preview_linked" xml:space="preserve"><value>Se usa desde esa carpeta, sin copiarlo: para desarrollarlo. Quitarlo no borra la carpeta. Queda desactivado hasta que lo actives.</value></data>
+  <data name="pl_link_title" xml:space="preserve"><value>Enlazar «{0}»</value></data>
+  <data name="pl_link_button" xml:space="preserve"><value>Enlazar</value></data>
+  <data name="pl_link" xml:space="preserve"><value>Enlazar carpeta…</value></data>
+  <data name="pl_link_pick" xml:space="preserve"><value>La carpeta del plugin (con su plugin.json)</value></data>
+  <data name="pl_linked" xml:space="preserve"><value>Enlazado desde {0}</value></data>
+  <data name="pl_linked_watch" xml:space="preserve"><value>Enlazado desde {0}; se recarga al cambiar algo</value></data>
+  <data name="pl_unlink_confirm" xml:space="preserve"><value>¿Quitar {0}? Está enlazado: se quita el enlace y su carpeta no se toca.</value></data>
+  <data name="pl_install_github" xml:space="preserve"><value>Desde GitHub…</value></data>
+  <data name="pl_github_title" xml:space="preserve"><value>Instalar desde GitHub</value></data>
+  <data name="pl_github_label" xml:space="preserve"><value>dueño/repo (con /carpeta o @versión si hace falta). Se descarga el .zip de su release o, si no lo hay, su código; no se compila nada.</value></data>
+  <data name="pl_github_invalid" xml:space="preserve"><value>«{0}» no vale. Escribe dueño/repo, por ejemplo DiegoTorresMijarra/MyMouse/plugins/examples/hola.</value></data>
+  <data name="pl_downloading" xml:space="preserve"><value>Descargando {0}…</value></data>
   <data name="pl_install_button" xml:space="preserve"><value>Instalar</value></data>
   <data name="pl_enable_title" xml:space="preserve"><value>Activar «{0}»</value></data>
   <data name="pl_enable_body" xml:space="preserve"><value>{0} podrá:

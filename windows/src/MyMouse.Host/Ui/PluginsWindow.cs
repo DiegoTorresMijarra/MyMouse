@@ -18,6 +18,7 @@ internal sealed class PluginsWindow : Window
     private readonly HostApp _app;
     private readonly StackPanel _plugins = new();
     private readonly StackPanel _apps = new();
+    private readonly TextBlock _status = Note("", new Thickness(0));
     private bool _busy;
 
     public PluginsWindow(HostApp app)
@@ -43,13 +44,29 @@ internal sealed class PluginsWindow : Window
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
         var install = Theme.AccentButton(Loc.T("pl_install"));
-        install.Click += (_, _) => _ = InstallAsync();
+        install.Click += (_, _) => _ = InstallZipAsync();
+        var github = Theme.FlatButton(Loc.T("pl_install_github"));
+        github.Margin = new Thickness(8, 0, 0, 0);
+        github.Click += (_, _) => _ = InstallGitHubAsync();
+        var link = Theme.FlatButton(Loc.T("pl_link"));
+        link.Margin = new Thickness(8, 0, 0, 0);
+        link.Click += (_, _) => _ = LinkAsync();
         var folder = Theme.FlatButton(Loc.T("pl_open_folder"));
         folder.Margin = new Thickness(8, 0, 0, 0);
         folder.Click += (_, _) => OpenFolder(_app.PluginPaths.Root);
         actions.Children.Add(install);
+        actions.Children.Add(github);
+        actions.Children.Add(link);
         actions.Children.Add(folder);
-        panel.Children.Add(actions);
+        panel.Children.Add(new ScrollViewer
+        {
+            Content = actions,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        });
+        _status.Margin = new Thickness(0, 0, 0, 10);
+        _status.Visibility = Visibility.Collapsed;
+        panel.Children.Add(_status);
         panel.Children.Add(_plugins);
 
         panel.Children.Add(Section(Loc.T("pl_apps")));
@@ -122,6 +139,12 @@ internal sealed class PluginsWindow : Window
         stack.Children.Add(head);
         if (info.Version is not null)
             stack.Children.Add(Theme.Label(Loc.F("pl_meta", info.Version, info.Author ?? "?"), 12, Theme.Dim));
+        if (info.Linked)
+        {
+            var linked = Note(Loc.F(info.Watch ? "pl_linked_watch" : "pl_linked", info.Folder), new Thickness(0, 2, 0, 0));
+            linked.ToolTip = info.Folder;
+            stack.Children.Add(linked);
+        }
         if (info.Error is { } error)
         {
             var red = Note(error, new Thickness(0, 6, 0, 0));
@@ -156,7 +179,8 @@ internal sealed class PluginsWindow : Window
         Add(Loc.T("pl_folder"), () => OpenFolder(info.Folder));
         Add(Loc.T("pl_uninstall"), () =>
         {
-            if (Dialogs.Message(this, Loc.T("pl_uninstall"), Loc.F("pl_uninstall_confirm", info.Name), Loc.T("pl_uninstall"), Loc.T("cancel")) == 0)
+            var confirm = Loc.F(info.Linked ? "pl_unlink_confirm" : "pl_uninstall_confirm", info.Name);
+            if (Dialogs.Message(this, Loc.T("pl_uninstall"), confirm, Loc.T("pl_uninstall"), Loc.T("cancel")) == 0)
                 _ = RunAsync(() => _app.Plugins.UninstallAsync(info.Id, default));
         });
         stack.Children.Add(buttons);
@@ -172,37 +196,40 @@ internal sealed class PluginsWindow : Window
         Dialogs.Message(this, Loc.F("pl_log_title", info.Name), text);
     }
 
-    /// <summary>Elegir un .zip, enseñar su vista previa (§9) y, si el usuario quiere, instalarlo.</summary>
-    private async Task InstallAsync()
+    // Instalar y enlazar (§9). La vista previa la enseña el gestor por PluginDialogApprover, igual que si llega por el CLI.
+
+    private async Task InstallZipAsync()
     {
         var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Plugin (*.zip)|*.zip", CheckFileExists = true };
         if (dialog.ShowDialog(this) != true) return;
-        PluginPackage package;
-        try
-        {
-            package = PluginPackage.Read(dialog.FileName);
-        }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
-        {
-            Dialogs.Message(this, Loc.T("pl_title"), Loc.F("pl_failed", ex.Message));
-            return;
-        }
-        if (package.Manifest.Manifest is not { } manifest)
-        {
-            Dialogs.Message(this, Loc.T("pl_title"), Loc.F("pl_failed", string.Join("\n", package.Manifest.Errors.Select(e => e.Message))));
-            return;
-        }
-        var name = manifest.Name.For(ApiController.Lang);
-        var body = Loc.F("pl_preview_body", name, manifest.Version, manifest.Author, PluginTexts.Permissions(manifest.Permissions), PluginTexts.Runs(manifest));
-        var warning = manifest.Has(ApiPermissions.Input) ? Loc.T("api_app_input") : null;
-        if (Dialogs.Message(this, Loc.F("pl_preview_title", name), body, warning, [Loc.T("pl_install_button"), Loc.T("cancel")]) != 0) return;
         await RunAsync(() => _app.Plugins.InstallAsync(dialog.FileName, default));
     }
 
-    private async Task RunAsync(Func<Task> action)
+    private async Task InstallGitHubAsync()
+    {
+        var source = Dialogs.Prompt(this, Loc.T("pl_github_title"), Loc.T("pl_github_label"))?.Trim();
+        if (string.IsNullOrEmpty(source)) return;
+        if (GitHubPluginSpec.TryParse(source) is null)
+        {
+            Dialogs.Message(this, Loc.T("pl_github_title"), Loc.F("pl_github_invalid", source));
+            return;
+        }
+        await RunAsync(() => _app.Plugins.InstallAsync(source, default), Loc.F("pl_downloading", source));
+    }
+
+    private async Task LinkAsync()
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = Loc.T("pl_link_pick") };
+        if (dialog.ShowDialog(this) != true) return;
+        await RunAsync(() => _app.Plugins.LinkAsync(dialog.FolderName, watch: false, default));
+    }
+
+    private async Task RunAsync(Func<Task> action, string? status = null)
     {
         if (_busy) return;
         _busy = true;
+        _status.Text = status ?? "";
+        _status.Visibility = status is null ? Visibility.Collapsed : Visibility.Visible;
         try
         {
             await action();
@@ -218,6 +245,7 @@ internal sealed class PluginsWindow : Window
         finally
         {
             _busy = false;
+            _status.Visibility = Visibility.Collapsed;
             Rebuild();
         }
     }
@@ -286,6 +314,36 @@ internal sealed class PluginDialogApprover(Dispatcher ui) : IPluginApprover
         {
             _one.Release();
         }
+    }
+
+    public async Task<bool> ConfirmInstallAsync(PluginInstallPreview preview, CancellationToken ct)
+    {
+        await _one.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            return await ui.InvokeAsync(() => Preview(preview), DispatcherPriority.Normal, ct);
+        }
+        finally
+        {
+            _one.Release();
+        }
+    }
+
+    /// <summary>La vista previa de §9: quién, qué versión, de dónde, qué podrá hacer y qué ejecutará.</summary>
+    private static bool Preview(PluginInstallPreview p)
+    {
+        var m = p.Manifest;
+        var name = m.Name.For(ApiController.Lang);
+        var then = p.Linked ? Loc.T("pl_preview_linked")
+            : p.OldVersion is { } old ? Loc.F("pl_preview_update", old)
+            : Loc.T("pl_preview_new");
+        var body = Loc.F("pl_preview_body", name, m.Version, m.Author, p.Source, PluginTexts.Permissions(m.Permissions), PluginTexts.Runs(m), then);
+        var warning = m.Has(ApiPermissions.Input) ? Loc.T("api_app_input") : null;
+        var title = Loc.F(p.Linked ? "pl_link_title" : "pl_preview_title", name);
+        var button = Loc.T(p.Linked ? "pl_link_button" : "pl_install_button");
+        var answer = Dialogs.Message(null, title, body, warning, [button, Loc.T("cancel")]);
+        FileLog.Write($"Plugin {m.Id}: {(p.Linked ? "enlace" : "instalación")} {(answer == 0 ? "aceptada" : "cancelada")} ({p.Source})");
+        return answer == 0;
     }
 
     private static bool Ask(PluginManifest m, IReadOnlyList<string> added, bool firstTime)

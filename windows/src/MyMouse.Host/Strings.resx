@@ -317,14 +317,30 @@ If you do not see the icon next to the clock, drag it from the ˄ arrow to the t
   <data name="pl_events_open" xml:space="preserve"><value>Open Events…</value></data>
   <data name="pl_preview_title" xml:space="preserve"><value>Install “{0}”</value></data>
   <data name="pl_preview_body" xml:space="preserve"><value>{0} {1}, by {2} (unverified author).
+From: {3}
 
 It will be able to:
-{3}
-
-It will run:
 {4}
 
-It stays disabled until you enable it.</value></data>
+It will run:
+{5}
+
+{6}</value></data>
+  <data name="pl_preview_new" xml:space="preserve"><value>It stays disabled until you enable it.</value></data>
+  <data name="pl_preview_update" xml:space="preserve"><value>It replaces version {0}. If it was enabled, it stays enabled unless it asks for new permissions.</value></data>
+  <data name="pl_preview_linked" xml:space="preserve"><value>It is used from that folder, without copying it: for developing it. Removing it does not delete the folder. It stays disabled until you enable it.</value></data>
+  <data name="pl_link_title" xml:space="preserve"><value>Link "{0}"</value></data>
+  <data name="pl_link_button" xml:space="preserve"><value>Link</value></data>
+  <data name="pl_link" xml:space="preserve"><value>Link a folder…</value></data>
+  <data name="pl_link_pick" xml:space="preserve"><value>The plugin's folder (with its plugin.json)</value></data>
+  <data name="pl_linked" xml:space="preserve"><value>Linked from {0}</value></data>
+  <data name="pl_linked_watch" xml:space="preserve"><value>Linked from {0}; it reloads when something changes</value></data>
+  <data name="pl_unlink_confirm" xml:space="preserve"><value>Remove {0}? It is linked: the link is removed and its folder is not touched.</value></data>
+  <data name="pl_install_github" xml:space="preserve"><value>From GitHub…</value></data>
+  <data name="pl_github_title" xml:space="preserve"><value>Install from GitHub</value></data>
+  <data name="pl_github_label" xml:space="preserve"><value>owner/repo (with /folder or @version if needed). It downloads the .zip of its release or, if there is none, its code; nothing is compiled.</value></data>
+  <data name="pl_github_invalid" xml:space="preserve"><value>"{0}" is not valid. Write owner/repo, for example DiegoTorresMijarra/MyMouse/plugins/examples/hola.</value></data>
+  <data name="pl_downloading" xml:space="preserve"><value>Downloading {0}…</value></data>
   <data name="pl_install_button" xml:space="preserve"><value>Install</value></data>
   <data name="pl_enable_title" xml:space="preserve"><value>Enable “{0}”</value></data>
   <data name="pl_enable_body" xml:space="preserve"><value>{0} will be able to:

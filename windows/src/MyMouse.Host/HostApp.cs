@@ -195,6 +195,7 @@ internal sealed class HostApp : IDisposable
         Plugins = new PluginManager(PluginPaths, new ProcessPluginLauncher(), HookRunner, new PluginDialogApprover(_ui), _api.Backend.Events,
             new PluginHostInfo(AppInfo.Version, _api.Tokens, () => ApiPipe.SocketValue(_api.PipeName), () => _api.WebSocketPort,
                 () => ApiController.Lang, ApiController.CliPath, FileLog.Write));
+        Plugins.GitHub = new GitHubPluginSource(GitHubPluginSource.CreateClient(AppInfo.Version));
         Plugins.Changed += () => Post(() =>
         {
             UpdateTrayPlugins();

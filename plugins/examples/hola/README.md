@@ -20,12 +20,17 @@ No usa ningún SDK: solo `ClientWebSocket` y `System.Text.Json`. Cualquier lengu
 
 ## Probarlo
 
-El CI lo publica como `MyMouse-Plugin-Hola-<versión>.zip`. Instálalo desde **Plugins… → Instalar desde .zip** o con:
+El CI lo publica como `MyMouse-Plugin-Hola-<versión>.zip`, y va en las releases de MyMouse desde la v8.1. Se instala de tres formas,
+siempre con su vista previa (quién es, de dónde viene, qué podrá hacer y qué ejecutará):
 
-```
-mymouse plugin install MyMouse-Plugin-Hola-8.1.0.zip
-mymouse plugin enable hola
-```
+- **Desde el .zip:** **Plugins… → Instalar desde .zip**, o `mymouse plugin install MyMouse-Plugin-Hola-8.1.0.zip`.
+- **Desde GitHub:** **Plugins… → Desde GitHub…** con `DiegoTorresMijarra/MyMouse/plugins/examples/hola`, o
+  `mymouse plugin install DiegoTorresMijarra/MyMouse/plugins/examples/hola`. Toma el `.zip` de Hola de la última release (o de
+  la de `@v8.1`, por ejemplo). Si la release no lo tiene, bajaría el código, que no sirve: Hola hay que compilarlo.
+- **Enlazado, para desarrollarlo:** compílalo en una carpeta (abajo) y usa **Plugins… → Enlazar carpeta…** o
+  `mymouse plugin link out --watch`. Con `--watch`, MyMouse lo recarga cada vez que lo vuelves a compilar.
+
+Después, actívalo: `mymouse plugin enable hola`, o «Activar» en la página «Plugins».
 
 Para compilarlo a mano: `dotnet publish src -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o out`, y
 copia `plugin.json` y `ui/` junto a `Hola.exe`.

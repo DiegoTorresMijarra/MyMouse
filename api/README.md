@@ -7,6 +7,8 @@
 > **v8.1 (COOP-28), implementada y pendiente de probar en Windows:** el WebSocket de los servicios de plugins, la tarjeta, los mensajes entre plugins y la gestión de plugins (§12), y `mymouse plugin` en el CLI.
 >
 > **v8.1, páginas HTML en el PC, implementadas y pendientes de probar en Windows:** `page.post`, `page.open`, `page.event` y `window.mymouse` (§13).
+>
+> **v8.1, instalar plugins, implementado y pendiente de probar en Windows:** `plugin.install` desde GitHub, `plugin.link` (con `watch`) y la vista previa al instalar o enlazar (§12).
 
 Con esta API otra aplicación, un script o un hook pueden hablar con la MyMouse que está abierta: preguntarle el estado, mandar avisos, lanzar acciones, mover el ratón y enterarse de lo que pasa (formas, gestos, botones del panel, el móvil).
 
@@ -90,7 +92,7 @@ Los permisos desconocidos se ignoran: los traerá una versión más nueva de la 
 | `toolbox.setCard` · `toolbox.clearCard` | `toolbox` | Solo el servicio de un plugin (§12) |
 | `page.post` · `page.open` | `pages` | Solo los plugins: sus páginas HTML (§13) |
 | `plugin.send` | `actions` | `{plugin, topic, data?}` → `{}`: le llega al servicio del plugin como `plugin.message` |
-| `plugin.list` · `plugin.install` · `plugin.enable` · `plugin.disable` · `plugin.uninstall` | `plugins.manage` | La gestión de plugins (§12) |
+| `plugin.list` · `plugin.install` · `plugin.link` · `plugin.enable` · `plugin.disable` · `plugin.uninstall` | `plugins.manage` | La gestión de plugins (§12) |
 
 **Ids de las acciones** (`action.list`):
 - `shape:<forma>`: una forma con acción. Se aplica la regla de la app activa, como si la dibujaras.
@@ -159,10 +161,12 @@ mymouse api schema --json               # este esquema
 mymouse app list                        # apps aprobadas; "app revoke <nombre o ruta>" quita una
 mymouse plugin list                     # plugins instalados y su estado (v8.1)
 mymouse plugin install hola.zip         # instala o actualiza; queda desactivado
+mymouse plugin install dueño/repo@1.0   # desde GitHub: el .zip de la release o su código (también /carpeta)
+mymouse plugin link . --watch           # lo usa desde esta carpeta y lo recarga al cambiar algo
 mymouse plugin enable hola              # lo activa (MyMouse pregunta por los permisos); también disable y uninstall
 mymouse send hola saludo '{"de":"ci"}'  # mensaje al servicio de un plugin (con - lo lee de la entrada)
 ```
-Sale con **0** si fue bien, **1** si MyMouse no está abierta (no la arranca), **2** si la orden no es válida y **3** si MyMouse respondió con un error (el mensaje va a la salida de errores). Los textos salen en el idioma de Windows. `mymouse send` y `mymouse plugin` funcionan desde la v8.1 (instalar desde GitHub y `plugin link` llegan más adelante en la v8.1); `mymouse mcp`, en la v8.2. Si MyMouse lanzó el CLI (un hook o una orden de un plugin), manda el token de `MYMOUSE_TOKEN` y cuenta como ese hook o plugin; como el token es de un solo uso, a partir de la segunda llamada cuenta como el usuario.
+Sale con **0** si fue bien, **1** si MyMouse no está abierta (no la arranca), **2** si la orden no es válida y **3** si MyMouse respondió con un error (el mensaje va a la salida de errores). Los textos salen en el idioma de Windows. `mymouse send` y `mymouse plugin` funcionan desde la v8.1; `mymouse mcp`, en la v8.2. `plugin install` y `plugin link` esperan a que el usuario conteste la vista previa en MyMouse; si la cancela, salen con 3. Si MyMouse lanzó el CLI (un hook o una orden de un plugin), manda el token de `MYMOUSE_TOKEN` y cuenta como ese hook o plugin; como el token es de un solo uso, a partir de la segunda llamada cuenta como el usuario.
 
 **Hooks** (v8.0). En la pestaña «Eventos» del editor de MyMouse, o con «Ejecutar comando» en una forma o un botón del panel, MyMouse lanza un programa (sin shell ni ventana) cuando pasa algo. El programa recibe el evento `{event, time, data}` por la entrada estándar y en `MYMOUSE_EVENT_JSON`, y además `MYMOUSE_EVENT`, `MYMOUSE_SOCKET` y `MYMOUSE_TOKEN` para volver a MyMouse por la API como «hook». Por ejemplo, un script de PowerShell asignado a `phone.connected`:
 ```powershell
@@ -268,10 +272,20 @@ Lo que MyMouse le manda (notificaciones):
 
 | Método | Parámetros → resultado |
 |---|---|
-| `plugin.list` | → `{plugins:[{id, name, version?, author?, state, enabled, permissions, folder, error?}]}`. `state`: `disabled`, `starting`, `running`, `stopped`, `error` o `invalid` |
-| `plugin.install` | `{source}`: la ruta completa de un `.zip` → `{plugin}`. Queda desactivado. Si ya estaba, lo actualiza y, si pide permisos nuevos, lo desactiva |
+| `plugin.list` | → `{plugins:[{id, name, version?, author?, state, enabled, permissions, folder, error?, linked?, watch?}]}`. `state`: `disabled`, `starting`, `running`, `stopped`, `error` o `invalid` |
+| `plugin.install` | `{source}` → `{plugin}`. `source` es la ruta completa de un `.zip` o `dueño/repo[/carpeta][@versión]` de GitHub (abajo). Antes, MyMouse enseña la vista previa y espera; si el usuario no quiere, `not_allowed`. Queda desactivado. Si ya estaba, lo actualiza y, si pide permisos nuevos, lo desactiva |
+| `plugin.link` | `{folder, watch?}` → `{plugin}`. Usa el plugin desde `folder` (ruta completa) sin copiarlo, para desarrollarlo, con la misma vista previa. Con `watch`, MyMouse lo recarga cuando cambia algo en la carpeta. Enlazarlo otra vez cambia la carpeta o `watch`. `failed` si ya está instalado con ese id |
 | `plugin.enable` · `plugin.disable` | `{id}` → `{plugin}`. Al activar, MyMouse pregunta por los permisos la primera vez y cuando hay alguno nuevo |
-| `plugin.uninstall` | `{id}` → `{}`. Lo para y borra su carpeta |
+| `plugin.uninstall` | `{id}` → `{}`. Lo para y borra su carpeta. Si está enlazado, solo quita el enlace: su carpeta no se toca |
+
+**Desde GitHub**, MyMouse no compila nada: el repositorio tiene que traer el plugin listo.
+1. Busca la release: la de `@versión` (la etiqueta tal cual o con `v` delante) o, sin versión, la última, aunque sea una prerelease.
+2. Si la release tiene un `.zip` con el plugin, usa ese. Con `/carpeta`, solo mira los `.zip` que llevan el nombre de la carpeta (para `DiegoTorresMijarra/MyMouse/plugins/examples/hola`, `MyMouse-Plugin-Hola-8.1.zip`); sin carpeta, primero los que dicen `plugin`. Prueba como mucho 3, de hasta 200 MB.
+3. Si no, descarga el código de esa versión (o de la rama principal si no hay ninguna) y toma el plugin de `/carpeta`, o de la raíz.
+
+Usa la API de GitHub sin cuenta, que admite unas 60 peticiones por hora. La vista previa dice de dónde salió.
+
+**Enlazado con `watch`**: tras un cambio, MyMouse espera 1 s sin más cambios, para el servicio, vuelve a leer `plugin.json` y, si sigue activado, lo arranca. No cuentan las carpetas ocultas ni `node_modules`; el plugin debe escribir sus datos en `MYMOUSE_PLUGIN_STATE_DIR`, no en su carpeta. Si el `plugin.json` nuevo pide permisos nuevos, queda desactivado hasta que se acepten; si no vale, se para y arranca solo cuando vuelva a valer. Sus páginas abiertas se quedan: se ven los cambios al recargarlas.
 
 El ejemplo completo es [`plugins/examples/hola`](../plugins/examples/hola/).
 

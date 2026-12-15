@@ -195,24 +195,29 @@ internal sealed class CliApp(
                 return CliExit.Ok;
             }, ct).ConfigureAwait(false);
         }
-        if (sub == "link") throw new CliUsageException(texts["plugin_source_later"]);
-        a.Expect(2, sub == "install" ? "arg_zip" : "arg_plugin_id");
+        a.Expect(2, sub switch { "install" => "arg_source", "link" => "arg_folder", _ => "arg_plugin_id" });
         var arg = a.Args[1];
-        if (sub == "install")
+        // MyMouse no sabe en qué carpeta está la consola: las rutas van completas. Lo que no es un .zip ni un fichero es de GitHub.
+        if (sub == "link") arg = Path.GetFullPath(arg);
+        else if (sub == "install" && (arg.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || File.Exists(arg))) arg = Path.GetFullPath(arg);
+        var parameters = sub switch
         {
-            // Solo .zip por ahora; GitHub (usuario/repo o una URL) llega en otra tarea de la v8.1.
-            if (arg.Contains("://", StringComparison.Ordinal) || !arg.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-                throw new CliUsageException(texts["plugin_source_later"]);
-            arg = Path.GetFullPath(arg); // MyMouse no sabe en qué carpeta está la consola
-        }
+            "install" => new JsonObject { ["source"] = arg },
+            "link" => new JsonObject { ["folder"] = arg, ["watch"] = a.Watch },
+            _ => new JsonObject { ["id"] = arg },
+        };
         return await WithMyMouseAsync(["plugins.manage"], async c =>
         {
-            var key = sub == "install" ? "source" : "id";
-            var result = await c.CallAsync("plugin." + sub, new JsonObject { [key] = arg }, ct).ConfigureAwait(false);
+            // La vista previa sale en MyMouse, y la orden espera a que el usuario conteste.
+            if (sub is "install" or "link") await error.WriteLineAsync(texts["plugin_preview_wait"]).ConfigureAwait(false);
+            var result = await c.CallAsync("plugin." + sub, parameters, ct).ConfigureAwait(false);
             var plugin = result?["plugin"];
             await WriteAsync(a, result, () => sub switch
             {
+                "install" or "link" when plugin?["enabled"]?.GetValue<bool>() == true =>
+                    texts.F(sub == "link" ? "plugin_linked_enabled" : "plugin_updated", (string?)plugin?["name"], (string?)plugin?["version"]),
                 "install" => texts.F("plugin_installed", (string?)plugin?["name"], (string?)plugin?["version"], (string?)plugin?["id"]),
+                "link" => texts.F("plugin_linked", (string?)plugin?["name"], (string?)plugin?["version"], (string?)plugin?["id"]),
                 "enable" => texts.F("plugin_enabled", (string?)plugin?["name"], StateText((string?)plugin?["state"])),
                 "disable" => texts.F("plugin_disabled", (string?)plugin?["name"]),
                 _ => texts.F("plugin_uninstalled", arg),
@@ -317,6 +322,7 @@ internal sealed class CliApp(
         {
             (RpcErrorCodes.MethodNotFound, _) => texts.F("err_method", ex.Method),
             (RpcErrorCodes.InvalidParams, _) => texts.F("err_params", ex.Method, ex.Message),
+            (_, "not_allowed") when ex.Method is "plugin.install" or "plugin.link" => texts["err_install_cancelled"],
             (_, "not_allowed") => texts.F("err_not_allowed", ex.Message),
             (_, "not_found") => texts.F(subject, _lastArgument ?? ex.Message),
             (_, "phone_not_connected") => texts["err_phone_not_connected"],

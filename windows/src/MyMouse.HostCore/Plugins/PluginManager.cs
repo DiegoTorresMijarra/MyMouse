@@ -25,6 +25,12 @@ public interface IPluginApprover
     /// <param name="added">Los permisos que el usuario no ha aceptado aún (todos, la primera vez).</param>
     /// <param name="firstTime">Nunca se había activado: se enseñan también sus órdenes y su servicio.</param>
     Task<bool> ApproveAsync(PluginManifest manifest, IReadOnlyList<string> added, bool firstTime, CancellationToken ct);
+
+    /// <summary>
+    /// La vista previa antes de instalar o enlazar (§9): nombre, autor, versión, firma, de dónde viene, los permisos y lo que se
+    /// ejecutará. Si el usuario no quiere, no se instala nada.
+    /// </summary>
+    Task<bool> ConfirmInstallAsync(PluginInstallPreview preview, CancellationToken ct);
 }
 
 /// <summary>Un plugin como lo enseña la página «Plugins».</summary>
@@ -90,6 +96,18 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
 
     /// <summary>Las ventanas de las páginas (§8). Las pone MyMouse para Windows; sin ellas no se abren páginas.</summary>
     public IPluginPages? Pages { get; set; }
+
+    /// <summary>De dónde se descargan los plugins de GitHub (§9). Sin él, instalar desde GitHub da <c>failed</c>.</summary>
+    public GitHubPluginSource? GitHub { get; set; }
+
+    /// <summary>
+    /// Vigila la carpeta de un plugin enlazado con <c>--watch</c>: recibe la carpeta y a quién avisar (con la ruta relativa de lo
+    /// que cambió) y devuelve con qué dejar de vigilar. Por defecto, <see cref="FolderWatcher"/>; los tests ponen el suyo.
+    /// </summary>
+    public Func<string, Action<string>, IDisposable> Watcher { get; set; } = FolderWatcher.Start;
+
+    /// <summary>Cuánto se espera tras el último cambio en una carpeta vigilada antes de reiniciar (se juntan los cambios seguidos).</summary>
+    public static readonly TimeSpan WatchDelay = TimeSpan.FromSeconds(1);
 
     // ---- Lo que ve la interfaz ----
 
@@ -165,19 +183,35 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
                     _plugins[entry.Id] = entry;
                 }
             }
+            foreach (var (id, s) in _settings.Where(x => x.Value.Link is not null).OrderBy(x => x.Key, StringComparer.Ordinal))
+            {
+                if (_plugins.ContainsKey(id))
+                {
+                    _host.Log($"Plugin {id}: está instalado y enlazado a la vez; se usa el instalado y no {s.Link}");
+                    continue;
+                }
+                var entry = ReadFolder(id, s.Link!, linked: true);
+                entry.Watch = s.Watch;
+                _plugins[id] = entry;
+            }
             start = [.. _plugins.Values.Where(e => e.Enabled)];
         }
+        foreach (var e in Linked()) StartWatching(e);
         foreach (var e in start) Activate(e);
         Changed?.Invoke();
     }
 
-    private Entry ReadFolder(string id, string dir)
+    private Entry ReadFolder(string id, string dir, bool linked = false)
     {
-        var entry = new Entry(id, dir);
+        var entry = new Entry(id, dir) { Linked = linked };
         var settings = _settings.GetValueOrDefault(id);
         entry.Approved = settings?.Approved;
         var file = Path.Combine(dir, ManifestReader.FileName);
-        if (!File.Exists(file))
+        if (!Directory.Exists(dir))
+        {
+            entry.Problems = [$"No existe su carpeta: {dir}"];
+        }
+        else if (!File.Exists(file))
         {
             entry.Problems = ["No tiene plugin.json"];
         }
@@ -290,14 +324,19 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
             entry.Enabled = false;
         }
         Pages?.CloseAll(id);
+        StopWatching(entry);
         await StopAsync(entry).ConfigureAwait(false);
-        try
+        // De un plugin enlazado solo se quita el enlace: su carpeta es del desarrollador y no se toca.
+        if (!entry.Linked)
         {
-            if (Directory.Exists(entry.Folder)) Directory.Delete(entry.Folder, recursive: true);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            throw ApiException.MyMouse(ApiErrorCodes.Failed, $"Could not delete {entry.Folder}: {ex.Message}");
+            try
+            {
+                if (Directory.Exists(entry.Folder)) Directory.Delete(entry.Folder, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw ApiException.MyMouse(ApiErrorCodes.Failed, $"Could not delete {entry.Folder}: {ex.Message}");
+            }
         }
         lock (_gate)
         {
@@ -305,32 +344,94 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
             _settings.Remove(id);
             SaveSettings();
         }
-        _host.Log($"Plugin {id}: desinstalado (su configuración y su estado se quedan)");
+        _host.Log(entry.Linked
+            ? $"Plugin {id}: enlace quitado (su carpeta {entry.Folder} se queda)"
+            : $"Plugin {id}: desinstalado (su configuración y su estado se quedan)");
         Changed?.Invoke();
     }
 
     /// <summary>
-    /// Instala o actualiza desde un .zip. Queda desactivado si es nuevo; si es una actualización y no pide permisos nuevos, sigue
-    /// como estaba. <c>failed</c> si el .zip no vale.
+    /// Instala o actualiza desde <paramref name="source"/>: la ruta completa de un .zip o <c>dueño/repo[/carpeta][@versión]</c> de
+    /// GitHub (§9). Antes enseña la vista previa; si el usuario no quiere, <c>not_allowed</c>. Queda desactivado si es nuevo; si es una
+    /// actualización y no pide permisos nuevos, sigue como estaba. <c>failed</c> si no se pudo descargar o no es un plugin.
     /// </summary>
     public async Task<ApiPluginInfo> InstallAsync(string source, CancellationToken ct)
     {
-        if (!source.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || !Path.IsPathFullyQualified(source))
-            throw ApiException.InvalidParams("source: the full path of a .zip (GitHub and link arrive later in v8.1)");
-        PluginPackage package;
+        var parsed = PluginSource.Parse(source)
+            ?? throw ApiException.InvalidParams("source: the full path of a .zip, or owner/repo[/folder][@version] on GitHub");
+        string? download = null;
         try
         {
-            package = PluginPackage.Read(source);
+            PluginPackage package;
+            string from;
+            switch (parsed)
+            {
+                case PluginSource.Zip zip:
+                    package = ReadPackage(zip.Path, null);
+                    from = Path.GetFileName(zip.Path);
+                    break;
+                case PluginSource.GitHub gh:
+                {
+                    var github = GitHub ?? throw ApiException.MyMouse(ApiErrorCodes.Failed, "Installing from GitHub is not available");
+                    download = Path.Combine(_paths.Root, $".download-{Guid.NewGuid():N}");
+                    GitHubDownload got;
+                    try
+                    {
+                        Directory.CreateDirectory(download);
+                        got = await github.DownloadAsync(gh.Spec, download, ct).ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException
+                        or TaskCanceledException && !ct.IsCancellationRequested)
+                    {
+                        throw ApiException.MyMouse(ApiErrorCodes.Failed, $"Could not download {gh.Spec}: {ex.Message}");
+                    }
+                    package = ReadPackage(got.ZipPath, got.Folder);
+                    from = got.Description;
+                    break;
+                }
+                default:
+                    throw new InvalidOperationException();
+            }
+            var manifest = Validate(package.Manifest);
+
+            Entry? current;
+            lock (_gate) current = _plugins.GetValueOrDefault(manifest.Id);
+            if (current?.Linked == true)
+                throw ApiException.MyMouse(ApiErrorCodes.Failed, $"Plugin '{manifest.Id}' is linked from {current.Folder}: uninstall it (removes only the link) before installing it");
+            var preview = new PluginInstallPreview(manifest, from, current?.Manifest?.Version, false, package.Files, package.Bytes);
+            if (!await _approver.ConfirmInstallAsync(preview, ct).ConfigureAwait(false))
+                throw ApiException.MyMouse(ApiErrorCodes.NotAllowed, "The user did not install the plugin");
+            return await InstallPackageAsync(package, manifest, from).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (download is not null) TryDelete(download);
+        }
+    }
+
+    private static PluginPackage ReadPackage(string zip, string? folder)
+    {
+        try
+        {
+            return PluginPackage.Read(zip, folder);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
         {
             throw ApiException.MyMouse(ApiErrorCodes.Failed, $"Not a plugin .zip: {ex.Message}");
         }
-        if (package.Manifest.Manifest is not { } manifest)
-            throw ApiException.MyMouse(ApiErrorCodes.Failed, "plugin.json is not valid: " + string.Join("; ", package.Manifest.Errors.Select(e => e.Message)));
+    }
+
+    private PluginManifest Validate(ManifestResult result)
+    {
+        if (result.Manifest is not { } manifest)
+            throw ApiException.MyMouse(ApiErrorCodes.Failed, "plugin.json is not valid: " + string.Join("; ", result.Errors.Select(e => e.Message)));
         if (ManifestReader.Incompatibility(manifest, _host.MyMouseVersion) is { } why)
             throw ApiException.MyMouse(ApiErrorCodes.Failed, why);
+        return manifest;
+    }
 
+    private async Task<ApiPluginInfo> InstallPackageAsync(PluginPackage package, PluginManifest manifest, string from)
+    {
         var id = manifest.Id;
         Entry? old;
         lock (_gate) old = _plugins.GetValueOrDefault(id);
@@ -360,18 +461,85 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
         }
         TryDelete(trash);
 
-        Entry entry;
+        var entry = Replace(old, () => ReadFolder(id, target), wasEnabled);
+        Write(entry, $"instalada la versión {manifest.Version} desde {from}");
+        if (entry.Enabled) Activate(entry);
+        Changed?.Invoke();
+        lock (_gate) return Info(entry);
+    }
+
+    /// <summary>
+    /// Pone la entrada nueva de un plugin en lugar de <paramref name="old"/> (que ya está parado): sigue su log y, si estaba activado,
+    /// sigue activado salvo que pida permisos nuevos.
+    /// </summary>
+    private Entry Replace(Entry? old, Func<Entry> read, bool wasEnabled)
+    {
         lock (_gate)
         {
-            entry = ReadFolder(id, target);
+            var entry = read();
             if (old is not null) entry.Log = old.Log;
             entry.Enabled = wasEnabled && entry.Manifest is not null && PendingPermissions(entry).Count == 0;
-            if (wasEnabled && !entry.Enabled) entry.Error = "Pide permisos nuevos: actívalo otra vez para verlos";
-            _plugins[id] = entry;
-            if (!entry.Enabled && _settings.TryGetValue(id, out var s)) _settings[id] = s with { Enabled = false };
+            if (wasEnabled && !entry.Enabled)
+                entry.Error = entry.Manifest is null ? null : "Pide permisos nuevos: actívalo otra vez para verlos";
+            _plugins[entry.Id] = entry;
+            if (!entry.Enabled && _settings.TryGetValue(entry.Id, out var s)) _settings[entry.Id] = s with { Enabled = false };
             SaveSettings();
+            return entry;
         }
-        Write(entry, $"instalada la versión {manifest.Version} desde {Path.GetFileName(source)}");
+    }
+
+    /// <summary>
+    /// <c>mymouse plugin link</c> (§9): usa el plugin desde <paramref name="folder"/> sin copiarlo, para desarrollarlo. Enseña la
+    /// vista previa como al instalar. Con <paramref name="watch"/>, su servicio se reinicia cuando cambia algo en la carpeta (y, si
+    /// cambia <c>plugin.json</c>, se vuelve a leer). Enlazarlo otra vez cambia la carpeta o el <c>watch</c>. <c>failed</c> si ya está
+    /// instalado (no enlazado) con ese id.
+    /// </summary>
+    public async Task<ApiPluginInfo> LinkAsync(string folder, bool watch, CancellationToken ct)
+    {
+        if (!Path.IsPathFullyQualified(folder)) throw ApiException.InvalidParams("folder: the full path of the plugin's folder");
+        folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        var file = Path.Combine(folder, ManifestReader.FileName);
+        if (!File.Exists(file)) throw ApiException.MyMouse(ApiErrorCodes.Failed, $"There is no plugin.json in {folder}");
+        ManifestResult result;
+        int files;
+        long bytes;
+        try
+        {
+            result = ManifestReader.Parse(File.ReadAllText(file));
+            var all = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Take(PluginPackage.MaxFiles + 1).ToList();
+            files = all.Count;
+            bytes = all.Sum(f => new FileInfo(f).Length);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw ApiException.MyMouse(ApiErrorCodes.Failed, $"Could not read {folder}: {ex.Message}");
+        }
+        var manifest = Validate(result);
+        var id = manifest.Id;
+
+        Entry? old;
+        lock (_gate) old = _plugins.GetValueOrDefault(id);
+        if (old is not null && !old.Linked)
+            throw ApiException.MyMouse(ApiErrorCodes.Failed, $"Plugin '{id}' is already installed: uninstall it before linking it");
+        var preview = new PluginInstallPreview(manifest, folder, old?.Manifest?.Version, true, files, bytes);
+        if (!await _approver.ConfirmInstallAsync(preview, ct).ConfigureAwait(false))
+            throw ApiException.MyMouse(ApiErrorCodes.NotAllowed, "The user did not link the plugin");
+
+        var wasEnabled = old?.Enabled == true;
+        if (old is not null)
+        {
+            Pages?.CloseAll(id);
+            StopWatching(old);
+            await StopAsync(old).ConfigureAwait(false);
+        }
+        var entry = Replace(old, () =>
+        {
+            var e = ReadFolder(id, folder, linked: true);
+            e.Watch = watch;
+            return e;
+        }, wasEnabled);
+        Write(entry, $"enlazada la versión {manifest.Version} desde {folder}{(watch ? ", vigilando sus cambios" : "")}");
+        StartWatching(entry);
         if (entry.Enabled) Activate(entry);
         Changed?.Invoke();
         lock (_gate) return Info(entry);
@@ -382,7 +550,99 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
     {
         List<Entry> all;
         lock (_gate) all = [.. _plugins.Values];
+        foreach (var e in all) StopWatching(e);
         return Task.WhenAll(all.Select(StopAsync));
+    }
+
+    // ---- Plugins enlazados con --watch ----
+
+    private List<Entry> Linked()
+    {
+        lock (_gate) return [.. _plugins.Values.Where(e => e.Linked && e.Watch)];
+    }
+
+    private void StartWatching(Entry entry)
+    {
+        if (!entry.Linked || !entry.Watch || !Directory.Exists(entry.Folder)) return;
+        try
+        {
+            var watching = Watcher(entry.Folder, path => OnFolderChanged(entry, path));
+            lock (_gate) entry.Watching = watching;
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+            Write(entry, $"no se puede vigilar {entry.Folder}: {ex.Message}");
+        }
+    }
+
+    private void StopWatching(Entry entry)
+    {
+        IDisposable? watching;
+        lock (_gate)
+        {
+            watching = entry.Watching;
+            entry.Watching = null;
+            entry.WatchChanges++; // lo que estuviera esperando ya no cuenta
+        }
+        watching?.Dispose();
+    }
+
+    /// <summary>
+    /// Algo cambió en la carpeta de un plugin enlazado con <c>--watch</c>. Se esperan <see cref="WatchDelay"/> sin más cambios y se
+    /// vuelve a cargar: se para, se lee otra vez <c>plugin.json</c> y, si sigue activado, arranca. No cuentan las carpetas ocultas ni
+    /// <c>node_modules</c>.
+    /// </summary>
+    private void OnFolderChanged(Entry entry, string path)
+    {
+        var parts = path.Split('/', '\\');
+        if (parts.Any(p => p.StartsWith('.') || p.Equals("node_modules", StringComparison.OrdinalIgnoreCase))) return;
+        int mine;
+        lock (_gate)
+        {
+            if (entry.Watching is null || _plugins.GetValueOrDefault(entry.Id) != entry) return;
+            mine = ++entry.WatchChanges;
+        }
+        _ = ReloadLaterAsync(entry, mine);
+    }
+
+    private async Task ReloadLaterAsync(Entry entry, int change)
+    {
+        await Task.Delay(WatchDelay, _time).ConfigureAwait(false);
+        lock (_gate)
+        {
+            if (entry.WatchChanges != change || entry.Watching is null || _plugins.GetValueOrDefault(entry.Id) != entry) return;
+        }
+        try
+        {
+            await ReloadAsync(entry).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Write(entry, $"no se pudo recargar: {ex.Message}");
+        }
+    }
+
+    private async Task ReloadAsync(Entry old)
+    {
+        // Si un plugin.json roto lo dejó sin cargar, vuelve a estar activado en cuanto se arregla.
+        var wasEnabled = old.Enabled || old.ResumeEnabled;
+        Write(old, "cambió su carpeta: se recarga");
+        StopWatching(old);
+        await StopAsync(old).ConfigureAwait(false);
+        var entry = Replace(old, () =>
+        {
+            var e = ReadFolder(old.Id, old.Folder, linked: true);
+            e.Watch = true;
+            e.ResumeEnabled = wasEnabled && e.Manifest is null;
+            return e;
+        }, wasEnabled);
+        // La ventana de una página se queda y se ve con lo nuevo al recargarla; se cierra solo si ya no está activado.
+        if (!entry.Enabled) Pages?.CloseAll(entry.Id);
+        if (entry.Problems.Count > 0) Write(entry, "no se puede cargar: " + string.Join("; ", entry.Problems));
+        else if (entry.Error is not null) Write(entry, entry.Error);
+        StartWatching(entry);
+        if (entry.Enabled) Activate(entry);
+        Changed?.Invoke();
     }
 
     // ---- Servicio ----
@@ -875,8 +1135,8 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
     {
         foreach (var e in _plugins.Values)
         {
-            if (e.Approved is null && !e.Enabled) _settings.Remove(e.Id);
-            else _settings[e.Id] = new PluginSettings(e.Enabled, e.Approved ?? []);
+            if (e.Approved is null && !e.Enabled && !e.Linked) _settings.Remove(e.Id);
+            else _settings[e.Id] = new PluginSettings(e.Enabled, e.Approved ?? [], e.Linked ? e.Folder : null, e.Linked && e.Watch);
         }
         try
         {
@@ -902,7 +1162,7 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
     private string NameOf(Entry e) => e.Manifest?.Name.For(_host.Lang()) ?? e.Id;
 
     private ApiPluginInfo Info(Entry e) => new(e.Id, NameOf(e), e.Manifest?.Version, e.Manifest?.Author, e.State, e.Enabled,
-        e.Manifest?.Permissions ?? [], e.Folder, e.Problems.Count > 0 ? string.Join("; ", e.Problems) : e.Error);
+        e.Manifest?.Permissions ?? [], e.Folder, e.Problems.Count > 0 ? string.Join("; ", e.Problems) : e.Error, e.Linked, e.Linked && e.Watch);
 
     private PluginView View(Entry e) => new(Info(e), e.Manifest, e.Problems, e.Card);
 
@@ -935,5 +1195,14 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
         public DateTimeOffset? LastCrash { get; set; }
         public bool Stopping { get; set; }
         public Queue<string> Log { get; set; } = new();
+
+        /// <summary>Enlazado con <c>mymouse plugin link</c>: <see cref="Folder"/> es la carpeta del desarrollador.</summary>
+        public bool Linked { get; init; }
+        public bool Watch { get; set; }
+        public IDisposable? Watching { get; set; }
+        public int WatchChanges { get; set; }
+
+        /// <summary>Estaba activado, pero al recargarlo su <c>plugin.json</c> no valía: se activa otra vez cuando vuelva a valer.</summary>
+        public bool ResumeEnabled { get; set; }
     }
 }

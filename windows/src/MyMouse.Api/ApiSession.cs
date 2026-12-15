@@ -305,6 +305,7 @@ public sealed class ApiSession(ApiHost host, IMessageChannel channel, ClientProc
             case "plugin.send":
             case "plugin.list":
             case "plugin.install":
+            case "plugin.link":
             case "plugin.enable":
             case "plugin.disable":
             case "plugin.uninstall":
@@ -383,6 +384,14 @@ public sealed class ApiSession(ApiHost host, IMessageChannel channel, ClientProc
                 Require(ApiPermissions.PluginsManage);
                 var info = await plugins.InstallAsync(p.RequiredString("source", 2000), ct).ConfigureAwait(false);
                 host.Write($"API: {_who!.Name} instaló el plugin {info.Id}");
+                return new JsonObject { ["plugin"] = info.ToJson() };
+            }
+
+            case "plugin.link":
+            {
+                Require(ApiPermissions.PluginsManage);
+                var info = await plugins.LinkAsync(p.RequiredString("folder", 2000), p.OptionalBool("watch") ?? false, ct).ConfigureAwait(false);
+                host.Write($"API: {_who!.Name} enlazó el plugin {info.Id} desde {info.Folder}");
                 return new JsonObject { ["plugin"] = info.ToJson() };
             }
 

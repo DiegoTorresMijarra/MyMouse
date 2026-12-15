@@ -190,6 +190,8 @@ mymouse mcp
 > - `mymouse plugin list | install <zip> | enable <id> | disable <id> | uninstall <id>` funcionan. `install` manda la ruta completa del `.zip`. Instalar desde GitHub y `plugin link` llegan con la tarea «Instalar plugins»: hasta entonces dicen que llegan más adelante y salen con 2.
 > - `mymouse send` funciona; si el plugin no existe o no está funcionando, sale con 3.
 > - Si existe `MYMOUSE_TOKEN` (lo lanzó MyMouse: un hook o una orden de un plugin), el CLI lo manda en `initialize` y cuenta como ese hook o plugin. Como el token es de un solo uso, si MyMouse responde `invalid_token` el CLI vuelve a conectarse sin token y cuenta como el usuario. No abre nada nuevo: cualquier programa del usuario ya puede lanzar el CLI (api/README.md §4).
+>
+> **Con «Instalar plugins» (15-12-2026)** *(decisión)*: `mymouse plugin install <zip | dueño/repo[/carpeta][@versión]>` y `mymouse plugin link <carpeta> [--watch]` funcionan. Lo que termina en `.zip` o es un fichero va con su ruta completa; lo demás se manda tal cual y MyMouse lo lee como GitHub. Las dos órdenes avisan de que la vista previa está en MyMouse y esperan la respuesta; si el usuario la cancela, salen con 3.
 
 ## 5. Hooks
 *(Diego)* Los hay de dos tipos, y los dos reciben el mismo JSON.
@@ -303,6 +305,8 @@ Viene con la v8.1 en `plugins/examples/hola/`, en C# y sin SDK, usando solo el p
 
 > **Al implementarlo (15-12-2026):** el servicio pone una tarjeta «¡Hola! Llevas N.» con los botones «+1» y «A cero»; la acción «Contar uno más» (sin `command`) también suma. Abrirlo desde la bandeja y los mensajes de `mymouse send hola …` enseñan un aviso. «Saludar» y el evento `phone.connected` son órdenes con `mymouse notify`. La página `panel` es por ahora un marcador: la página con el contador llega con las páginas HTML. El CI lo publica como `MyMouse-Plugin-Hola-<versión>.zip`.
 >
+> **Con «Instalar plugins» (15-12-2026):** se instala desde GitHub con `DiegoTorresMijarra/MyMouse/plugins/examples/hola`, que toma `MyMouse-Plugin-Hola-<versión>.zip` de la release (va en las releases desde la v8.1). Su código no sirve sin compilar, así que hasta que haya una release con él no se puede instalar desde GitHub. Para desarrollarlo, `mymouse plugin link out --watch` sobre la carpeta compilada.
+>
 > **Con las páginas HTML (15-12-2026):** la página `panel` enseña la cuenta con los botones «+1» y «A cero», que le llegan al servicio como `page.event`. Al cargar manda `ready` y el servicio le contesta con la cuenta (`page.post`); cada cambio va a la tarjeta y a la página. Abrirlo desde la bandeja abre la página.
 
 ## 8. Páginas HTML
@@ -347,6 +351,13 @@ Se instalan en `%LOCALAPPDATA%\MyMouse\plugins\<id>\`. Su configuración y su es
 - **Eventos** (§5).
 
 > **Al implementarlo (15-12-2026)** *(decisión)*: en la v8.1 de la plataforma se instala desde `.zip` (página «Plugins» y `mymouse plugin install`). El `.zip` trae el plugin en la raíz o en una sola carpeta; como mucho 5000 ficheros y 500 MB descomprimido, y ninguna ruta puede salirse de la carpeta. Si ya estaba instalado, se para, se sustituye y vuelve a arrancar si estaba activado y no pide permisos nuevos. Desinstalar borra su carpeta, pero no su configuración ni su estado. GitHub y `link` llegan con la tarea «Instalar plugins».
+>
+> **Con «Instalar plugins» (15-12-2026)** quedó así *(decisión)*, y [`api/README.md`](../api/README.md) §12 lo recoge:
+> - **La vista previa la enseña MyMouse** para las tres formas y venga de donde venga (página «Plugins», CLI o cualquier app con `plugins.manage`): nombre, versión, autor (siempre «autor sin verificar», §14.7), de dónde viene, qué versión sustituye si es una actualización, los permisos (`input` en rojo) y lo que ejecutará. Si el usuario la cancela, no se instala nada y la API responde `not_allowed`.
+> - **GitHub:** `dueño/repo[/carpeta][@versión]`, también con `https://github.com/` delante. MyMouse busca la release de `@versión` (tal cual o con `v` delante) o, sin versión, la última **aunque sea una prerelease** (las de MyMouse lo son, y `releases/latest` no las da). Si la release trae un `.zip` con el plugin, usa ese: con `/carpeta`, solo los `.zip` que llevan el nombre de la carpeta (`MyMouse-Plugin-Hola-8.1.zip` para `…/plugins/examples/hola`); sin ella, primero los que dicen `plugin`; como mucho 3, de hasta 200 MB. Si no, descarga el código de esa versión (o de la rama principal) y toma el plugin de `/carpeta`; los límites de 5000 ficheros y 500 MB cuentan solo lo del plugin. Solo descarga de `github.com` y `api.github.com` por HTTPS, sin cuenta. La descarga va a una carpeta temporal dentro de la de plugins y se borra siempre.
+> - **`link`:** el plugin se usa desde su carpeta y se apunta en `plugins.json` (`"link"` y `"watch"`), así que sigue enlazado al volver a abrir MyMouse. `MYMOUSE_PLUGIN_DIR` y la carpeta de trabajo son la del desarrollador; la configuración y el estado van a las carpetas de siempre. Desinstalarlo quita solo el enlace. Un id no puede estar instalado y enlazado a la vez: hay que desinstalar uno antes del otro. Si la carpeta desaparece, sale «No se puede cargar».
+> - **`--watch`:** MyMouse vigila la carpeta. Tras un cambio espera 1 s sin más cambios y lo recarga: para el servicio, vuelve a leer `plugin.json` y lo arranca si sigue activado. No cuentan las carpetas ocultas ni `node_modules`. Si el `plugin.json` nuevo pide permisos nuevos, queda desactivado hasta aceptarlos; si no vale, se para y vuelve a arrancar solo cuando vale otra vez. Las páginas abiertas se quedan.
+> - **Página «Plugins»:** «Instalar desde .zip…», «Desde GitHub…» (pide `dueño/repo`) y «Enlazar carpeta…» (sin `watch`; el `watch` es del CLI). Los enlazados dicen «Enlazado desde <carpeta>».
 
 ## 10. Servidor MCP
 *(Diego: dentro de la v8)*

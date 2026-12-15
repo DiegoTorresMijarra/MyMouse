@@ -50,7 +50,10 @@ internal sealed class CliTexts
               mymouse app list [--json]                 Las apps que aprobaste
               mymouse app revoke <app>                  Quita una app aprobada, por nombre o ruta
               mymouse plugin list [--json]              Los plugins instalados y su estado
-              mymouse plugin install <archivo.zip>      Instala o actualiza un plugin (queda desactivado)
+              mymouse plugin install <archivo.zip | dueño/repo[/carpeta][@versión]>
+                                                        Instala o actualiza un plugin desde un .zip o GitHub
+              mymouse plugin link <carpeta> [--watch]   Lo usa desde su carpeta, para desarrollarlo (--watch: lo
+                                                        recarga al cambiar algo)
               mymouse plugin enable|disable <id>        Activa o desactiva un plugin
               mymouse plugin uninstall <id>             Desinstala un plugin
               mymouse --version
@@ -98,8 +101,13 @@ internal sealed class CliTexts
         ["err_not_found_plugin"] = "No hay ningún plugin «{0}». Mira «mymouse plugin list».",
         ["err_plugin_not_running"] = "El plugin «{0}» no está instalado o no está funcionando. Mira «mymouse plugin list».",
         ["arg_plugin_id"] = "el id del plugin",
-        ["arg_zip"] = "el .zip del plugin",
-        ["plugin_source_later"] = "Instalar desde GitHub o con «link» llega más adelante en la v8.1. De momento, un .zip.",
+        ["arg_source"] = "el .zip del plugin o dueño/repo de GitHub",
+        ["arg_folder"] = "la carpeta del plugin",
+        ["plugin_preview_wait"] = "Mira la vista previa en MyMouse…",
+        ["err_install_cancelled"] = "No se instaló: se canceló en la vista previa.",
+        ["plugin_linked"] = "Enlazado: {0} {1}. Actívalo con «mymouse plugin enable {2}».",
+        ["plugin_linked_enabled"] = "Enlazado: {0} {1}, activado.",
+        ["plugin_updated"] = "Actualizado: {0} {1}, activado.",
         ["no_plugins"] = "No hay plugins instalados.",
         ["plugin_installed"] = "Instalado: {0} {1}. Actívalo con «mymouse plugin enable {2}».",
         ["plugin_enabled"] = "Activado: {0} ({1}).",
@@ -140,7 +148,10 @@ internal sealed class CliTexts
               mymouse app list [--json]                 The apps you approved
               mymouse app revoke <app>                  Removes an approved app, by name or path
               mymouse plugin list [--json]              Installed plugins and their state
-              mymouse plugin install <file.zip>         Installs or updates a plugin (it stays disabled)
+              mymouse plugin install <file.zip | owner/repo[/folder][@version]>
+                                                        Installs or updates a plugin from a .zip or GitHub
+              mymouse plugin link <folder> [--watch]    Uses it from its folder, for developing it (--watch:
+                                                        reloads it when something changes)
               mymouse plugin enable|disable <id>        Enables or disables a plugin
               mymouse plugin uninstall <id>             Uninstalls a plugin
               mymouse --version
@@ -188,8 +199,13 @@ internal sealed class CliTexts
         ["err_not_found_plugin"] = "There is no plugin \"{0}\". See \"mymouse plugin list\".",
         ["err_plugin_not_running"] = "The plugin \"{0}\" is not installed or not running. See \"mymouse plugin list\".",
         ["arg_plugin_id"] = "the plugin id",
-        ["arg_zip"] = "the plugin .zip",
-        ["plugin_source_later"] = "Installing from GitHub or with \"link\" arrives later in v8.1. For now, a .zip.",
+        ["arg_source"] = "the plugin .zip or owner/repo on GitHub",
+        ["arg_folder"] = "the plugin folder",
+        ["plugin_preview_wait"] = "See the preview in MyMouse…",
+        ["err_install_cancelled"] = "Not installed: it was cancelled in the preview.",
+        ["plugin_linked"] = "Linked: {0} {1}. Enable it with \"mymouse plugin enable {2}\".",
+        ["plugin_linked_enabled"] = "Linked: {0} {1}, enabled.",
+        ["plugin_updated"] = "Updated: {0} {1}, enabled.",
         ["no_plugins"] = "There are no plugins installed.",
         ["plugin_installed"] = "Installed: {0} {1}. Enable it with \"mymouse plugin enable {2}\".",
         ["plugin_enabled"] = "Enabled: {0} ({1}).",

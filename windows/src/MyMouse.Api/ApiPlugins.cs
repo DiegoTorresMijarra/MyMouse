@@ -17,6 +17,7 @@ public sealed record ApiCard(string Text, IReadOnlyList<ApiCardButton> Buttons)
 /// <summary>
 /// Un plugin instalado, como lo ven <c>plugin.list</c> y la página «Plugins». <see cref="State"/>: <c>disabled</c>, <c>starting</c>,
 /// <c>running</c>, <c>stopped</c> (su servicio salió bien o no tiene), <c>error</c> o <c>invalid</c> (el manifiesto no vale).
+/// <see cref="Linked"/>: se usa desde su carpeta (<c>plugin.link</c>); <see cref="Watch"/>: y se recarga cuando cambia.
 /// </summary>
 public sealed record ApiPluginInfo(
     string Id,
@@ -27,7 +28,9 @@ public sealed record ApiPluginInfo(
     bool Enabled,
     IReadOnlyList<string> Permissions,
     string Folder,
-    string? Error)
+    string? Error,
+    bool Linked = false,
+    bool Watch = false)
 {
     public JsonObject ToJson()
     {
@@ -43,6 +46,11 @@ public sealed record ApiPluginInfo(
         if (Version is not null) o["version"] = Version;
         if (Author is not null) o["author"] = Author;
         if (Error is not null) o["error"] = Error;
+        if (Linked)
+        {
+            o["linked"] = true;
+            o["watch"] = Watch;
+        }
         return o;
     }
 }
@@ -87,8 +95,17 @@ public interface IPluginBackend
 
     IReadOnlyList<ApiPluginInfo> List();
 
-    /// <summary>Instala desde <paramref name="source"/> (la ruta de un .zip). Queda desactivado.</summary>
+    /// <summary>
+    /// Instala desde <paramref name="source"/>: la ruta completa de un .zip o <c>dueño/repo[/carpeta][@versión]</c> de GitHub. Antes,
+    /// MyMouse enseña la vista previa; si el usuario no quiere, <c>not_allowed</c>. Si es nuevo, queda desactivado.
+    /// </summary>
     Task<ApiPluginInfo> InstallAsync(string source, CancellationToken ct);
+
+    /// <summary>
+    /// Usa el plugin desde <paramref name="folder"/> sin copiarlo (para desarrollarlo), con la misma vista previa. Con
+    /// <paramref name="watch"/>, se recarga cuando cambia algo en la carpeta.
+    /// </summary>
+    Task<ApiPluginInfo> LinkAsync(string folder, bool watch, CancellationToken ct);
 
     /// <summary>Lo activa. Si pide permisos que el usuario no ha visto, MyMouse le pregunta; si no los acepta, <c>not_allowed</c>.</summary>
     Task<ApiPluginInfo> EnableAsync(string id, CancellationToken ct);

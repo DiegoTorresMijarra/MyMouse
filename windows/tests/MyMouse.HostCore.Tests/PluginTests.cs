@@ -70,6 +70,16 @@ internal sealed class FakePluginApprover : IPluginApprover
         Asked.Add((manifest.Id, added, firstTime));
         return Task.FromResult(Answer);
     }
+
+    /// <summary>Lo que contesta la vista previa al instalar o enlazar, y las vistas previas enseñadas.</summary>
+    public bool InstallAnswer { get; set; } = true;
+    public List<PluginInstallPreview> Previews { get; } = [];
+
+    public Task<bool> ConfirmInstallAsync(PluginInstallPreview preview, CancellationToken ct)
+    {
+        Previews.Add(preview);
+        return Task.FromResult(InstallAnswer);
+    }
 }
 
 /// <summary>El gestor de plugins (docs/spec-v8-plugins-aiverse.md §7 y §9) contra carpetas temporales y procesos de mentira.</summary>
@@ -453,11 +463,14 @@ public sealed class PluginTests : IDisposable
         Assert.Contains("plugin.json", Assert.Throws<InvalidDataException>(() => PluginPackage.Read(path)).Message);
     }
 
-    [Fact]
-    public async Task The_source_must_be_the_full_path_of_a_zip()
+    [Theory]
+    [InlineData("dueño/repo")]
+    [InlineData("hola.zip")]
+    [InlineData("solo-un-nombre")]
+    public async Task The_source_must_be_a_full_zip_path_or_github(string source)
     {
         var m = NewManager();
-        var ex = await Assert.ThrowsAsync<ApiException>(() => m.InstallAsync("dueño/repo", default));
+        var ex = await Assert.ThrowsAsync<ApiException>(() => m.InstallAsync(source, default));
         Assert.Equal(RpcErrorCodes.InvalidParams, ex.Code);
     }
 
@@ -536,6 +549,253 @@ public sealed class PluginTests : IDisposable
         executor.Execute(new PluginAction("hola", "contar"), ApiEvent.Create(ApiEventNames.PanelPressed));
         Assert.Equal("""{"id":"contar","from":"panel"}""", peer.Sent.Single().Params!.ToJsonString());
         Assert.Throws<InvalidOperationException>(() => executor.Execute(new PluginAction("nada", "x")));
+    }
+
+    // ---- Instalar desde GitHub y enlazar (§9) ----
+
+    [Fact]
+    public async Task Installing_from_github_shows_the_preview_and_cleans_the_download()
+    {
+        var m = NewManager();
+        m.Load();
+        m.GitHub = new FakeGitHub()
+            .Json("https://api.github.com/repos/ana/repo/releases/latest", FakeGitHub.Release("v1", ("hola-plugin.zip", 10)))
+            .Bytes("https://github.com/ana/repo/releases/download/v1/hola-plugin.zip", FakeGitHub.Zip(("plugin.json", Hola), ("Hola.exe", "MZ")))
+            .Source();
+
+        var info = await m.InstallAsync("https://github.com/ana/repo", default);
+        Assert.Equal(("hola", false), (info.Id, info.Enabled));
+        var preview = Assert.Single(_approver.Previews);
+        Assert.Equal("GitHub ana/repo@v1 (hola-plugin.zip)", preview.Source);
+        Assert.Equal((null, false, 2), (preview.OldVersion, preview.Linked, preview.Files));
+        Assert.True(File.Exists(Path.Combine(_paths.Folder("hola"), "Hola.exe")));
+        Assert.Equal(["hola"], Directory.GetDirectories(_paths.Root).Select(Path.GetFileName));
+        Assert.Contains(m.LogOf("hola"), l => l.Contains("desde GitHub ana/repo@v1", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Without_github_or_when_it_fails_nothing_is_installed()
+    {
+        var m = NewManager();
+        m.Load();
+        var ex = await Assert.ThrowsAsync<ApiException>(() => m.InstallAsync("ana/repo", default));
+        Assert.Equal(ApiErrorCodes.Failed, ex.DataCode);
+
+        m.GitHub = new FakeGitHub().Source();
+        ex = await Assert.ThrowsAsync<ApiException>(() => m.InstallAsync("ana/repo@2.0", default));
+        Assert.Equal(ApiErrorCodes.Failed, ex.DataCode);
+        Assert.Contains("ana/repo@2.0", ex.Message);
+        Assert.Empty(_approver.Previews);
+        Assert.Empty(Directory.GetDirectories(_paths.Root));
+    }
+
+    [Fact]
+    public async Task Cancelling_the_preview_installs_nothing()
+    {
+        var m = NewManager();
+        m.Load();
+        _approver.InstallAnswer = false;
+        var ex = await Assert.ThrowsAsync<ApiException>(() => m.InstallAsync(Zip(Hola), default));
+        Assert.Equal(ApiErrorCodes.NotAllowed, ex.DataCode);
+        Assert.Empty(m.List());
+        Assert.False(Directory.Exists(_paths.Folder("hola")));
+    }
+
+    [Fact]
+    public async Task An_update_shows_the_version_it_replaces()
+    {
+        var m = await InstalledAndEnabledAsync();
+        await m.InstallAsync(Zip(Hola.Replace("\"1.0.0\"", "\"1.0.1\"")), default);
+        Assert.Equal("1.0.0", _approver.Previews[^1].OldVersion);
+        Assert.Equal("1.0.1", _approver.Previews[^1].Manifest.Version);
+    }
+
+    private string DevFolder(string manifest = Hola)
+    {
+        var folder = Path.Combine(_dir, "dev", "hola-plugin");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "plugin.json"), manifest);
+        File.WriteAllText(Path.Combine(folder, "Hola.exe"), "MZ");
+        return folder;
+    }
+
+    [Fact]
+    public async Task A_linked_plugin_runs_from_its_folder_and_survives_a_restart()
+    {
+        var folder = DevFolder();
+        var m = NewManager();
+        m.Load();
+        var info = await m.LinkAsync(folder + Path.DirectorySeparatorChar, watch: false, default);
+        Assert.Equal((folder, true, false, false), (info.Folder, info.Linked, info.Watch, info.Enabled));
+        var preview = Assert.Single(_approver.Previews);
+        Assert.Equal((folder, true), (preview.Source, preview.Linked));
+        Assert.False(Directory.Exists(_paths.Folder("hola"))); // no se copia
+
+        await m.EnableAsync("hola", default);
+        var (launch, _) = Assert.Single(_launcher.Started);
+        Assert.Equal(Path.Combine(folder, "Hola.exe"), launch.Program);
+        Assert.Equal(folder, launch.WorkingDirectory);
+        Assert.Equal(folder, launch.Environment["MYMOUSE_PLUGIN_DIR"]);
+        Assert.Equal(_paths.Config("hola"), launch.Environment["MYMOUSE_PLUGIN_CONFIG_DIR"]);
+
+        var saved = JsonNode.Parse(File.ReadAllText(_paths.StateFile))!["plugins"]!["hola"]!;
+        Assert.Equal(folder, (string?)saved["link"]);
+
+        await m.StopAllAsync();
+        var again = NewManager();
+        again.Load();
+        var reloaded = Assert.Single(again.List());
+        Assert.Equal((folder, true, true), (reloaded.Folder, reloaded.Linked, reloaded.Enabled));
+        Assert.Equal(2, _launcher.Started.Count);
+        await again.StopAllAsync();
+    }
+
+    [Fact]
+    public async Task Uninstalling_a_linked_plugin_removes_only_the_link()
+    {
+        var folder = DevFolder();
+        var m = NewManager();
+        m.Load();
+        await m.LinkAsync(folder, watch: false, default);
+        await m.UninstallAsync("hola", default);
+        Assert.Empty(m.List());
+        Assert.True(File.Exists(Path.Combine(folder, "plugin.json")));
+        Assert.Null(JsonNode.Parse(File.ReadAllText(_paths.StateFile))!["plugins"]!["hola"]);
+    }
+
+    [Fact]
+    public async Task Installed_and_linked_do_not_mix()
+    {
+        var folder = DevFolder();
+        var m = NewManager();
+        m.Load();
+        await m.InstallAsync(Zip(Hola), default);
+        var ex = await Assert.ThrowsAsync<ApiException>(() => m.LinkAsync(folder, watch: false, default));
+        Assert.Contains("uninstall", ex.Message);
+        await m.UninstallAsync("hola", default);
+
+        await m.LinkAsync(folder, watch: false, default);
+        ex = await Assert.ThrowsAsync<ApiException>(() => m.InstallAsync(Zip(Hola), default));
+        Assert.Contains("linked", ex.Message);
+
+        // Enlazarlo otra vez cambia el watch.
+        var info = await m.LinkAsync(folder, watch: true, default);
+        Assert.True(info.Watch);
+        Assert.Equal("1.0.0", _approver.Previews[^1].OldVersion);
+    }
+
+    [Fact]
+    public async Task Linking_needs_a_full_folder_with_a_valid_plugin_json()
+    {
+        var m = NewManager();
+        m.Load();
+        Assert.Equal(RpcErrorCodes.InvalidParams, (await Assert.ThrowsAsync<ApiException>(() => m.LinkAsync("hola", false, default))).Code);
+        var empty = Path.Combine(_dir, "vacia");
+        Directory.CreateDirectory(empty);
+        Assert.Contains("plugin.json", (await Assert.ThrowsAsync<ApiException>(() => m.LinkAsync(empty, false, default))).Message);
+        var bad = DevFolder("""{ "id": "Hola" }""");
+        Assert.Equal(ApiErrorCodes.Failed, (await Assert.ThrowsAsync<ApiException>(() => m.LinkAsync(bad, false, default))).DataCode);
+        Assert.Empty(_approver.Previews);
+    }
+
+    [Fact]
+    public async Task A_linked_folder_that_disappeared_is_shown_as_invalid()
+    {
+        var folder = DevFolder();
+        var m = NewManager();
+        m.Load();
+        await m.LinkAsync(folder, watch: false, default);
+        Directory.Delete(folder, recursive: true);
+        var again = NewManager();
+        again.Load();
+        var info = Assert.Single(again.List());
+        Assert.Equal(("invalid", true), (info.State, info.Linked));
+        Assert.Contains(folder, info.Error);
+    }
+
+    /// <summary>Un vigilante de mentira: guarda a quién avisar para poder simular cambios.</summary>
+    private sealed class FakeWatcher
+    {
+        public List<(string Folder, Action<string> Changed, bool Disposed)> Watches { get; } = [];
+
+        public IDisposable Start(string folder, Action<string> changed)
+        {
+            var index = Watches.Count;
+            Watches.Add((folder, changed, false));
+            return new Stop(() => Watches[index] = Watches[index] with { Disposed = true });
+        }
+
+        public void Change(string path) => Watches.Last(w => !w.Disposed).Changed(path);
+
+        private sealed class Stop(Action stop) : IDisposable
+        {
+            public void Dispose() => stop();
+        }
+    }
+
+    [Fact]
+    public async Task With_watch_a_change_reloads_the_plugin_once_things_settle()
+    {
+        var folder = DevFolder();
+        var watcher = new FakeWatcher();
+        var m = NewManager();
+        m.Watcher = watcher.Start;
+        m.Load();
+        await m.LinkAsync(folder, watch: true, default);
+        await m.EnableAsync("hola", default);
+        Assert.Equal(folder, Assert.Single(watcher.Watches).Folder);
+        var first = _launcher.Last;
+
+        // Lo de las carpetas ocultas y node_modules no cuenta.
+        watcher.Change(Path.Combine(".git", "index"));
+        watcher.Change(Path.Combine("node_modules", "x.js"));
+        _time.Advance(PluginManager.WatchDelay * 2);
+        await Task.Delay(50);
+        Assert.Single(_launcher.Started);
+
+        // Varios cambios seguidos: una sola recarga, un segundo después del último.
+        watcher.Change("Hola.exe");
+        _time.Advance(TimeSpan.FromMilliseconds(500));
+        watcher.Change("Hola.dll");
+        _time.Advance(TimeSpan.FromMilliseconds(600));
+        await Task.Delay(50);
+        Assert.Single(_launcher.Started);
+        _time.Advance(TimeSpan.FromMilliseconds(500));
+        await WaitUntil(() => _launcher.Started.Count == 2);
+        Assert.True(first.Killed); // no estaba conectado: se mata enseguida
+        Assert.Equal(2, watcher.Watches.Count);
+        Assert.True(watcher.Watches[0].Disposed);
+        Assert.Contains(m.LogOf("hola"), l => l.Contains("se recarga", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task With_watch_a_broken_or_greedier_manifest_stops_it_until_fixed()
+    {
+        var folder = DevFolder();
+        var watcher = new FakeWatcher();
+        var m = NewManager();
+        m.Watcher = watcher.Start;
+        m.Load();
+        await m.LinkAsync(folder, watch: true, default);
+        await m.EnableAsync("hola", default);
+
+        File.WriteAllText(Path.Combine(folder, "plugin.json"), "{ roto");
+        watcher.Change("plugin.json");
+        _time.Advance(PluginManager.WatchDelay);
+        await WaitUntil(() => m.List()[0].State == "invalid");
+
+        File.WriteAllText(Path.Combine(folder, "plugin.json"), Hola);
+        watcher.Change("plugin.json");
+        _time.Advance(PluginManager.WatchDelay);
+        await WaitUntil(() => _launcher.Started.Count == 2);
+        Assert.True(m.List()[0].Enabled);
+
+        File.WriteAllText(Path.Combine(folder, "plugin.json"), Hola.Replace("\"toolbox\"]", "\"toolbox\", \"input\"]"));
+        watcher.Change("plugin.json");
+        _time.Advance(PluginManager.WatchDelay);
+        await WaitUntil(() => !m.List()[0].Enabled);
+        Assert.Contains("permisos nuevos", m.List()[0].Error);
+        Assert.Equal(2, _launcher.Started.Count);
     }
 
     private sealed class NoExecutor : IActionExecutor

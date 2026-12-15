@@ -391,6 +391,13 @@ internal sealed class FixturePlugins(JsonObject fixture, FixtureBackend backend)
         return Task.FromResult(Find((string)id!) with { State = "disabled", Enabled = false });
     }
 
+    public Task<ApiPluginInfo> LinkAsync(string folder, bool watch, CancellationToken ct)
+    {
+        if (fixture["links"]![folder] is not { } id) throw ApiException.MyMouse(ApiErrorCodes.Failed, $"There is no plugin.json in {folder}");
+        backend.Record($"link {folder}{(watch ? " watch" : "")}");
+        return Task.FromResult(Find((string)id!) with { State = "disabled", Enabled = false, Folder = folder, Linked = true, Watch = watch });
+    }
+
     public Task<ApiPluginInfo> EnableAsync(string id, CancellationToken ct)
     {
         var info = Find(id);

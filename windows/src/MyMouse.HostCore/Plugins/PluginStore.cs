@@ -27,11 +27,16 @@ public sealed record PluginPaths(string Root, string ConfigRoot, string StateRoo
     public string State(string id) => Path.Combine(StateRoot, id);
 }
 
-/// <summary>Lo que se recuerda de un plugin: si está activado y qué permisos aceptó el usuario.</summary>
-public sealed record PluginSettings(bool Enabled, IReadOnlyList<string> Approved);
+/// <summary>
+/// Lo que se recuerda de un plugin: si está activado y qué permisos aceptó el usuario. <see cref="Link"/> es la carpeta de un plugin
+/// enlazado (<c>mymouse plugin link</c>), que se usa desde ahí sin copiarlo; con <see cref="Watch"/>, su servicio se reinicia al
+/// cambiar algo en ella.
+/// </summary>
+public sealed record PluginSettings(bool Enabled, IReadOnlyList<string> Approved, string? Link = null, bool Watch = false);
 
 /// <summary>
-/// <c>plugins.json</c>: <c>{ "plugins": { "&lt;id&gt;": { "enabled": true, "approved": ["notify"] } } }</c>. Un fichero que no existe o
+/// <c>plugins.json</c>: <c>{ "plugins": { "&lt;id&gt;": { "enabled": true, "approved": ["notify"], "link": "C:\\dev\\hola", "watch": true } } }</c>
+/// (<c>link</c> y <c>watch</c> solo en los enlazados). Un fichero que no existe o
 /// no se puede leer es una lista vacía (todo desactivado): así nunca se arranca nada que el usuario no haya aceptado.
 /// </summary>
 public sealed class PluginSettingsFile(string path)
@@ -50,7 +55,9 @@ public sealed class PluginSettingsFile(string path)
                 var approved = o["approved"] is JsonArray arr
                     ? arr.Select(x => x is JsonValue xv && xv.TryGetValue(out string? s) ? s : null).OfType<string>().ToList()
                     : [];
-                result[id] = new PluginSettings(enabled, approved);
+                var link = o["link"] is JsonValue lv && lv.TryGetValue(out string? l) && Path.IsPathFullyQualified(l) ? l : null;
+                var watch = link is not null && o["watch"] is JsonValue wv && wv.TryGetValue(out bool w) && w;
+                result[id] = new PluginSettings(enabled, approved, link, watch);
             }
         }
         catch (JsonException)
@@ -69,6 +76,11 @@ public sealed class PluginSettingsFile(string path)
                 ["enabled"] = s.Enabled,
                 ["approved"] = new JsonArray([.. s.Approved.Select(p => (JsonNode)p)]),
             };
+            if (s.Link is not null)
+            {
+                plugins[id]!["link"] = s.Link;
+                plugins[id]!["watch"] = s.Watch;
+            }
         }
         var text = new JsonObject { ["plugins"] = plugins }.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
@@ -84,35 +96,51 @@ public sealed record PluginPackage(string ZipPath, ManifestResult Manifest, stri
     public const int MaxFiles = 5000;
     public const long MaxBytes = 500L * 1024 * 1024;
 
+    /// <summary>Un .zip con más entradas que esto no se mira (el código de un repositorio entero puede tener muchas).</summary>
+    public const int MaxEntries = 100_000;
+
     /// <summary>
-    /// Lee el .zip sin extraer nada. <c>plugin.json</c> puede ir en la raíz o dentro de una sola carpeta (como lo deja GitHub). Lanza
+    /// Lee el .zip sin extraer nada. <c>plugin.json</c> puede ir en la raíz o dentro de una sola carpeta (como lo deja GitHub). Con
+    /// <paramref name="folder"/> (p. ej. <c>plugins/hola</c>, del código de un repositorio), el plugin es esa carpeta, en la raíz o
+    /// dentro de la única carpeta de arriba. Los límites de ficheros y tamaño cuentan solo lo del plugin. Lanza
     /// <see cref="InvalidDataException"/> si no es un .zip de plugin o tiene rutas que se salen de la carpeta.
     /// </summary>
-    public static PluginPackage Read(string zipPath)
+    public static PluginPackage Read(string zipPath, string? folder = null)
     {
         using var zip = ZipFile.OpenRead(zipPath);
-        var files = zip.Entries.Where(e => !IsDirectory(e)).ToList();
-        if (files.Count > MaxFiles) throw new InvalidDataException($"El .zip tiene más de {MaxFiles} ficheros");
-        var bytes = files.Sum(e => e.Length);
-        if (bytes > MaxBytes) throw new InvalidDataException($"El .zip ocupa más de {MaxBytes / 1024 / 1024} MB descomprimido");
+        if (zip.Entries.Count > MaxEntries) throw new InvalidDataException($"El .zip tiene más de {MaxEntries} entradas");
         foreach (var e in zip.Entries)
         {
             if (!ManifestReader.IsInsideFolder(e.FullName.TrimEnd('/', '\\')))
                 throw new InvalidDataException($"El .zip tiene una ruta que no vale: {e.FullName}");
         }
+        var all = zip.Entries.Where(e => !IsDirectory(e)).ToList();
+        var tops = all.Select(e => Normal(e.FullName).Split('/')[0]).Distinct().ToList();
+        var single = tops.Count == 1 && all.Any(e => Normal(e.FullName).Contains('/')) ? tops[0] + "/" : null;
 
-        var manifestEntry = files.FirstOrDefault(e => Normal(e.FullName) == ManifestReader.FileName);
+        // Dónde puede estar plugin.json: en la raíz o en la única carpeta de arriba, más la carpeta pedida.
+        var sub = folder is null ? "" : folder.Trim('/') + "/";
+        var prefixes = single is null ? new[] { sub } : [sub, single + sub];
+        ZipArchiveEntry? manifestEntry = null;
         var prefix = "";
+        foreach (var candidate in prefixes)
+        {
+            manifestEntry = all.FirstOrDefault(e => Normal(e.FullName) == candidate + ManifestReader.FileName);
+            if (manifestEntry is null) continue;
+            prefix = candidate;
+            break;
+        }
         if (manifestEntry is null)
         {
-            var tops = files.Select(e => Normal(e.FullName).Split('/')[0]).Distinct().ToList();
-            if (tops.Count == 1)
-            {
-                prefix = tops[0] + "/";
-                manifestEntry = files.FirstOrDefault(e => Normal(e.FullName) == prefix + ManifestReader.FileName);
-            }
+            throw new InvalidDataException(folder is null
+                ? "El .zip no tiene plugin.json (ni en la raíz ni en su única carpeta)"
+                : $"No hay plugin.json en la carpeta «{folder}»");
         }
-        if (manifestEntry is null) throw new InvalidDataException("El .zip no tiene plugin.json (ni en la raíz ni en su única carpeta)");
+
+        var files = all.Where(e => Normal(e.FullName).StartsWith(prefix, StringComparison.Ordinal)).ToList();
+        if (files.Count > MaxFiles) throw new InvalidDataException($"El plugin tiene más de {MaxFiles} ficheros");
+        var bytes = files.Sum(e => e.Length);
+        if (bytes > MaxBytes) throw new InvalidDataException($"El plugin ocupa más de {MaxBytes / 1024 / 1024} MB descomprimido");
         if (manifestEntry.Length > 256 * 1024) throw new InvalidDataException("plugin.json es demasiado grande");
         using var reader = new StreamReader(manifestEntry.Open(), Encoding.UTF8);
         var manifest = ManifestReader.Parse(reader.ReadToEnd());
