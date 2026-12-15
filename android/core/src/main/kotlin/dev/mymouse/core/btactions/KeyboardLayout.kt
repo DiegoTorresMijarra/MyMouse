@@ -35,6 +35,43 @@ class KeyboardLayout(val id: String, private val table: Map<Char, List<KeyPress>
 
     /** Pulsaciones de todo el texto, saltando lo que no se puede escribir. */
     fun typeStrokes(text: String): List<KeyPress> = text.flatMap { strokes(it).orEmpty() }
+
+    private val single: Map<KeyPress, Char> by lazy { table.entries.filter { it.value.size == 1 }.associate { it.value[0] to it.key } }
+    private val combined: Map<Pair<KeyPress, KeyPress>, Char> by lazy {
+        table.entries.filter { it.value.size == 2 }.associate { (it.value[0] to it.value[1]) to it.key }
+    }
+
+    /** Teclas muertas: la que escribe el acento suelto (tecla muerta y Espacio). */
+    private val dead: Map<KeyPress, Char> by lazy {
+        table.entries.filter { it.value.size == 2 && it.value[1] == KeyPress(0, 0x2C) }.associate { it.value[0] to it.key }
+    }
+
+    /**
+     * Lo que escribe un PC con esta distribución al recibir [strokes] (docs/spec-v7.8-paridad-bt-usb.md §3.3): lo contrario de
+     * [typeStrokes]. Una tecla muerta seguida de algo que no combina sale suelta y luego lo siguiente, como en Windows; las pulsaciones
+     * que no escriben nada en esta distribución se saltan.
+     */
+    fun decode(strokes: List<KeyPress>): String = buildString {
+        var i = 0
+        while (i < strokes.size) {
+            val s = strokes[i]
+            val accent = dead[s]
+            if (accent != null) {
+                val next = strokes.getOrNull(i + 1)
+                val c = next?.let { combined[s to it] }
+                if (c != null) {
+                    append(c)
+                    i += 2
+                    continue
+                }
+                append(accent)
+                i++
+                continue
+            }
+            single[s]?.let { append(it) }
+            i++
+        }
+    }
 }
 
 /** Las distribuciones disponibles: Español (España), por defecto, e Inglés (EE. UU.). */
@@ -139,6 +176,22 @@ object KeyboardLayouts {
     })
 
     val ALL: List<KeyboardLayout> = listOf(ES, US)
+
+    /**
+     * Prueba de la distribución (docs/spec-v7.8-paridad-bt-usb.md §3.3): el móvil teclea [CHECK_SAMPLE], caracteres que cambian de sitio
+     * entre distribuciones, y se pregunta si en el PC sale lo mismo.
+     */
+    const val CHECK_SAMPLE = "ñ@\"/;"
+
+    /** Lo que debería verse en el PC si su distribución es [configured]: la muestra sin lo que esa distribución no sabe escribir. */
+    fun checkExpected(configured: KeyboardLayout): String = CHECK_SAMPLE.filter { configured.supports(it) }
+
+    /** Lo que se ve en el PC si el móvil teclea la muestra con [configured] y el PC está en realidad en [actual]. */
+    fun checkSeen(configured: KeyboardLayout, actual: KeyboardLayout): String = actual.decode(configured.typeStrokes(CHECK_SAMPLE))
+
+    /** Para cada otra distribución, lo que se vería en el PC si estuviera en ella: lo que se ofrece al responder «No, veo otra cosa». */
+    fun checkAlternatives(configured: KeyboardLayout): List<Pair<KeyboardLayout, String>> =
+        ALL.filter { it.id != configured.id }.map { it to checkSeen(configured, it) }
 
     /** La distribución con ese id (`es`, `us`); España si no se conoce. */
     fun byId(id: String?): KeyboardLayout = ALL.firstOrNull { it.id == id } ?: ES

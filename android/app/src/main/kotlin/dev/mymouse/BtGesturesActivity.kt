@@ -126,6 +126,15 @@ class BtGesturesActivity : Activity() {
                 })
             }
         })
+        if (canTest()) {
+            // Prueba de la distribución (docs/spec-v7.8-paridad-bt-usb.md §3.3): si cambia, se vuelve a pintar con la nueva elegida.
+            card.addView(GlassTheme.button(this, getString(R.string.lc_check)) {
+                LayoutCheck(this) {
+                    settings = AppSettings.load(this)
+                    show()
+                }.start()
+            })
+        }
 
         card = screen.card(getString(R.string.btg_shapes_card))
         val enabled = shapes.enabled

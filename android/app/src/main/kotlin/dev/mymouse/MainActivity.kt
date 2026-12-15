@@ -39,6 +39,7 @@ import dev.mymouse.core.debug.WidgetDescriber
 import dev.mymouse.core.gesture.TrackpadEngine
 import dev.mymouse.core.guide.PcAppNotice
 import dev.mymouse.core.guide.PcAppNoticeState
+import dev.mymouse.core.btactions.BtWidgetConfig
 import dev.mymouse.core.protocol.Message
 import dev.mymouse.core.protocol.Protocol
 import dev.mymouse.core.protocol.ShapeStatus
@@ -60,6 +61,7 @@ class MainActivity : Activity() {
 
     /** Tipo de conexión con el que se creó [connection]; si cambia en Ajustes, se recrea la pantalla. */
     private var connectionType = AppSettings.Connection.USB
+    private var volumeNoticeShown = false
     private lateinit var trackpad: TrackpadView
     private lateinit var panel: WidgetPanelView
     private lateinit var keyboardView: KeyboardView
@@ -163,7 +165,15 @@ class MainActivity : Activity() {
                 if (connectionType == AppSettings.Connection.BLUETOOTH) (connection as? BluetoothHidTransport)?.linkInfo() else "USB"
             }
         }
-        panel = WidgetPanelView(this, connection::sendWidget, trackpad::noteDebug)
+        panel = WidgetPanelView(this, { message ->
+            connection.sendWidget(message)
+            // Por Bluetooth el volumen va a ciegas: la primera vez se dice qué modo lo tiene (docs/spec-v7.8-paridad-bt-usb.md §3.4).
+            if (connectionType == AppSettings.Connection.BLUETOOTH && !volumeNoticeShown && message is Message.WidgetPress &&
+                message.id in BT_VOLUME_IDS) {
+                volumeNoticeShown = true
+                trackpad.showNotice(getString(R.string.bt_volume_level_usb))
+            }
+        }, trackpad::noteDebug)
         panel.backdrop = GlassTheme.BackdropBlur(trackpad::drawBackdrop)
         trackpad.cheatSheet.backdrop = GlassTheme.BackdropBlur(trackpad::drawBackdrop)
         connection.onKeyboardOpen = { handler.post { enterKeyboardMode() } } // widget Teclado (USB: KEYBOARD_OPEN; Bluetooth: botón propio)
@@ -841,6 +851,7 @@ class MainActivity : Activity() {
 
     private companion object {
         const val TAG = "MyMouse"
+        val BT_VOLUME_IDS = setOf(BtWidgetConfig.ID_VOLUME_DOWN, BtWidgetConfig.ID_VOLUME_UP, BtWidgetConfig.ID_MUTE)
         const val KEY_WINDOW = "window_mode"
         const val DOUBLE_PRESS_MS = 500L
         const val KEYBOARD_ANIM_MS = 200L

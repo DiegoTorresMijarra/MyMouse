@@ -23,6 +23,7 @@ import dev.mymouse.core.hid.HidKeys
  * Formulario de una acción por Bluetooth (docs/spec-v5-bluetooth-completo.md §2.4), común a "Acciones por Bluetooth…" y
  * "Botones por Bluetooth…": tipo (Atajo / Multimedia / Texto / Ninguna), modificadores y tecla, lista multimedia o texto con el
  * aviso de caracteres que la distribución elegida no puede escribir. La lectura y el formato de las acciones son de `core`.
+ * Un atajo puede ser una secuencia de hasta 4 combinaciones y empezar de uno predefinido (docs/spec-v7.8-paridad-bt-usb.md §3.1 y §3.2).
  *
  * [allowNone]: ofrece "Ninguna" (las formas sí; los botones no). [onChange] se llama con cada cambio.
  */
@@ -39,14 +40,16 @@ class BtActionForm(
     }
 
     private var type: Type = when (initial) {
-        is BtAction.Keys -> Type.KEYS
+        is BtAction.Keys, is BtAction.KeySequence -> Type.KEYS
         is BtAction.Media -> Type.MEDIA
         is BtAction.Text -> Type.TEXT
         BtAction.Keyboard -> Type.KEYBOARD
         null -> if (allowNone) Type.NONE else Type.KEYS
     }
-    private var modifiers = (initial as? BtAction.Keys)?.modifiers ?: 0
-    private var key = (initial as? BtAction.Keys)?.key ?: 0
+    /** Las combinaciones del atajo, en orden: `[modificadores, tecla]`. Siempre al menos una. */
+    private val chords: MutableList<IntArray> =
+        initial?.let { a -> BtActions.chordsOf(a).map { intArrayOf(it.modifiers, it.key) }.toMutableList() }?.takeIf { it.isNotEmpty() }
+            ?: mutableListOf(intArrayOf(0, 0))
     private var mediaIndex = (initial as? BtAction.Media)?.let { m -> BtActions.MEDIA.indexOfFirst { it.key == m.key } } ?: 0
     private var typedText = (initial as? BtAction.Text)?.text.orEmpty()
 
@@ -80,7 +83,7 @@ class BtActionForm(
     /** La acción que describe el formulario, o null si es "Ninguna" o está incompleta (ver [problem]). */
     fun action(): BtAction? = when (type) {
         Type.NONE -> null
-        Type.KEYS -> if (modifiers == 0 && key == 0) null else BtAction.Keys(modifiers, key)
+        Type.KEYS -> if (chords.any { it[0] == 0 && it[1] == 0 }) null else BtActions.shortcutOf(chords.map { BtAction.Keys(it[0], it[1]) })
         Type.MEDIA -> BtAction.Media(BtActions.MEDIA[mediaIndex].key)
         Type.TEXT -> if (typedText.isEmpty() || layout.typeStrokes(typedText).isEmpty()) null else BtAction.Text(typedText)
         Type.KEYBOARD -> BtAction.Keyboard
@@ -89,7 +92,7 @@ class BtActionForm(
     /** Qué falta para poder guardar, o null si está bien (o es "Ninguna"). */
     fun problem(): String? = when (type) {
         Type.NONE -> null
-        Type.KEYS -> if (modifiers == 0 && key == 0) activity.getString(R.string.form_pick_key) else null
+        Type.KEYS -> if (chords.any { it[0] == 0 && it[1] == 0 }) activity.getString(R.string.form_pick_key) else null
         Type.MEDIA, Type.KEYBOARD -> null
         Type.TEXT -> when {
             typedText.isEmpty() -> activity.getString(R.string.form_type_something)
@@ -128,13 +131,47 @@ class BtActionForm(
     }
 
     private fun buildKeys() {
+        // Atajos predefinidos: rellenan la combinación (y quitan las demás).
+        body.addView(GlassTheme.note(activity, activity.getString(R.string.form_presets)).apply { setPadding(0, (12 * density).toInt(), 0, 0) })
+        val current = action()
+        val presets = AdaptiveGrid(activity, minCellDp = 130f)
+        for (preset in BtActions.PRESETS) {
+            presets.addView(chip(UiText.preset(activity, preset.id), current == preset.keys) {
+                chords.clear()
+                chords += intArrayOf(preset.keys.modifiers, preset.keys.key)
+                changed()
+            })
+        }
+        body.addView(presets)
+        chords.forEachIndexed { index, chord -> buildChord(index, chord) }
+        if (chords.size < BtAction.MAX_CHORDS) {
+            body.addView(GlassTheme.button(activity, activity.getString(R.string.form_add_chord)) {
+                chords += intArrayOf(0, 0)
+                changed()
+            })
+        }
+        if (chords.size > 1) body.addView(GlassTheme.note(activity, activity.getString(R.string.form_sequence_note)))
+    }
+
+    /** Una combinación: modificadores, tecla y, si no es la única, su número y «Quitar». */
+    private fun buildChord(index: Int, chord: IntArray) {
+        if (chords.size > 1) {
+            val head = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            head.addView(GlassTheme.text(activity, activity.getString(R.string.form_chord_n, index + 1), 14f, bold = true),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            head.addView(GlassTheme.button(activity, activity.getString(R.string.form_remove_chord)) {
+                chords.removeAt(index)
+                changed()
+            })
+            body.addView(head, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = (12 * density).toInt()
+            })
+        }
         val mods = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         for ((name, bit) in MODIFIERS) {
-            mods.addView(chip(name, modifiers and bit != 0) {
-                modifiers = modifiers xor bit
-                buildBody()
-                updateSummary()
-                onChange()
+            mods.addView(chip(name, chord[0] and bit != 0) {
+                chord[0] = chord[0] xor bit
+                changed()
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 marginEnd = (8 * density).toInt()
             })
@@ -142,21 +179,26 @@ class BtActionForm(
         body.addView(mods, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = (12 * density).toInt()
         })
+        val key = chord[1]
         val keyLabel = if (key == 0) activity.getString(R.string.form_key_none) else HidKeys.PICKER.firstOrNull { it.usage == key }?.let { UiText.key(activity, it) } ?: "?"
-        body.addView(GlassTheme.button(activity, activity.getString(R.string.form_key_button, keyLabel)) { pickKey() })
+        body.addView(GlassTheme.button(activity, activity.getString(R.string.form_key_button, keyLabel)) { pickKey(chord) })
+    }
+
+    private fun changed() {
+        buildBody()
+        updateSummary()
+        onChange()
     }
 
     /** Lista de teclas: letras, números, F1–F12, flechas, Inicio/Fin, RePág/AvPág, Supr, Retroceso, Intro, Esc, Tab, Espacio e Impr Pant. */
-    private fun pickKey() {
+    private fun pickKey(chord: IntArray) {
         val keys = HidKeys.PICKER
         val labels: List<CharSequence> = listOf<CharSequence>(activity.getString(R.string.form_key_modifiers_only)) + keys.map { UiText.key(activity, it) as CharSequence }
         AlertDialog.Builder(activity)
             .setTitle(R.string.form_key_title)
             .setItems(labels.toTypedArray()) { _, which ->
-                key = if (which == 0) 0 else keys[which - 1].usage
-                buildBody()
-                updateSummary()
-                onChange()
+                chord[1] = if (which == 0) 0 else keys[which - 1].usage
+                changed()
             }
             .setNegativeButton(R.string.cancel, null)
             .show()

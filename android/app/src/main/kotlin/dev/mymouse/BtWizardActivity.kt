@@ -19,7 +19,8 @@ import dev.mymouse.core.guide.ConnectionWizard.BtStep
 /**
  * Emparejar rápido por Bluetooth, paso a paso (docs/spec-v7-guia.md §2.3), encima de lo que ya hace [BluetoothActivity]:
  * 1. Permisos, explicando para qué sirven. 2. Hacer el móvil visible y decir qué hacer en Windows. 3. Esperar a que el PC conecte
- * (comprobación real: pasa solo cuando el transporte dice que está conectado). 4. Probar el cursor con un trackpad de verdad.
+ * (comprobación real: pasa solo cuando el transporte dice que está conectado). 4. Probar el cursor con un trackpad de verdad y,
+ * si se quiere, la distribución del teclado ([LayoutCheck]).
  * Si en 60 s no conecta, salen las causas habituales y el botón del diagnóstico.
  */
 @RequiresApi(Build.VERSION_CODES.P)
@@ -200,8 +201,11 @@ class BtWizardActivity : Activity() {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         row.addView(GlassTheme.button(this, getString(R.string.btw_yes), accent = true) {
             updateSettings { it.copy(connection = AppSettings.Connection.BLUETOOTH) }
-            startActivity(Intent(this, PracticeActivity::class.java))
-            finish()
+            // Paso opcional: comprobar la distribución del teclado del PC (docs/spec-v7.8-paridad-bt-usb.md §3.3).
+            LayoutCheck(this) {
+                startActivity(Intent(this, PracticeActivity::class.java))
+                finish()
+            }.start()
         })
         row.addView(GlassTheme.button(this, getString(R.string.btw_no)) {
             testFailed = true

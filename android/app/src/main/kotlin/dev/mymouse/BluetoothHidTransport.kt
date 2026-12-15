@@ -301,8 +301,7 @@ class BluetoothHidTransport private constructor(context: Context) : Transport {
             onKeyboardOpen()
             return true
         }
-        val reports = mapper.action(action, layout)
-        sendActionReports(device, action, reports)
+        sendActionReports(device, action, mapper.actionBursts(action, layout))
         return true
     }
 
@@ -610,14 +609,22 @@ class BluetoothHidTransport private constructor(context: Context) : Transport {
             onGestureResult(GestureStatus.EXECUTED)
             return
         }
-        val reports = mapper.action(binding.action, layout)
+        val bursts = mapper.actionBursts(binding.action, layout)
         log("forma $name → ${BtActions.logText(binding.action)}")
-        sendActionReports(device, binding.action, reports)
+        sendActionReports(device, binding.action, bursts)
         onGestureResult(GestureStatus.EXECUTED)
     }
 
-    /** Los informes de una acción van en orden y tras el movimiento pendiente; el texto, con un hueco entre teclas para no desbordar la pila. */
-    private fun sendActionReports(device: BluetoothDevice, action: BtAction, reports: List<HidReport>) {
+    /**
+     * Los informes de una acción van en orden y tras el movimiento pendiente; el texto, con un hueco entre teclas para no desbordar la pila,
+     * y las secuencias de atajos, una combinación cada [HidMapper.SEQUENCE_GAP_MS].
+     */
+    private fun sendActionReports(device: BluetoothDevice, action: BtAction, bursts: List<List<HidReport>>) {
+        if (bursts.size > 1) {
+            bursts.forEachIndexed { i, burst -> sender.postDelayed({ process(device, burst) }, i * HidMapper.SEQUENCE_GAP_MS) }
+            return
+        }
+        val reports = bursts.flatten()
         if (reports.isEmpty()) return
         if (action is BtAction.Text && reports.size > TEXT_BURST) {
             reports.forEachIndexed { i, report -> sender.postDelayed({ process(device, listOf(report)) }, i * TEXT_GAP_MS) }
@@ -637,9 +644,9 @@ class BluetoothHidTransport private constructor(context: Context) : Transport {
                 return
             }
             if (button != null) {
-                val reports = mapper.action(button.action, layout)
+                val bursts = mapper.actionBursts(button.action, layout)
                 log("botón ${button.label} → ${BtActions.logText(button.action)}")
-                sendActionReports(device, button.action, reports)
+                sendActionReports(device, button.action, bursts)
                 onWidgetResult(Message.WidgetResult(message.id, GestureStatus.EXECUTED))
                 return
             }

@@ -10,6 +10,15 @@
 > - **Por investigar:** hay que buscar una forma de hacerlo, o comprobar si se puede (§4).
 >
 > La tabla de §1 sale del código a fecha 14-12-2026 (v7.8). Las decisiones marcadas con *(decisión)* se tomaron sin Diego.
+>
+> **Implementado (15-12-2026):** los cuatro huecos definidos (§3.1–§3.4) están en el código, con tests en `core`. Falta probarlos en un
+> móvil real y sacar versión: no entran en la v7.8 ya publicada, sino en la siguiente. Detalles de la implementación:
+> - §3.1: `parseKeys` sigue siendo de una combinación; la coma la lee `parseShortcut`, que es lo que usa el fichero.
+> - §3.3: la prueba está en el asistente de emparejado (tras «¿se mueve el cursor?», con «Omitir») y con el botón «Comprobar» junto
+>   a la distribución del teclado del PC, que está en «Acciones por Bluetooth». Cuando no hay distribución que coincida, lo dice y
+>   recuerda que los atajos funcionan igual.
+> - §3.4: por Bluetooth no hay barra de volumen, sino botones Vol −, Vol + y Silencio. El aviso «El nivel del volumen solo se ve por
+>   USB» sale la primera vez que se pulsa uno en cada sesión.
 
 ## 0. Los dos modos
 | | **Bluetooth** | **Cable USB** |

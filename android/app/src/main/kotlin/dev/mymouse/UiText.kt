@@ -120,6 +120,19 @@ object UiText {
         else -> ""
     }
 
+    /** Nombre de un atajo predefinido (docs/spec-v7.8-paridad-bt-usb.md §3.2), por su id en `core`. */
+    fun preset(ctx: Context, id: String): String = when (id) {
+        "lock" -> ctx.getString(R.string.preset_lock)
+        "desktop" -> ctx.getString(R.string.preset_desktop)
+        "screenshot" -> ctx.getString(R.string.preset_screenshot)
+        "explorer" -> ctx.getString(R.string.preset_explorer)
+        "close" -> ctx.getString(R.string.preset_close)
+        "copy" -> ctx.getString(R.string.preset_copy)
+        "paste" -> ctx.getString(R.string.preset_paste)
+        "undo" -> ctx.getString(R.string.preset_undo)
+        else -> id
+    }
+
     /** Un atajo como se ve en pantalla: `Ctrl+Inicio`. */
     fun keys(ctx: Context, keys: BtAction.Keys): String = buildList {
         if (keys.modifiers and HidKeys.MOD_CTRL != 0) add("Ctrl")
@@ -131,7 +144,8 @@ object UiText {
 
     /** Texto corto de lo que hace una acción por Bluetooth. */
     fun action(ctx: Context, action: BtAction): String = when (action) {
-        is BtAction.Keys -> keys(ctx, action)
+        is BtAction.Keys -> BtActions.presetOf(action)?.let { preset(ctx, it.id) } ?: keys(ctx, action)
+        is BtAction.KeySequence -> action.chords.joinToString(", ") { keys(ctx, it) }
         is BtAction.Media -> media(ctx, action.key)
         is BtAction.Text -> ctx.getString(R.string.action_write,
             action.text.let { if (it.length > 20) it.take(20) + "…" else it }.replace('\n', ' '))

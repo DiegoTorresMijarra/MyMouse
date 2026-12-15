@@ -114,11 +114,22 @@ class HidMapper(
      * Ejecuta una acción guardada en el móvil (docs/spec-v5-bluetooth-completo.md §2): un atajo (pulsar y soltar), una tecla multimedia
      * o texto tecleado con la distribución [layout] (lo que no existe en ella se salta).
      */
-    fun action(action: BtAction, layout: KeyboardLayout): List<HidReport> = endZoom() + when (action) {
-        is BtAction.Keys -> chord(action.modifiers, action.key)
-        is BtAction.Media -> consumer(action.key)
-        is BtAction.Text -> typeText(action.text, layout)
-        BtAction.Keyboard -> emptyList() // lo resuelve la app: abre el teclado
+    fun action(action: BtAction, layout: KeyboardLayout): List<HidReport> = actionBursts(action, layout).flatten()
+
+    /**
+     * Como [action], pero en tandas que se envían con [SEQUENCE_GAP_MS] entre una y otra: una por combinación en las secuencias
+     * (`Ctrl+K, Ctrl+C`, docs/spec-v7.8-paridad-bt-usb.md §3.1) y una sola para lo demás.
+     */
+    fun actionBursts(action: BtAction, layout: KeyboardLayout): List<List<HidReport>> {
+        val bursts: List<List<HidReport>> = when (action) {
+            is BtAction.Keys -> listOf(chord(action.modifiers, action.key))
+            is BtAction.KeySequence -> action.chords.map { chord(it.modifiers, it.key) }
+            is BtAction.Media -> listOf(consumer(action.key))
+            is BtAction.Text -> listOf(typeText(action.text, layout))
+            BtAction.Keyboard -> listOf(emptyList()) // lo resuelve la app: abre el teclado
+        }
+        val zoomEnd = endZoom()
+        return listOf(zoomEnd + bursts.first()) + bursts.drop(1)
     }
 
     /** Teclea [text]: por cada carácter, sus pulsaciones (pulsar y soltar). Los saltos de línea son Intro. */
@@ -205,6 +216,9 @@ class HidMapper(
         const val MOUSE_ID = 1
         const val KEYBOARD_ID = 2
         const val CONSUMER_ID = 3
+
+        /** Hueco entre las combinaciones de una secuencia de atajos, para que Windows vea cada una por separado. */
+        const val SEQUENCE_GAP_MS = 30L
         private const val WHEEL_STEP = 120
         private const val MOD_LEFT_CTRL = 0x01
         private const val MOD_LEFT_SHIFT = 0x02

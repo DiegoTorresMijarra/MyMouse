@@ -79,6 +79,8 @@ class SettingsActivity : Activity() {
             listOf(getString(R.string.settings_connect_usb), getString(R.string.settings_connect_bt)),
             settings.connection.ordinal,
         ) { settings = settings.copy(connection = AppSettings.Connection.entries[it]) })
+        // Qué da cada modo (docs/spec-v7.8-paridad-bt-usb.md §3.4).
+        list.addView(GlassTheme.button(this, getString(R.string.mode_compare)) { ModeTable.showComparison(this) })
         list.addView(slider(
             getString(R.string.settings_bt_interval),
             AppSettings.MIN_BLUETOOTH_INTERVAL_MS.toFloat(), AppSettings.MAX_BLUETOOTH_INTERVAL_MS.toFloat(), 1f,

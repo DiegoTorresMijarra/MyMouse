@@ -45,7 +45,7 @@ El seguimiento está en Notion. Las cuatro tareas tienen documento en el repo.
 | Versión | Objetivo | Tarea |
 |---|---|---|
 | **v7.8** | Ronda de pruebas reales y feedback ([spec](spec-v7.8-feedback-pruebas.md), revisada) | COOP-23 |
-| **v7.8** | Mejorar los modos Bluetooth y ADB y su oferta de funciones ([spec](spec-v7.8-paridad-bt-usb.md): 4 huecos definidos para implementar, el resto por definir o investigar) | COOP-24 |
+| **v7.8** | Mejorar los modos Bluetooth y ADB y su oferta de funciones ([spec](spec-v7.8-paridad-bt-usb.md): 4 huecos definidos, ya implementados y pendientes de probar en un móvil real; el resto por definir o investigar) | COOP-24 |
 | **v7.8** | Aviso de que existe la app de escritorio para Windows ([spec](spec-v7.8-aviso-app-windows.md)). Hecho, publicado en la v7.8 y pendiente de probar en un móvil real | COOP-25 |
 | **v8** | Plataforma de plugins y primer plugin: AiVerse ([spec](spec-v8-plugins-aiverse.md), revisada) | COOP-26 |
 
