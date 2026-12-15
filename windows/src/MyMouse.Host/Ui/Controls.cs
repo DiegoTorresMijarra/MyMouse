@@ -382,7 +382,11 @@ internal abstract class FloatingWindow : Window
 internal static class Dialogs
 {
     /// <summary>Muestra un mensaje con botones; devuelve el índice del pulsado (-1 si se cierra la ventana).</summary>
-    public static int Message(Window? owner, string title, string text, params string[] buttons)
+    public static int Message(Window? owner, string title, string text, params string[] buttons) =>
+        Message(owner, title, text, warning: null, buttons);
+
+    /// <summary>Como <see cref="Message(Window?, string, string, string[])"/>, con un aviso en rojo bajo el texto (si no es null).</summary>
+    public static int Message(Window? owner, string title, string text, string? warning, string[] buttons)
     {
         if (buttons.Length == 0) buttons = [Loc.T("ok")];
         var result = -1;
@@ -394,6 +398,14 @@ internal static class Dialogs
         body.TextTrimming = TextTrimming.None;
         body.Margin = new Thickness(0, 8, 0, 16);
         panel.Children.Add(body);
+        if (warning is not null)
+        {
+            var red = Theme.Label(warning, 13, Theme.Red, FontWeights.SemiBold);
+            red.TextWrapping = TextWrapping.Wrap;
+            red.TextTrimming = TextTrimming.None;
+            red.Margin = new Thickness(0, -6, 0, 16);
+            panel.Children.Add(red);
+        }
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         for (var i = 0; i < buttons.Length; i++)
         {

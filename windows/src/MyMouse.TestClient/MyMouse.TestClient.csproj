@@ -5,5 +5,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\MyMouse.Protocol\MyMouse.Protocol.csproj" />
+    <ProjectReference Include="..\MyMouse.Api\MyMouse.Api.csproj" />
   </ItemGroup>
 </Project>

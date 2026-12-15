@@ -88,6 +88,13 @@ Antes de eso, cualquier otro método responde `not_initialized`. Si MyMouse no c
 ### 3.2. Métodos
 Los nombres llevan puntos, como en herdr *(decisión)*. La **fuente de verdad** es el JSON Schema de §3.5. Esta tabla es el primer borrador.
 
+> **Al implementar la v8.0 (15-12-2026)** cambió esto *(decisión)*, y [`api/README.md`](../api/README.md) ya lo recoge:
+> - `input.key {keys}` usa la sintaxis de las acciones (`ctrl+shift+t`, o varias con comas) y sustituye a `input.key {key, down?}` y a `input.shortcut`. Mantener teclas pulsadas no entra en la versión 1, para que ninguna se quede pulsada si el cliente se cae.
+> - Hay `events.unsubscribe`.
+> - Los ids de `action.list` son `shape:<forma>`, `panel:<n>`, `mymouse:pause|lock|keyboard` y, en la v8.1, `plugin:<id>/<acción>`.
+> - En pausa, `input.*` y `action.run` dan `paused`, salvo `mymouse:pause`.
+> - `toolbox.*`, `page.post`, `plugin.send` y `plugin.*` llegan con la plataforma de plugins (v8.1). Hasta entonces dan `-32601`.
+
 | Método | Quién | Permiso | Qué hace |
 |---|---|---|---|
 | `ping` | todos | — | Responde `pong` |
@@ -128,7 +135,7 @@ Son los mismos para `events.subscribe` y para los hooks (§5) *(Diego: el mismo 
 | `theme.changed` · `lang.changed` | tema o idioma | — |
 | `mymouse.started` · `mymouse.stopping` | — | — |
 
-Los eventos llevan una marca de tiempo. Si un suscriptor se queda atrás, recibe `events_lost` y se le cierra la suscripción, como en herdr *(decisión)*.
+Los eventos llevan una marca de tiempo. Si un suscriptor se queda atrás (más de 1000 pendientes), recibe la notificación `events.lost` y se le cierra la suscripción, como en herdr *(decisión)*. Lo que lanza `action.run` sale solo como `action.ran`, no además como `shape.recognized` o `panel.pressed`.
 
 ### 3.4. Errores
 Códigos de JSON-RPC (`-32700`, `-32600`, `-32601`, `-32602`, `-32603`) y, para los de MyMouse, `-32000` con un código de texto en `error.data.code` *(decisión, como herdr)*:
@@ -138,7 +145,9 @@ Códigos de JSON-RPC (`-32700`, `-32600`, `-32601`, `-32602`, `-32603`) y, para 
 - `phone_not_connected`;
 - `rate_limited`;
 - `invalid_token`;
-- `events_lost`.
+- `paused` y `failed` *(añadidos al implementar)*.
+
+`events_lost` no es un error sino la notificación `events.lost` (§3.3).
 
 ### 3.5. Fuente de verdad
 *(Diego)*
@@ -361,9 +370,10 @@ Cada punto se comprueba antes de la tarea a la que afecta:
 3. **Cuota del plan** de cada agente: de dónde sale. Antes de la vista Totales.
 4. **herdr**: qué eventos da su socket para el estado de los agentes. Antes de la fuente herdr. El socket API ya está leído (investigación, §1.7).
 5. **WebView2**: que el runtime esté en Windows 10 y 11 sin instalar nada, y cómo se distribuye si falta. Antes de las páginas en el PC.
-6. **Identidad en la tubería**: `GetNamedPipeClientProcessId` y la ACL por SID, probadas en Windows. Antes de la API.
+6. **Identidad en la tubería**: `GetNamedPipeClientProcessId` y la ACL por SID, probadas en Windows. Antes de la API. *(15-12-2026: la tubería se crea con `PipeOptions.CurrentUserOnly`, que pone la ACL del usuario actual. Un test que solo comprueba algo en Windows mira que `GetNamedPipeClientProcessId` dé el proceso y el ejecutable del cliente; corre en el CI de Windows. Falta probarlo con la app abierta.)*
 7. **Firma de código**: el certificado de TheCoop *(Diego)*. Mientras no esté, todo sale como «Autor sin verificar».
 
 ## 15. Qué pasa con lo ya hecho
 - `plugins/PLUGINS.md` y `plugins/vectors.json` quedan **sustituidos** por `api/` (§3.5) en la tarea de la API.
 - De la biblioteca `MyMouse.Plugins` se reutilizan la lectura y la validación del manifiesto (reglas de `id`, nombres y rutas) y el tema. El códec y el canal se rehacen para JSON-RPC.
+- *(15-12-2026)* La API está en la biblioteca nueva `MyMouse.Api` (JSON-RPC, canal por líneas, permisos, tokens, aprobaciones y eventos), con su propio objeto de tema. El códec, el canal y los mensajes antiguos de `MyMouse.Plugins` se quitan en la v8.1, cuando el manifiesto pase a usar `MyMouse.Api`.

@@ -47,6 +47,27 @@
   <data name="ae_text_hint" xml:space="preserve"><value>Texto que se escribe (Intro = salto de línea)</value></data>
   <data name="ae_type_by_hand" xml:space="preserve"><value>Escribir a mano</value></data>
   <data name="ae_type_shortcut_hint" xml:space="preserve"><value>Escribe el atajo, p. ej. Ctrl+Shift+T</value></data>
+  <data name="api_allow" xml:space="preserve"><value>Permitir</value></data>
+  <data name="api_app_body" xml:space="preserve"><value>Programa: {0}
+Ruta: {1}
+Firma: sin comprobar
+
+Pide:
+{2}
+
+Si lo permites, no volverá a preguntar hasta que el programa cambie o pida más. Para quitarlo: mymouse app revoke {3}</value></data>
+  <data name="api_app_input" xml:space="preserve"><value>Podrá controlar el ratón y el teclado.</value></data>
+  <data name="api_app_nothing" xml:space="preserve"><value>• Solo hablar con MyMouse (estado, tema, log)</value></data>
+  <data name="api_app_title" xml:space="preserve"><value>«{0}» quiere controlar MyMouse</value></data>
+  <data name="api_not_now" xml:space="preserve"><value>Ahora no</value></data>
+  <data name="api_perm_actions" xml:space="preserve"><value>• Ver y lanzar tus acciones (formas, botones del panel)</value></data>
+  <data name="api_perm_agents" xml:space="preserve"><value>• Instala hooks en los agentes de código (lo declara; MyMouse no lo puede impedir)</value></data>
+  <data name="api_perm_events" xml:space="preserve"><value>• Saber qué formas, gestos y botones usas</value></data>
+  <data name="api_perm_files_read" xml:space="preserve"><value>• Lee ficheros en {0} (lo declara; MyMouse no lo puede impedir)</value></data>
+  <data name="api_perm_files_write" xml:space="preserve"><value>• Escribe ficheros en {0} (lo declara; MyMouse no lo puede impedir)</value></data>
+  <data name="api_perm_input" xml:space="preserve"><value>• Mover el ratón y pulsar teclas</value></data>
+  <data name="api_perm_network" xml:space="preserve"><value>• Se conecta a internet (lo declara; MyMouse no lo puede impedir)</value></data>
+  <data name="api_perm_notify" xml:space="preserve"><value>• Mostrar avisos de Windows</value></data>
   <data name="assign" xml:space="preserve"><value>Asignar</value></data>
   <data name="assigned" xml:space="preserve"><value>Asignadas</value></data>
   <data name="auto" xml:space="preserve"><value>Auto</value></data>

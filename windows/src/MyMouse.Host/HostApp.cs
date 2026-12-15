@@ -4,6 +4,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using MyMouse.Host.Ui;
 using MyMouse.HostCore;
+using MyMouse.HostCore.Api;
 using MyMouse.HostCore.Apps;
 using MyMouse.HostCore.Gestures;
 using MyMouse.HostCore.Live;
@@ -36,6 +37,7 @@ internal sealed class HostApp : IDisposable
     private readonly DispatcherTimer _foregroundTimer;
     private readonly WidgetService _widgets;
     private readonly string _layoutPath = Path.Combine(HostConfig.Directory, "toolbox.json");
+    private readonly ApiController _api;
 
     private ToolboxWindow? _toolbox;
     private LiveGestureWindow? _live;
@@ -172,7 +174,12 @@ internal sealed class HostApp : IDisposable
         _foregroundTimer.Tick += (_, _) => Gestures.SetForegroundApp(WindowsActionExecutor.ForegroundProcessName());
         _foregroundTimer.Start();
 
-        var server = new HostServer(new SendInputInjector(), () => _paused, config.Port, Gestures, _widgets, Phone, new WindowsKeyboardState());
+        // La API de MyMouse (docs/spec-v8-plugins-aiverse.md): la tubería del usuario para el CLI, los hooks y otras apps.
+        var injector = new ObservingInjector(new SendInputInjector());
+        _api = new ApiController(_ui, () => _paused, () => _layout.Theme, (title, text) => Post(() => Notify(title, text)),
+            Gestures, _widgets, Phone, Executor, injector);
+
+        var server = new HostServer(injector, () => _paused, config.Port, Gestures, _widgets, Phone, new WindowsKeyboardState());
         server.Log += FileLog.Write;
         server.ConnectionChanged += connected => Post(() =>
         {
@@ -189,6 +196,7 @@ internal sealed class HostApp : IDisposable
         if (_layout.AlwaysShowIcon) ApplyIconPromotion(true);
         _ = RunLoggedAsync("servidor", () => server.RunAsync(_cts.Token));
         _ = RunLoggedAsync("adb", () => _adb.RunAsync(_cts.Token));
+        _ = RunLoggedAsync("api", () => _api.RunAsync(_cts.Token));
     }
 
     // ---- Estado que leen las ventanas ----
@@ -236,7 +244,11 @@ internal sealed class HostApp : IDisposable
             }
             if (!value.ShowLiveGesture) Live.Hide();
             Theme.GlassEffect = value.GlassEffect;
-            if (old.Theme != value.Theme) Theme.Set(value.Theme); // acento y fondos de todas las ventanas, al momento
+            if (old.Theme != value.Theme)
+            {
+                Theme.Set(value.Theme); // acento y fondos de todas las ventanas, al momento
+                _api.Backend.PublishThemeChanged();
+            }
             if (old.ThemeChangedAtMs != value.ThemeChangedAtMs && !_adoptingTheme) _themeSync.LocalChanged(); // al móvil
             if (old.AlwaysShowIcon != value.AlwaysShowIcon) ApplyIconPromotion(value.AlwaysShowIcon, userAction: true);
             _toolbox?.Rebuild();
@@ -530,11 +542,14 @@ internal sealed class HostApp : IDisposable
     /// Aviso de Windows. Se usa el globo de <c>NotifyIcon</c>: los toast de Windows de un ejecutable sin empaquetar necesitan registrar
     /// un identificador de aplicación y un acceso directo, y no merece la pena (docs/spec-v4-toolbox.md §6). El clic ejecuta <paramref name="onClick"/>.
     /// </summary>
-    private void Notify(string text, Action? onClick = null)
+    private void Notify(string text, Action? onClick = null) => Notify("MyMouse", text, onClick);
+
+    /// <summary>Aviso con otro título: el nombre de quien lo manda por la API (<c>notify.show</c>).</summary>
+    private void Notify(string title, string text, Action? onClick = null)
     {
         _balloonClick = onClick;
-        // El texto del globo admite como máximo 255 caracteres.
-        _icon.ShowBalloonTip(5000, "MyMouse", text.Length > 250 ? text[..250] + "…" : text, WinForms.ToolTipIcon.Info);
+        // El texto del globo admite como máximo 255 caracteres; el título, 63.
+        _icon.ShowBalloonTip(5000, title.Length > 60 ? title[..60] + "…" : title, text.Length > 250 ? text[..250] + "…" : text, WinForms.ToolTipIcon.Info);
     }
 
     private static async Task RunLoggedAsync(string name, Func<Task> run)
@@ -558,6 +573,7 @@ internal sealed class HostApp : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _api.Backend.PublishStopping();
         _cts.Cancel();
         _foregroundTimer.Stop();
         _promotionRetry?.Stop();

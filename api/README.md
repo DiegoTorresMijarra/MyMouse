@@ -1,0 +1,190 @@
+# API de MyMouse (versión 1)
+
+> Seguimiento: Notion (TheCoop), proyecto MyMouse, tarea COOP-27.
+>
+> Estado: **v8.0, implementada en MyMouse para Windows; pendiente de probar en Windows** (la tubería y su identidad solo se prueban en el CI de Windows). Spec: [docs/spec-v8-plugins-aiverse.md](../docs/spec-v8-plugins-aiverse.md) §2–§3.
+
+Con esta API otra aplicación, un script o un hook pueden hablar con la MyMouse que está abierta: preguntarle el estado, mandar avisos, lanzar acciones, mover el ratón y enterarse de lo que pasa (formas, gestos, botones del panel, el móvil).
+
+**La fuente de verdad es el esquema** [`mymouse-api.schema.json`](mymouse-api.schema.json) (JSON Schema 2020-12). Esta guía lo explica con ejemplos. Los [vectores](vectors/) son conversaciones completas que los tests de Windows reproducen: si el código y el esquema no dicen lo mismo, los tests fallan.
+
+## 1. Formato
+- **JSON-RPC 2.0**: peticiones con `id` y respuesta (`result` o `error`), y notificaciones sin `id` y sin respuesta.
+- **Un mensaje por línea**: JSON en UTF-8, terminado en `\n` (se acepta `\r\n`), sin saltos dentro. Máximo **1 MiB**.
+- Los campos que no se conocen se ignoran. No hay lotes (un array da `-32600`).
+
+## 2. Dónde está
+| Sistema | Dónde |
+|---|---|
+| Windows | Tubería con nombre `\\.\pipe\mymouse-<SID del usuario>`. Solo puede entrar el usuario que abrió MyMouse. |
+| Otros (futuro) | Socket Unix con el mismo protocolo. |
+
+MyMouse pone `MYMOUSE_SOCKET` (la ruta de la tubería) a los procesos que lanza. Si no está, calcula el nombre con el SID del usuario actual (PowerShell: `[Security.Principal.WindowsIdentity]::GetCurrent().User.Value`).
+
+## 3. Conexión
+1. Mandas `initialize`:
+   ```json
+   {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"api":1,"client":{"name":"Mi app","version":"1.0"},"permissions":["notify","actions","events"]}}
+   ```
+2. MyMouse responde con su versión, el idioma, el tema y los permisos **concedidos** (pueden ser menos que los pedidos):
+   ```json
+   {"jsonrpc":"2.0","id":1,"result":{"api":1,"mymouse":{"version":"8.0"},"lang":"es","theme":{"id":"universe","background":["#0B0D2E","#1B1446","#2A0F3D"],"surface":"#22233F","accent":"#7C8CFF","text":"#F4F5FA","dim":"#B9BDD0","stars":true},"granted":["actions","events","notify"]}}
+   ```
+3. Mandas la notificación `{"jsonrpc":"2.0","method":"initialized"}`.
+
+Hasta el paso 3, cualquier otro método da `not_initialized`. Si pides una versión de `api` que MyMouse no conoce, da `unsupported_api` con `data.supported`.
+
+## 4. Quién eres
+MyMouse mira qué programa se conectó (en Windows, con `GetNamedPipeClientProcessId`):
+
+| Quién | Cómo se reconoce | Qué recibe |
+|---|---|---|
+| **El usuario** | Es el CLI `mymouse.exe` de la carpeta de MyMouse | Todo lo que pida, también `plugins.manage` |
+| **Un hook** | Manda en `initialize` el `token` que MyMouse le dio en `MYMOUSE_TOKEN` | Lo mismo salvo `plugins.manage` |
+| **Un plugin** (v8.1) | Igual, con su token | Lo que declara su manifiesto |
+| **Otra app** | Cualquier otro programa | Lo que el usuario apruebe |
+
+Los tokens son de **un solo uso** y caducan a los 5 minutos.
+
+**La primera vez que una app llama**, MyMouse pregunta: «*<app>* quiere controlar MyMouse», con la ruta y los permisos que pide (`input`, en rojo). La aprobación se guarda por **ruta y huella SHA-256** del ejecutable en `%APPDATA%\MyMouse\apps.json`. Si el ejecutable cambia o pide un permiso que no tenía, se vuelve a preguntar. Se ve y se quita con `mymouse app list` y `mymouse app revoke <app>` (y en la página «Plugins», en la v8.1).
+
+**Lo que esto protege y lo que no:** evita que una app use MyMouse por su cuenta sin que lo sepas. No impide que un programa que ya corre con tu usuario lance `mymouse.exe`: cualquier programa tuyo puede hacerlo. Una app que corre con `dotnet app.dll`, `python` o `node` se identifica como ese intérprete, así que aprobarla aprueba al intérprete; para integraciones serias, usa un ejecutable propio.
+
+## 5. Permisos
+| Permiso | Qué deja hacer | ¿Lo hace cumplir MyMouse? |
+|---|---|---|
+| `notify` | `notify.show` | Sí |
+| `actions` | `action.list` y `action.run` | Sí |
+| `input` | `input.*`: ratón y teclado | Sí. Se avisa en rojo al aprobar |
+| `events` | Los eventos de formas, gestos, botones y acciones | Sí |
+| `toolbox` · `pages` | Tarjeta y páginas (solo plugins, v8.1) | Sí |
+| `plugins.manage` | `app.*` y, en la v8.1, `plugin.*` (solo el usuario) | Sí |
+| `agents.hooks` · `network` · `files.read:<ruta>` · `files.write:<ruta>` | Lo que la app hace por su cuenta | No: solo se declara para que el usuario lo sepa |
+
+Los permisos desconocidos se ignoran: los traerá una versión más nueva de la API.
+
+## 6. Métodos
+| Método | Permiso | Parámetros → resultado |
+|---|---|---|
+| `ping` | — | → `"pong"` |
+| `status.get` | — | → `{mymouse:{version}, phone:{connected, transport?, appVersion?}, mode, paused}` |
+| `theme.get` | — | → el tema (como en `initialize`) |
+| `lang.get` | — | → `{lang}`: `es` o `en` |
+| `events.subscribe` | `events` para algunos (§7) | `{events:[…]}` → `{events:[todos a los que estás suscrito]}` |
+| `events.unsubscribe` | — | `{events?:[…]}` (sin `events`, todos) → `{events:[…]}` |
+| `notify.show` | `notify` | `{title?, text}` → `{}`. Como mucho 5 cada 10 s |
+| `action.list` | `actions` | → `{actions:[{id, name, source}]}` |
+| `action.run` | `actions` | `{id}` → `{}` |
+| `input.move` | `input` | `{dx, dy}` en píxeles → `{}` |
+| `input.click` | `input` | `{button?: left·right·middle, double?}` → `{}` |
+| `input.scroll` | `input` | `{v?, h?}` en pasos de rueda (v positivo = arriba) → `{}` |
+| `input.key` | `input` | `{keys}` con la sintaxis de las acciones: `ctrl+shift+t`, o varias con comas → `{}` |
+| `input.text` | `input` | `{text}` → `{}` |
+| `log.write` | — | `{level?: info·warn·error, text}` → `{}` |
+| `app.list` | `plugins.manage` | → `{apps:[{name, path, sha256, permissions, approvedAt}]}` |
+| `app.revoke` | `plugins.manage` | `{app}` (ruta o nombre) → `{removed}` |
+
+**Ids de las acciones** (`action.list`):
+- `shape:<forma>`: una forma con acción. Se aplica la regla de la app activa, como si la dibujaras.
+- `panel:<n>`: el botón n del panel de widgets.
+- `mymouse:pause`, `mymouse:lock`, `mymouse:keyboard`: pausar o reanudar, bloquear el PC y abrir el teclado del móvil.
+- `plugin:<id>/<acción>`: las de los plugins, en la v8.1.
+
+En pausa, `input.*` y `action.run` dan `paused`, salvo `mymouse:pause`, que la quita.
+
+## 7. Eventos
+Tras `events.subscribe`, cada evento llega como notificación:
+```json
+{"jsonrpc":"2.0","method":"event","params":{"event":"shape.recognized","time":1797336000000,"data":{"shape":"circle","status":"executed","action":"shape:circle","help":"Abrir el navegador"}}}
+```
+`params` es el mismo objeto que reciben los hooks por su entrada estándar. `time` va en milisegundos desde 1970, en UTC.
+
+| Evento | `data` | Permiso |
+|---|---|---|
+| `phone.connected` | `{transport: "usb", appVersion?}` | — |
+| `phone.disconnected` | `{transport}` | — |
+| `mode.changed` | `{mode: trackpad·keyboard}` | — |
+| `shape.recognized` | `{shape, status: executed·unassigned·error, action?, help?}` | `events` |
+| `gesture.triggered` | `{gesture: task_view·show_desktop·app_switch}` | `events` |
+| `panel.pressed` | `{id, label, status}` | `events` |
+| `action.ran` | `{id, by}`: quién la lanzó con `action.run` | `events` |
+| `theme.changed` | `{theme}` | — |
+| `lang.changed` | `{lang}` | — |
+| `mymouse.started` · `mymouse.stopping` | `{version}` · `{}` | — |
+
+Lo que lanza `action.run` sale solo como `action.ran`, no además como forma reconocida o botón pulsado.
+
+Si no lees los eventos y se acumulan más de 1000, MyMouse te manda `{"jsonrpc":"2.0","method":"events.lost","params":{}}` y te cierra la suscripción. Vuelve a suscribirte.
+
+## 8. Errores
+Los de JSON-RPC: `-32700` (no es JSON), `-32600` (no es JSON-RPC, pasa de 1 MiB o repites `initialize`), `-32601` (el método no existe), `-32602` (parámetros que faltan o están mal; `message` dice cuál) y `-32603` (error interno).
+
+Los de MyMouse van con `code: -32000` y el motivo en `data.code`:
+```json
+{"jsonrpc":"2.0","id":4,"error":{"code":-32000,"message":"This needs the 'input' permission","data":{"code":"not_allowed"}}}
+```
+| `data.code` | Cuándo |
+|---|---|
+| `not_initialized` | Falta `initialize` o `initialized` |
+| `unsupported_api` | Versión de la API desconocida (`data.supported` dice las que hay) |
+| `not_allowed` | Falta el permiso, o el usuario no aprobó la app |
+| `not_found` | La acción o la app no existen |
+| `phone_not_connected` | Hace falta el móvil por cable |
+| `paused` | MyMouse está en pausa |
+| `rate_limited` | Demasiados avisos seguidos |
+| `invalid_token` | El token no existe, ya se usó o caducó |
+| `failed` | La acción falló; `message` dice por qué |
+
+`message` está en inglés y es para personas: los programas deben mirar `code` y `data.code`.
+
+## 9. Ejemplos
+**PowerShell** (un aviso):
+```powershell
+$sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$pipe = New-Object IO.Pipes.NamedPipeClientStream '.', "mymouse-$sid", 'InOut'
+$pipe.Connect(3000)
+$w = New-Object IO.StreamWriter $pipe; $w.AutoFlush = $true
+$r = New-Object IO.StreamReader $pipe
+$w.WriteLine('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"api":1,"client":{"name":"Mi script"},"permissions":["notify"]}}')
+$r.ReadLine()
+$w.WriteLine('{"jsonrpc":"2.0","method":"initialized"}')
+$w.WriteLine('{"jsonrpc":"2.0","id":2,"method":"notify.show","params":{"title":"CI","text":"Build lista"}}')
+$r.ReadLine()
+$pipe.Dispose()
+```
+Como `powershell.exe` es un programa más, MyMouse preguntará la primera vez si lo dejas entrar. Para scripts, es más sencillo el CLI `mymouse` (v8.0), que cuenta como el propio usuario.
+
+**Python** (escuchar formas):
+```python
+import json, os
+sid = os.popen('powershell -NoProfile -c "[Security.Principal.WindowsIdentity]::GetCurrent().User.Value"').read().strip()
+pipe = open(rf"\\.\pipe\mymouse-{sid}", "r+b", buffering=0)
+def send(m): pipe.write((json.dumps(m) + "\n").encode())
+def read(): return json.loads(pipe.readline())
+send({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"api": 1, "client": {"name": "Formas"}, "permissions": ["events"]}})
+print(read())
+send({"jsonrpc": "2.0", "method": "initialized"})
+send({"jsonrpc": "2.0", "id": 2, "method": "events.subscribe", "params": {"events": ["shape.recognized"]}})
+while True:
+    print(read())
+```
+
+**App de prueba:** `MyMouse.TestClient api [id de acción]` (viene en el .zip de cada release) se conecta como una app, pide `notify`, `actions` y `events`, lanza la acción si se la das y enseña los eventos durante 60 s.
+
+## 10. Vectores
+[`vectors/`](vectors/) tiene conversaciones completas contra una MyMouse de prueba ([`fixture.json`](vectors/fixture.json)). Cada caso dice qué programa se conecta (`client`: el usuario, una app o uno desconocido) y una lista de pasos:
+
+| Paso | Qué hace |
+|---|---|
+| `send` · `sendRaw` | Manda un mensaje (o una línea tal cual) |
+| `expect` | El siguiente mensaje de MyMouse tiene que ser este. Si un error no trae `message`, el texto no se compara |
+| `expectAny` | El siguiente mensaje tiene al menos estos campos |
+| `publish` | Ocurre un evento en la MyMouse de prueba |
+| `calls` | Lo que la MyMouse de prueba recibió desde el último `calls` (avisos, acciones, teclas, aprobaciones) |
+
+`"open": true` abre la sesión antes de los pasos. Los tests (`windows/tests/MyMouse.Api.Tests`) reproducen cada caso por una tubería de verdad y validan además cada mensaje contra el esquema.
+
+## 11. Versiones
+- `api` sube solo si algo deja de ser compatible: quitar o cambiar un método, un campo obligatorio o un evento.
+- Añadir métodos, campos opcionales, eventos o permisos no sube la versión. Por eso los clientes deben ignorar lo que no conocen.
+- `x-methods.<método>.since` dice en qué versión de MyMouse apareció cada método.

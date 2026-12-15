@@ -1,0 +1,128 @@
+{
+  "description": "Abrir la sesión: initialize, initialized, identidad y permisos (api/README.md, «Conexión»).",
+  "cases": [
+    {
+      "name": "El CLI del usuario abre la sesión y hace ping",
+      "client": "user",
+      "steps": [
+        { "send": { "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "api": 1, "client": { "name": "mymouse", "version": "8.0.0" }, "permissions": ["notify", "actions", "input", "events", "plugins.manage", "network", "inventado"] } } },
+        { "expect": { "jsonrpc": "2.0", "id": 1, "result": { "api": 1, "mymouse": { "version": "8.0.0" }, "lang": "es", "theme": { "id": "universe", "background": ["#0B0D2E", "#1B1446", "#2A0F3D"], "surface": "#22233F", "accent": "#7C8CFF", "text": "#F4F5FA", "dim": "#B9BDD0", "stars": true }, "granted": ["actions", "events", "input", "network", "notify", "plugins.manage"] } } },
+        { "send": { "jsonrpc": "2.0", "method": "initialized" } },
+        { "send": { "jsonrpc": "2.0", "id": 2, "method": "ping" } },
+        { "expect": { "jsonrpc": "2.0", "id": 2, "result": "pong" } }
+      ]
+    },
+    {
+      "name": "Antes de initialize, todo da not_initialized",
+      "client": "user",
+      "steps": [
+        { "send": { "jsonrpc": "2.0", "id": 1, "method": "ping" } },
+        { "expect": { "jsonrpc": "2.0", "id": 1, "error": { "code": -32000, "data": { "code": "not_initialized" } } } }
+      ]
+    },
+    {
+      "name": "Sin la notificación initialized, todavía no se puede llamar a nada",
+      "client": "user",
+      "steps": [
+        { "send": { "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "api": 1, "client": { "name": "mymouse" } } } },
+        { "expect": { "jsonrpc": "2.0", "id": 1, "result": { "api": 1, "mymouse": { "version": "8.0.0" }, "lang": "es", "theme": { "id": "universe", "background": ["#0B0D2E", "#1B1446", "#2A0F3D"], "surface": "#22233F", "accent": "#7C8CFF", "text": "#F4F5FA", "dim": "#B9BDD0", "stars": true }, "granted": [] } } },
+        { "send": { "jsonrpc": "2.0", "id": 2, "method": "status.get" } },
+        { "expect": { "jsonrpc": "2.0", "id": 2, "error": { "code": -32000, "data": { "code": "not_initialized" } } } }
+      ]
+    },
+    {
+      "name": "Una versión de la API que MyMouse no conoce",
+      "client": "user",
+      "steps": [
+        { "send": { "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "api": 2, "client": { "name": "mymouse" } } } },
+        { "expect": { "jsonrpc": "2.0", "id": 1, "error": { "code": -32000, "data": { "code": "unsupported_api", "supported": [1] } } } }
+      ]
+    },
+    {
+      "name": "initialize sin client",
+      "client": "user",
+      "steps": [
+        { "send": { "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "api": 1 } } },
+        { "expect": { "jsonrpc": "2.0", "id": 1, "error": { "code": -32602 } } }
+      ]
+    },
+    {
+      "name": "initialize dos veces",
+      "client": "user",
+      "steps": [
+        { "send": { "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "api": 1, "client": { "name": "mymouse" } } } },
+        { "expectAny": { "id": 1 } },
+        { "send": { "jsonrpc": "2.0", "id": 2, "method": "initialize", "params": { "api": 1, "client": { "name": "mymouse" } } } },
+        { "expect": { "jsonrpc": "2.0", "id": 2, "error": { "code": -32600 } } }
+      ]
+    },
+    {
+      "name": "Un hook se identifica con su token y no puede gestionar plugins",
+      "client": "unknown",
+      "steps": [
+        { "send": { "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "api": 1, "client": { "name": "mi-script" }, "token": "hook-token-1", "permissions": ["notify", "plugins.manage", "toolbox"] } } },
+        { "expect": { "jsonrpc": "2.0", "id": 1, "result": { "api": 1, "mymouse": { "version": "8.0.0" }, "lang": "es", "theme": { "id": "universe", "background": ["#0B0D2E", "#1B1446", "#2A0F3D"], "surface": "#22233F", "accent": "#7C8CFF", "text": "#F4F5FA", "dim": "#B9BDD0", "stars": true }, "granted": ["notify"] } } }
+      ]
+    },
+    {
+      "name": "Una orden de plugin recibe solo lo que declara su manifiesto",
+      "client": "unknown",
+      "steps": [
+        { "send": { "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "api": 1, "client": { "name": "hola" }, "token": "plugin-token-1", "permissions": ["notify", "toolbox", "input"] } } },
+        { "expect": { "jsonrpc": "2.0", "id": 1, "result": { "api": 1, "mymouse": { "version": "8.0.0" }, "lang": "es", "theme": { "id": "universe", "background": ["#0B0D2E", "#1B1446", "#2A0F3D"], "surface": "#22233F", "accent": "#7C8CFF", "text": "#F4F5FA", "dim": "#B9BDD0", "stars": true }, "granted": ["notify", "toolbox"] } } }
+      ]
+    },
+    {
+      "name": "Un token que no existe",
+      "client": "unknown",
+      "steps": [
+        { "send": { "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "api": 1, "client": { "name": "mi-script" }, "token": "no-existe" } } },
+        { "expect": { "jsonrpc": "2.0", "id": 1, "error": { "code": -32000, "data": { "code": "invalid_token" } } } }
+      ]
+    },
+    {
+      "name": "Un programa que MyMouse no puede identificar",
+      "client": "unknown",
+      "steps": [
+        { "send": { "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "api": 1, "client": { "name": "algo" } } } },
+        { "expect": { "jsonrpc": "2.0", "id": 1, "error": { "code": -32000, "data": { "code": "not_allowed" } } } }
+      ]
+    },
+    {
+      "name": "Una app nueva: el usuario la aprueba y no recibe permisos de plugin ni de gestión",
+      "client": "app",
+      "approve": true,
+      "steps": [
+        { "send": { "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "api": 1, "client": { "name": "OBS Helper", "version": "2.1" }, "permissions": ["notify", "actions", "toolbox", "plugins.manage"] } } },
+        { "expect": { "jsonrpc": "2.0", "id": 1, "result": { "api": 1, "mymouse": { "version": "8.0.0" }, "lang": "es", "theme": { "id": "universe", "background": ["#0B0D2E", "#1B1446", "#2A0F3D"], "surface": "#22233F", "accent": "#7C8CFF", "text": "#F4F5FA", "dim": "#B9BDD0", "stars": true }, "granted": ["actions", "notify"] } } },
+        { "calls": ["approve obs-helper | OBS Helper | notify,actions"] },
+        { "send": { "jsonrpc": "2.0", "method": "initialized" } },
+        { "send": { "jsonrpc": "2.0", "id": 2, "method": "app.list" } },
+        { "expect": { "jsonrpc": "2.0", "id": 2, "error": { "code": -32000, "data": { "code": "not_allowed" } } } }
+      ]
+    },
+    {
+      "name": "Una app ya aprobada no vuelve a preguntar",
+      "client": "app",
+      "approved": ["notify", "actions"],
+      "steps": [
+        { "send": { "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "api": 1, "client": { "name": "OBS Helper" }, "permissions": ["notify"] } } },
+        { "expectAny": { "id": 1 } },
+        { "calls": [] }
+      ]
+    },
+    {
+      "name": "Una app aprobada que pide un permiso nuevo vuelve a preguntar",
+      "client": "app",
+      "approved": ["notify"],
+      "approve": false,
+      "steps": [
+        { "send": { "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "api": 1, "client": { "name": "OBS Helper" }, "permissions": ["notify", "input"] } } },
+        { "expect": { "jsonrpc": "2.0", "id": 1, "error": { "code": -32000, "data": { "code": "not_allowed" } } } },
+        { "calls": ["approve obs-helper | OBS Helper | notify,input"] },
+        { "send": { "jsonrpc": "2.0", "id": 2, "method": "ping" } },
+        { "expect": { "jsonrpc": "2.0", "id": 2, "error": { "code": -32000, "data": { "code": "not_initialized" } } } }
+      ]
+    }
+  ]
+}

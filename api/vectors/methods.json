@@ -1,0 +1,132 @@
+{
+  "description": "Los métodos de la versión 1 (api/README.md, «Métodos»). \"open\": true abre la sesión antes de los pasos con todos los permisos que se hacen cumplir (o con \"permissions\", si el caso los da). En \"calls\", lo que la MyMouse de prueba recibió desde el paso anterior.",
+  "cases": [
+    {
+      "name": "status.get",
+      "client": "user",
+      "open": true,
+      "steps": [
+        { "send": { "jsonrpc": "2.0", "id": 1, "method": "status.get" } },
+        { "expect": { "jsonrpc": "2.0", "id": 1, "result": { "mymouse": { "version": "8.0.0" }, "phone": { "connected": true, "transport": "usb", "appVersion": "8.0.0" }, "mode": "trackpad", "paused": false } } }
+      ]
+    },
+    {
+      "name": "theme.get y lang.get",
+      "client": "user",
+      "open": true,
+      "steps": [
+        { "send": { "jsonrpc": "2.0", "id": 1, "method": "theme.get" } },
+        { "expect": { "jsonrpc": "2.0", "id": 1, "result": { "id": "universe", "background": ["#0B0D2E", "#1B1446", "#2A0F3D"], "surface": "#22233F", "accent": "#7C8CFF", "text": "#F4F5FA", "dim": "#B9BDD0", "stars": true } } },
+        { "send": { "jsonrpc": "2.0", "id": 2, "method": "lang.get" } },
+        { "expect": { "jsonrpc": "2.0", "id": 2, "result": { "lang": "es" } } }
+      ]
+    },
+    {
+      "name": "action.list y action.run",
+      "client": "user",
+      "open": true,
+      "steps": [
+        { "send": { "jsonrpc": "2.0", "id": 1, "method": "action.list" } },
+        { "expect": { "jsonrpc": "2.0", "id": 1, "result": { "actions": [ { "id": "shape:circle", "name": "Círculo: Abrir el navegador", "source": "shape" }, { "id": "panel:0", "name": "Captura", "source": "panel" }, { "id": "mymouse:pause", "name": "Pausar / reanudar MyMouse", "source": "mymouse" } ] } } },
+        { "send": { "jsonrpc": "2.0", "id": 2, "method": "action.run", "params": { "id": "shape:circle" } } },
+        { "expect": { "jsonrpc": "2.0", "id": 2, "result": {} } },
+        { "calls": ["run shape:circle | mymouse"] },
+        { "send": { "jsonrpc": "2.0", "id": 3, "method": "action.run", "params": { "id": "shape:nada" } } },
+        { "expect": { "jsonrpc": "2.0", "id": 3, "error": { "code": -32000, "data": { "code": "not_found" } } } },
+        { "send": { "jsonrpc": "2.0", "id": 4, "method": "action.run", "params": { "id": "panel:0" } } },
+        { "expect": { "jsonrpc": "2.0", "id": 4, "error": { "code": -32000, "data": { "code": "failed" } } } },
+        { "send": { "jsonrpc": "2.0", "id": 5, "method": "action.run", "params": {} } },
+        { "expect": { "jsonrpc": "2.0", "id": 5, "error": { "code": -32602 } } }
+      ]
+    },
+    {
+      "name": "notify.show: como mucho 5 cada 10 s",
+      "client": "user",
+      "open": true,
+      "steps": [
+        { "send": { "jsonrpc": "2.0", "id": 1, "method": "notify.show", "params": { "title": "CI", "text": "Build lista" } } },
+        { "expect": { "jsonrpc": "2.0", "id": 1, "result": {} } },
+        { "calls": ["notify mymouse | CI | Build lista"] },
+        { "send": { "jsonrpc": "2.0", "id": 2, "method": "notify.show", "params": { "text": "2" } } },
+        { "expectAny": { "id": 2 } },
+        { "send": { "jsonrpc": "2.0", "id": 3, "method": "notify.show", "params": { "text": "3" } } },
+        { "expectAny": { "id": 3 } },
+        { "send": { "jsonrpc": "2.0", "id": 4, "method": "notify.show", "params": { "text": "4" } } },
+        { "expectAny": { "id": 4 } },
+        { "send": { "jsonrpc": "2.0", "id": 5, "method": "notify.show", "params": { "text": "5" } } },
+        { "expectAny": { "id": 5 } },
+        { "send": { "jsonrpc": "2.0", "id": 6, "method": "notify.show", "params": { "text": "6" } } },
+        { "expect": { "jsonrpc": "2.0", "id": 6, "error": { "code": -32000, "data": { "code": "rate_limited" } } } },
+        { "send": { "jsonrpc": "2.0", "id": 7, "method": "notify.show", "params": { "text": "" } } },
+        { "expect": { "jsonrpc": "2.0", "id": 7, "error": { "code": -32602 } } }
+      ]
+    },
+    {
+      "name": "Ratón y teclado",
+      "client": "user",
+      "open": true,
+      "steps": [
+        { "send": { "jsonrpc": "2.0", "id": 1, "method": "input.move", "params": { "dx": 10, "dy": -5 } } },
+        { "expect": { "jsonrpc": "2.0", "id": 1, "result": {} } },
+        { "send": { "jsonrpc": "2.0", "id": 2, "method": "input.click", "params": { "button": "right" } } },
+        { "expect": { "jsonrpc": "2.0", "id": 2, "result": {} } },
+        { "send": { "jsonrpc": "2.0", "id": 3, "method": "input.click", "params": { "double": true } } },
+        { "expect": { "jsonrpc": "2.0", "id": 3, "result": {} } },
+        { "send": { "jsonrpc": "2.0", "id": 4, "method": "input.scroll", "params": { "v": -3 } } },
+        { "expect": { "jsonrpc": "2.0", "id": 4, "result": {} } },
+        { "send": { "jsonrpc": "2.0", "id": 5, "method": "input.key", "params": { "keys": "ctrl+shift+t" } } },
+        { "expect": { "jsonrpc": "2.0", "id": 5, "result": {} } },
+        { "send": { "jsonrpc": "2.0", "id": 6, "method": "input.text", "params": { "text": "hola ñandú" } } },
+        { "expect": { "jsonrpc": "2.0", "id": 6, "result": {} } },
+        { "calls": ["move 10 -5", "click right 1", "click left 2", "scroll -3 0", "key ctrl+shift+t", "text hola ñandú"] },
+        { "send": { "jsonrpc": "2.0", "id": 7, "method": "input.move", "params": { "dx": 20000, "dy": 0 } } },
+        { "expect": { "jsonrpc": "2.0", "id": 7, "error": { "code": -32602 } } },
+        { "send": { "jsonrpc": "2.0", "id": 8, "method": "input.scroll", "params": {} } },
+        { "expect": { "jsonrpc": "2.0", "id": 8, "error": { "code": -32602 } } },
+        { "send": { "jsonrpc": "2.0", "id": 9, "method": "input.click", "params": { "button": "fourth" } } },
+        { "expect": { "jsonrpc": "2.0", "id": 9, "error": { "code": -32602 } } }
+      ]
+    },
+    {
+      "name": "log.write",
+      "client": "user",
+      "open": true,
+      "steps": [
+        { "send": { "jsonrpc": "2.0", "id": 1, "method": "log.write", "params": { "level": "warn", "text": "Algo raro" } } },
+        { "expect": { "jsonrpc": "2.0", "id": 1, "result": {} } },
+        { "send": { "jsonrpc": "2.0", "id": 2, "method": "log.write", "params": { "text": "Hola" } } },
+        { "expect": { "jsonrpc": "2.0", "id": 2, "result": {} } },
+        { "calls": ["log mymouse | warn | Algo raro", "log mymouse | info | Hola"] },
+        { "send": { "jsonrpc": "2.0", "id": 3, "method": "log.write", "params": { "level": "debug", "text": "x" } } },
+        { "expect": { "jsonrpc": "2.0", "id": 3, "error": { "code": -32602 } } }
+      ]
+    },
+    {
+      "name": "app.list y app.revoke, solo para el usuario",
+      "client": "user",
+      "open": true,
+      "steps": [
+        { "send": { "jsonrpc": "2.0", "id": 1, "method": "app.list" } },
+        { "expect": { "jsonrpc": "2.0", "id": 1, "result": { "apps": [] } } },
+        { "send": { "jsonrpc": "2.0", "id": 2, "method": "app.revoke", "params": { "app": "obs-helper" } } },
+        { "expect": { "jsonrpc": "2.0", "id": 2, "error": { "code": -32000, "data": { "code": "not_found" } } } }
+      ]
+    },
+    {
+      "name": "Sin el permiso, not_allowed",
+      "client": "app",
+      "approved": ["notify"],
+      "open": true,
+      "permissions": ["notify"],
+      "steps": [
+        { "send": { "jsonrpc": "2.0", "id": 1, "method": "action.run", "params": { "id": "shape:circle" } } },
+        { "expect": { "jsonrpc": "2.0", "id": 1, "error": { "code": -32000, "data": { "code": "not_allowed" } } } },
+        { "send": { "jsonrpc": "2.0", "id": 2, "method": "input.move", "params": { "dx": 1, "dy": 1 } } },
+        { "expect": { "jsonrpc": "2.0", "id": 2, "error": { "code": -32000, "data": { "code": "not_allowed" } } } },
+        { "send": { "jsonrpc": "2.0", "id": 3, "method": "status.get" } },
+        { "expectAny": { "id": 3 } },
+        { "calls": [] }
+      ]
+    }
+  ]
+}

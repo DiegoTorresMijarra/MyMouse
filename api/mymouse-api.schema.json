@@ -1,0 +1,1401 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mymouse:api:1",
+  "title": "MyMouse API, versión 1",
+  "description": "La fuente de verdad de la API de MyMouse (docs/spec-v8-plugins-aiverse.md §3.5). JSON-RPC 2.0, un mensaje por línea. x-methods, x-notifications, x-events y x-errors la describen; $defs tiene los esquemas. La guía con ejemplos está en api/README.md y los vectores en api/vectors/.",
+  "x-api": 1,
+  "x-transport": {
+    "format": "JSON-RPC 2.0. Un mensaje JSON por línea, en UTF-8, terminado en \\n y sin saltos dentro. Máximo 1 MiB.",
+    "pipe": "Windows: \\\\.\\pipe\\mymouse-<SID del usuario>, solo para el usuario actual. MYMOUSE_SOCKET la da a los procesos que lanza MyMouse.",
+    "token": "MYMOUSE_TOKEN: un token de un solo uso para hooks y órdenes de plugins; se manda en initialize."
+  },
+  "x-methods": {
+    "initialize": {
+      "summary": "Abre la sesión: versión de la API, quién eres y qué permisos pides. Después, manda la notificación initialized.",
+      "permission": null,
+      "who": "todos",
+      "since": "8.0",
+      "params": {
+        "$ref": "#/$defs/initialize.params"
+      },
+      "result": {
+        "$ref": "#/$defs/initialize.result"
+      },
+      "errors": [
+        "unsupported_api",
+        "not_allowed",
+        "invalid_token"
+      ]
+    },
+    "ping": {
+      "summary": "Comprueba que MyMouse responde.",
+      "permission": null,
+      "who": "todos",
+      "since": "8.0",
+      "params": {
+        "$ref": "#/$defs/ping.params"
+      },
+      "result": {
+        "$ref": "#/$defs/ping.result"
+      },
+      "errors": []
+    },
+    "status.get": {
+      "summary": "Versión de MyMouse, el móvil y el modo.",
+      "permission": null,
+      "who": "todos",
+      "since": "8.0",
+      "params": {
+        "$ref": "#/$defs/status.get.params"
+      },
+      "result": {
+        "$ref": "#/$defs/status.get.result"
+      },
+      "errors": []
+    },
+    "theme.get": {
+      "summary": "El tema actual.",
+      "permission": null,
+      "who": "todos",
+      "since": "8.0",
+      "params": {
+        "$ref": "#/$defs/theme.get.params"
+      },
+      "result": {
+        "$ref": "#/$defs/theme.get.result"
+      },
+      "errors": []
+    },
+    "lang.get": {
+      "summary": "El idioma actual.",
+      "permission": null,
+      "who": "todos",
+      "since": "8.0",
+      "params": {
+        "$ref": "#/$defs/lang.get.params"
+      },
+      "result": {
+        "$ref": "#/$defs/lang.get.result"
+      },
+      "errors": []
+    },
+    "events.subscribe": {
+      "summary": "Empieza a recibir esos eventos como notificaciones event. Se suman a los que ya recibías.",
+      "permission": "events (solo para shape.recognized, gesture.triggered, panel.pressed y action.ran)",
+      "who": "todos",
+      "since": "8.0",
+      "params": {
+        "$ref": "#/$defs/events.subscribe.params"
+      },
+      "result": {
+        "$ref": "#/$defs/events.subscribe.result"
+      },
+      "errors": [
+        "not_allowed"
+      ]
+    },
+    "events.unsubscribe": {
+      "summary": "Deja de recibir esos eventos (todos, sin events).",
+      "permission": null,
+      "who": "todos",
+      "since": "8.0",
+      "params": {
+        "$ref": "#/$defs/events.unsubscribe.params"
+      },
+      "result": {
+        "$ref": "#/$defs/events.unsubscribe.result"
+      },
+      "errors": []
+    },
+    "notify.show": {
+      "summary": "Un aviso de Windows con el nombre del cliente. Como mucho 5 cada 10 s por conexión.",
+      "permission": "notify",
+      "who": "todos",
+      "since": "8.0",
+      "params": {
+        "$ref": "#/$defs/notify.show.params"
+      },
+      "result": {
+        "$ref": "#/$defs/notify.show.result"
+      },
+      "errors": [
+        "not_allowed",
+        "rate_limited"
+      ]
+    },
+    "action.list": {
+      "summary": "Las acciones que se pueden lanzar: formas con acción, botones del panel y las de MyMouse.",
+      "permission": "actions",
+      "who": "todos",
+      "since": "8.0",
+      "params": {
+        "$ref": "#/$defs/action.list.params"
+      },
+      "result": {
+        "$ref": "#/$defs/action.list.result"
+      },
+      "errors": [
+        "not_allowed"
+      ]
+    },
+    "action.run": {
+      "summary": "Lanza una acción por su id (de action.list).",
+      "permission": "actions",
+      "who": "todos",
+      "since": "8.0",
+      "params": {
+        "$ref": "#/$defs/action.run.params"
+      },
+      "result": {
+        "$ref": "#/$defs/action.run.result"
+      },
+      "errors": [
+        "not_allowed",
+        "not_found",
+        "failed",
+        "paused",
+        "phone_not_connected"
+      ]
+    },
+    "input.move": {
+      "summary": "Mueve el ratón en píxeles, relativo a donde está.",
+      "permission": "input",
+      "who": "todos",
+      "since": "8.0",
+      "params": {
+        "$ref": "#/$defs/input.move.params"
+      },
+      "result": {
+        "$ref": "#/$defs/input.move.result"
+      },
+      "errors": [
+        "not_allowed",
+        "paused"
+      ]
+    },
+    "input.click": {
+      "summary": "Hace clic (doble con double).",
+      "permission": "input",
+      "who": "todos",
+      "since": "8.0",
+      "params": {
+        "$ref": "#/$defs/input.click.params"
+      },
+      "result": {
+        "$ref": "#/$defs/input.click.result"
+      },
+      "errors": [
+        "not_allowed",
+        "paused"
+      ]
+    },
+    "input.scroll": {
+      "summary": "Mueve la rueda en pasos. v positivo = arriba; h positivo = derecha.",
+      "permission": "input",
+      "who": "todos",
+      "since": "8.0",
+      "params": {
+        "$ref": "#/$defs/input.scroll.params"
+      },
+      "result": {
+        "$ref": "#/$defs/input.scroll.result"
+      },
+      "errors": [
+        "not_allowed",
+        "paused"
+      ]
+    },
+    "input.key": {
+      "summary": "Pulsa teclas con la sintaxis de las acciones de MyMouse: ctrl+shift+t, o varias con comas (ctrl+k, ctrl+s).",
+      "permission": "input",
+      "who": "todos",
+      "since": "8.0",
+      "params": {
+        "$ref": "#/$defs/input.key.params"
+      },
+      "result": {
+        "$ref": "#/$defs/input.key.result"
+      },
+      "errors": [
+        "not_allowed",
+        "paused",
+        "failed"
+      ]
+    },
+    "input.text": {
+      "summary": "Escribe un texto.",
+      "permission": "input",
+      "who": "todos",
+      "since": "8.0",
+      "params": {
+        "$ref": "#/$defs/input.text.params"
+      },
+      "result": {
+        "$ref": "#/$defs/input.text.result"
+      },
+      "errors": [
+        "not_allowed",
+        "paused",
+        "failed"
+      ]
+    },
+    "log.write": {
+      "summary": "Una línea en el log de MyMouse, con el nombre del cliente.",
+      "permission": null,
+      "who": "todos",
+      "since": "8.0",
+      "params": {
+        "$ref": "#/$defs/log.write.params"
+      },
+      "result": {
+        "$ref": "#/$defs/log.write.result"
+      },
+      "errors": []
+    },
+    "app.list": {
+      "summary": "Las apps aprobadas.",
+      "permission": "plugins.manage",
+      "who": "solo el usuario (CLI)",
+      "since": "8.0",
+      "params": {
+        "$ref": "#/$defs/app.list.params"
+      },
+      "result": {
+        "$ref": "#/$defs/app.list.result"
+      },
+      "errors": [
+        "not_allowed"
+      ]
+    },
+    "app.revoke": {
+      "summary": "Quita la aprobación de una app, por su ruta o su nombre. La próxima vez se vuelve a preguntar.",
+      "permission": "plugins.manage",
+      "who": "solo el usuario (CLI)",
+      "since": "8.0",
+      "params": {
+        "$ref": "#/$defs/app.revoke.params"
+      },
+      "result": {
+        "$ref": "#/$defs/app.revoke.result"
+      },
+      "errors": [
+        "not_allowed",
+        "not_found"
+      ]
+    }
+  },
+  "x-notifications": {
+    "toMyMouse": {
+      "initialized": {
+        "summary": "Tras la respuesta de initialize. Hasta entonces, cualquier otro método da not_initialized.",
+        "params": {
+          "$ref": "#/$defs/NoParams"
+        }
+      }
+    },
+    "toClient": {
+      "event": {
+        "summary": "Un evento al que te suscribiste.",
+        "params": {
+          "$ref": "#/$defs/Event"
+        }
+      },
+      "events.lost": {
+        "summary": "No leías los eventos a tiempo: se te cerró la suscripción. Vuelve a suscribirte.",
+        "params": {
+          "$ref": "#/$defs/Empty"
+        }
+      }
+    }
+  },
+  "x-events": {
+    "phone.connected": {
+      "summary": "Se conectó el móvil por cable.",
+      "permission": null,
+      "data": {
+        "$ref": "#/$defs/event.phone.connected.data"
+      }
+    },
+    "phone.disconnected": {
+      "summary": "Se desconectó el móvil.",
+      "permission": null,
+      "data": {
+        "$ref": "#/$defs/event.phone.disconnected.data"
+      }
+    },
+    "mode.changed": {
+      "summary": "El móvil pasó a modo teclado o volvió al trackpad.",
+      "permission": null,
+      "data": {
+        "$ref": "#/$defs/event.mode.changed.data"
+      }
+    },
+    "shape.recognized": {
+      "summary": "El móvil reconoció una forma. action y help solo si tiene acción.",
+      "permission": "events",
+      "data": {
+        "$ref": "#/$defs/event.shape.recognized.data"
+      }
+    },
+    "gesture.triggered": {
+      "summary": "Un gesto de 3 dedos.",
+      "permission": "events",
+      "data": {
+        "$ref": "#/$defs/event.gesture.triggered.data"
+      }
+    },
+    "panel.pressed": {
+      "summary": "Se pulsó un botón del panel de widgets.",
+      "permission": "events",
+      "data": {
+        "$ref": "#/$defs/event.panel.pressed.data"
+      }
+    },
+    "action.ran": {
+      "summary": "Alguien lanzó una acción con action.run.",
+      "permission": "events",
+      "data": {
+        "$ref": "#/$defs/event.action.ran.data"
+      }
+    },
+    "theme.changed": {
+      "summary": "El usuario cambió el tema.",
+      "permission": null,
+      "data": {
+        "$ref": "#/$defs/event.theme.changed.data"
+      }
+    },
+    "lang.changed": {
+      "summary": "Cambió el idioma.",
+      "permission": null,
+      "data": {
+        "$ref": "#/$defs/event.lang.changed.data"
+      }
+    },
+    "mymouse.started": {
+      "summary": "MyMouse arrancó (lo ven los hooks; un cliente aún no estaba conectado).",
+      "permission": null,
+      "data": {
+        "$ref": "#/$defs/event.mymouse.started.data"
+      }
+    },
+    "mymouse.stopping": {
+      "summary": "MyMouse se va a cerrar.",
+      "permission": null,
+      "data": {
+        "$ref": "#/$defs/event.mymouse.stopping.data"
+      }
+    }
+  },
+  "x-errors": {
+    "jsonrpc": {
+      "-32700": "El mensaje no es JSON.",
+      "-32600": "No es JSON-RPC válido (o pasa de 1 MiB, o se repite initialize).",
+      "-32601": "El método no existe.",
+      "-32602": "Parámetros que faltan o están mal; message dice cuál.",
+      "-32603": "Error interno de MyMouse."
+    },
+    "mymouse": {
+      "code": -32000,
+      "data.code": {
+        "not_initialized": "Falta initialize o initialized.",
+        "unsupported_api": "MyMouse no conoce esa versión de la API; data.supported dice las que sí.",
+        "not_allowed": "Falta el permiso, o el usuario no aprobó la app.",
+        "not_found": "La acción o la app no existen.",
+        "phone_not_connected": "Hace falta el móvil conectado por cable.",
+        "paused": "MyMouse está en pausa.",
+        "rate_limited": "Demasiadas llamadas seguidas.",
+        "invalid_token": "El token no existe, ya se usó o caducó.",
+        "failed": "La acción falló; message dice por qué."
+      }
+    }
+  },
+  "$defs": {
+    "Id": {
+      "description": "El id de una petición: texto o número. La respuesta lo repite tal cual.",
+      "type": [
+        "string",
+        "number"
+      ]
+    },
+    "Color": {
+      "type": "string",
+      "pattern": "^#[0-9A-F]{6}$"
+    },
+    "Lang": {
+      "enum": [
+        "es",
+        "en"
+      ]
+    },
+    "Permission": {
+      "description": "Un permiso (§«Permisos» de api/README.md). Los desconocidos se ignoran.",
+      "anyOf": [
+        {
+          "enum": [
+            "notify",
+            "actions",
+            "input",
+            "events",
+            "toolbox",
+            "pages",
+            "plugins.manage",
+            "agents.hooks",
+            "network"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^files\\.(read|write):.+$"
+        }
+      ]
+    },
+    "EventName": {
+      "enum": [
+        "phone.connected",
+        "phone.disconnected",
+        "mode.changed",
+        "shape.recognized",
+        "gesture.triggered",
+        "panel.pressed",
+        "action.ran",
+        "theme.changed",
+        "lang.changed",
+        "mymouse.started",
+        "mymouse.stopping"
+      ]
+    },
+    "ErrorCode": {
+      "enum": [
+        "not_initialized",
+        "unsupported_api",
+        "not_allowed",
+        "not_found",
+        "phone_not_connected",
+        "paused",
+        "rate_limited",
+        "invalid_token",
+        "failed"
+      ]
+    },
+    "Theme": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "background": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Color"
+          },
+          "minItems": 1,
+          "maxItems": 3
+        },
+        "surface": {
+          "$ref": "#/$defs/Color"
+        },
+        "accent": {
+          "$ref": "#/$defs/Color"
+        },
+        "text": {
+          "$ref": "#/$defs/Color"
+        },
+        "dim": {
+          "$ref": "#/$defs/Color"
+        },
+        "stars": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "background",
+        "surface",
+        "accent",
+        "text",
+        "dim",
+        "stars"
+      ],
+      "additionalProperties": false
+    },
+    "Empty": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false,
+      "description": "Resultado sin datos: {}."
+    },
+    "NoParams": {
+      "description": "Sin parámetros: se puede omitir params o mandar {}.",
+      "type": "object"
+    },
+    "Request": {
+      "type": "object",
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "method": {
+          "type": "string",
+          "minLength": 1
+        },
+        "params": {
+          "type": [
+            "object",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "additionalProperties": true
+    },
+    "Notification": {
+      "type": "object",
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "method": {
+          "type": "string",
+          "minLength": 1
+        },
+        "params": {
+          "type": [
+            "object",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "method"
+      ],
+      "additionalProperties": true,
+      "not": {
+        "required": [
+          "id"
+        ]
+      }
+    },
+    "ErrorObject": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "integer"
+        },
+        "message": {
+          "type": "string"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "$ref": "#/$defs/ErrorCode"
+            },
+            "supported": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "additionalProperties": false
+    },
+    "Response": {
+      "type": "object",
+      "required": [
+        "jsonrpc",
+        "id"
+      ],
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "jsonrpc": {},
+            "id": {},
+            "result": {}
+          },
+          "required": [
+            "result"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "jsonrpc": {},
+            "id": {},
+            "error": {
+              "$ref": "#/$defs/ErrorObject"
+            }
+          },
+          "required": [
+            "error"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "initialize.params": {
+      "type": "object",
+      "properties": {
+        "api": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "client": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            },
+            "version": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "additionalProperties": true
+        },
+        "token": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "permissions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "maxItems": 50
+        }
+      },
+      "required": [
+        "api",
+        "client"
+      ],
+      "additionalProperties": true
+    },
+    "initialize.result": {
+      "type": "object",
+      "properties": {
+        "api": {
+          "const": 1
+        },
+        "mymouse": {
+          "type": "object",
+          "properties": {
+            "version": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            }
+          },
+          "required": [
+            "version"
+          ],
+          "additionalProperties": false
+        },
+        "lang": {
+          "$ref": "#/$defs/Lang"
+        },
+        "theme": {
+          "$ref": "#/$defs/Theme"
+        },
+        "granted": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Permission"
+          }
+        }
+      },
+      "required": [
+        "api",
+        "mymouse",
+        "lang",
+        "theme",
+        "granted"
+      ],
+      "additionalProperties": false
+    },
+    "ping.params": {
+      "$ref": "#/$defs/NoParams"
+    },
+    "ping.result": {
+      "const": "pong"
+    },
+    "status.get.params": {
+      "$ref": "#/$defs/NoParams"
+    },
+    "status.get.result": {
+      "type": "object",
+      "properties": {
+        "mymouse": {
+          "type": "object",
+          "properties": {
+            "version": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            }
+          },
+          "required": [
+            "version"
+          ],
+          "additionalProperties": false
+        },
+        "phone": {
+          "type": "object",
+          "properties": {
+            "connected": {
+              "type": "boolean"
+            },
+            "transport": {
+              "enum": [
+                "usb"
+              ]
+            },
+            "appVersion": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            }
+          },
+          "required": [
+            "connected"
+          ],
+          "additionalProperties": false
+        },
+        "mode": {
+          "enum": [
+            "trackpad",
+            "keyboard"
+          ]
+        },
+        "paused": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "mymouse",
+        "phone",
+        "mode",
+        "paused"
+      ],
+      "additionalProperties": false
+    },
+    "theme.get.params": {
+      "$ref": "#/$defs/NoParams"
+    },
+    "theme.get.result": {
+      "$ref": "#/$defs/Theme"
+    },
+    "lang.get.params": {
+      "$ref": "#/$defs/NoParams"
+    },
+    "lang.get.result": {
+      "type": "object",
+      "properties": {
+        "lang": {
+          "$ref": "#/$defs/Lang"
+        }
+      },
+      "required": [
+        "lang"
+      ],
+      "additionalProperties": false
+    },
+    "events.subscribe.params": {
+      "type": "object",
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EventName"
+          },
+          "minItems": 1,
+          "maxItems": 50
+        }
+      },
+      "required": [
+        "events"
+      ],
+      "additionalProperties": true
+    },
+    "events.subscribe.result": {
+      "type": "object",
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EventName"
+          }
+        }
+      },
+      "required": [
+        "events"
+      ],
+      "additionalProperties": false
+    },
+    "events.unsubscribe.params": {
+      "type": "object",
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EventName"
+          },
+          "maxItems": 50
+        }
+      },
+      "additionalProperties": true
+    },
+    "events.unsubscribe.result": {
+      "type": "object",
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EventName"
+          }
+        }
+      },
+      "required": [
+        "events"
+      ],
+      "additionalProperties": false
+    },
+    "notify.show.params": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": true
+    },
+    "notify.show.result": {
+      "$ref": "#/$defs/Empty"
+    },
+    "action.list.params": {
+      "$ref": "#/$defs/NoParams"
+    },
+    "action.list.result": {
+      "type": "object",
+      "properties": {
+        "actions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "source": {
+                "enum": [
+                  "shape",
+                  "panel",
+                  "mymouse",
+                  "plugin"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "source"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "actions"
+      ],
+      "additionalProperties": false
+    },
+    "action.run.params": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": true
+    },
+    "action.run.result": {
+      "$ref": "#/$defs/Empty"
+    },
+    "input.move.params": {
+      "type": "object",
+      "properties": {
+        "dx": {
+          "type": "integer",
+          "minimum": -10000,
+          "maximum": 10000
+        },
+        "dy": {
+          "type": "integer",
+          "minimum": -10000,
+          "maximum": 10000
+        }
+      },
+      "required": [
+        "dx",
+        "dy"
+      ],
+      "additionalProperties": true
+    },
+    "input.move.result": {
+      "$ref": "#/$defs/Empty"
+    },
+    "input.click.params": {
+      "type": "object",
+      "properties": {
+        "button": {
+          "enum": [
+            "left",
+            "right",
+            "middle"
+          ]
+        },
+        "double": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": true
+    },
+    "input.click.result": {
+      "$ref": "#/$defs/Empty"
+    },
+    "input.scroll.params": {
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "integer",
+          "minimum": -50,
+          "maximum": 50
+        },
+        "h": {
+          "type": "integer",
+          "minimum": -50,
+          "maximum": 50
+        }
+      },
+      "additionalProperties": true,
+      "anyOf": [
+        {
+          "required": [
+            "v"
+          ]
+        },
+        {
+          "required": [
+            "h"
+          ]
+        }
+      ]
+    },
+    "input.scroll.result": {
+      "$ref": "#/$defs/Empty"
+    },
+    "input.key.params": {
+      "type": "object",
+      "properties": {
+        "keys": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "keys"
+      ],
+      "additionalProperties": true
+    },
+    "input.key.result": {
+      "$ref": "#/$defs/Empty"
+    },
+    "input.text.params": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": true
+    },
+    "input.text.result": {
+      "$ref": "#/$defs/Empty"
+    },
+    "log.write.params": {
+      "type": "object",
+      "properties": {
+        "level": {
+          "enum": [
+            "info",
+            "warn",
+            "error"
+          ]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": true
+    },
+    "log.write.result": {
+      "$ref": "#/$defs/Empty"
+    },
+    "app.list.params": {
+      "$ref": "#/$defs/NoParams"
+    },
+    "app.list.result": {
+      "type": "object",
+      "properties": {
+        "apps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "permissions": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/Permission"
+                }
+              },
+              "approvedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "name",
+              "path",
+              "sha256",
+              "permissions",
+              "approvedAt"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "apps"
+      ],
+      "additionalProperties": false
+    },
+    "app.revoke.params": {
+      "type": "object",
+      "properties": {
+        "app": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        }
+      },
+      "required": [
+        "app"
+      ],
+      "additionalProperties": true
+    },
+    "app.revoke.result": {
+      "type": "object",
+      "properties": {
+        "removed": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "removed"
+      ],
+      "additionalProperties": false
+    },
+    "event.phone.connected.data": {
+      "type": "object",
+      "properties": {
+        "transport": {
+          "enum": [
+            "usb"
+          ]
+        },
+        "appVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "transport"
+      ],
+      "additionalProperties": false
+    },
+    "event.phone.disconnected.data": {
+      "type": "object",
+      "properties": {
+        "transport": {
+          "enum": [
+            "usb"
+          ]
+        }
+      },
+      "required": [
+        "transport"
+      ],
+      "additionalProperties": false
+    },
+    "event.mode.changed.data": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "enum": [
+            "trackpad",
+            "keyboard"
+          ]
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "additionalProperties": false
+    },
+    "event.shape.recognized.data": {
+      "type": "object",
+      "properties": {
+        "shape": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "executed",
+            "unassigned",
+            "error"
+          ]
+        },
+        "action": {
+          "type": "string",
+          "minLength": 1
+        },
+        "help": {
+          "type": "string",
+          "minLength": 0
+        }
+      },
+      "required": [
+        "shape",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "event.gesture.triggered.data": {
+      "type": "object",
+      "properties": {
+        "gesture": {
+          "enum": [
+            "task_view",
+            "show_desktop",
+            "app_switch"
+          ]
+        }
+      },
+      "required": [
+        "gesture"
+      ],
+      "additionalProperties": false
+    },
+    "event.panel.pressed.data": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string",
+          "minLength": 0
+        },
+        "status": {
+          "enum": [
+            "executed",
+            "unassigned",
+            "error"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "event.action.ran.data": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "by": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "id",
+        "by"
+      ],
+      "additionalProperties": false
+    },
+    "event.theme.changed.data": {
+      "type": "object",
+      "properties": {
+        "theme": {
+          "$ref": "#/$defs/Theme"
+        }
+      },
+      "required": [
+        "theme"
+      ],
+      "additionalProperties": false
+    },
+    "event.lang.changed.data": {
+      "type": "object",
+      "properties": {
+        "lang": {
+          "$ref": "#/$defs/Lang"
+        }
+      },
+      "required": [
+        "lang"
+      ],
+      "additionalProperties": false
+    },
+    "event.mymouse.started.data": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "event.mymouse.stopping.data": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "Event": {
+      "type": "object",
+      "properties": {
+        "event": {
+          "$ref": "#/$defs/EventName"
+        },
+        "time": {
+          "type": "integer",
+          "description": "Milisegundos desde 1970, UTC."
+        },
+        "data": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "event",
+        "time",
+        "data"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

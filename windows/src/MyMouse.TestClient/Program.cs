@@ -8,6 +8,11 @@ using MyMouse.Protocol;
 // y prueba un toque en un widget inexistente. Abre y cierra la toolbox, simula el gesto en vivo (trazo en espiral sin reconocer) y envía una forma propia
 // de prueba ("custom:test-client"). Con --formas se queda 60 s contestando a los SHAPE_ADD y SHAPE_DELETE que mande el PC
 // (para probar "+ Nueva forma" en el editor sin el móvil).
+// Con "api [id de acción]" prueba la API de MyMouse como una app externa (ApiDemo.cs).
+
+// Con "api" hace de app externa contra la API de MyMouse (ApiDemo.cs).
+if (args.FirstOrDefault() == "api")
+    return await MyMouse.TestClient.ApiDemo.RunAsync(args[1..]);
 
 var port = args.FirstOrDefault(a => int.TryParse(a, out _)) is { } p ? int.Parse(p) : ProtocolInfo.DefaultPort;
 var waitForShapes = args.Contains("--formas");

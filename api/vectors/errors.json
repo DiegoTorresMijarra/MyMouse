@@ -1,0 +1,94 @@
+{
+  "description": "Mensajes mal formados y casos de JSON-RPC 2.0 (api/README.md, «Formato» y «Errores»). Las sesiones empiezan ya abiertas por el usuario cuando el caso dice \"open\": true.",
+  "cases": [
+    {
+      "name": "No es JSON",
+      "client": "user",
+      "steps": [
+        { "sendRaw": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": " },
+        { "expect": { "jsonrpc": "2.0", "id": null, "error": { "code": -32700 } } }
+      ]
+    },
+    {
+      "name": "Los lotes no se admiten",
+      "client": "user",
+      "steps": [
+        { "sendRaw": "[{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"ping\"}]" },
+        { "expect": { "jsonrpc": "2.0", "id": null, "error": { "code": -32600 } } }
+      ]
+    },
+    {
+      "name": "Sin jsonrpc: se responde con su id",
+      "client": "user",
+      "steps": [
+        { "send": { "id": 3, "method": "ping" } },
+        { "expect": { "jsonrpc": "2.0", "id": 3, "error": { "code": -32600 } } }
+      ]
+    },
+    {
+      "name": "Un id que no es texto ni número",
+      "client": "user",
+      "steps": [
+        { "send": { "jsonrpc": "2.0", "id": { "a": 1 }, "method": "ping" } },
+        { "expect": { "jsonrpc": "2.0", "id": null, "error": { "code": -32600 } } }
+      ]
+    },
+    {
+      "name": "El id puede ser texto y vuelve igual",
+      "client": "user",
+      "open": true,
+      "steps": [
+        { "send": { "jsonrpc": "2.0", "id": "a-1", "method": "ping" } },
+        { "expect": { "jsonrpc": "2.0", "id": "a-1", "result": "pong" } }
+      ]
+    },
+    {
+      "name": "Un método que no existe",
+      "client": "user",
+      "open": true,
+      "steps": [
+        { "send": { "jsonrpc": "2.0", "id": 1, "method": "foo.bar" } },
+        { "expect": { "jsonrpc": "2.0", "id": 1, "error": { "code": -32601 } } }
+      ]
+    },
+    {
+      "name": "Los parámetros tienen que ser un objeto",
+      "client": "user",
+      "open": true,
+      "steps": [
+        { "send": { "jsonrpc": "2.0", "id": 1, "method": "ping", "params": [] } },
+        { "expect": { "jsonrpc": "2.0", "id": 1, "error": { "code": -32602 } } }
+      ]
+    },
+    {
+      "name": "Una notificación no tiene respuesta, ni aunque falle",
+      "client": "user",
+      "open": true,
+      "steps": [
+        { "send": { "jsonrpc": "2.0", "method": "ping" } },
+        { "send": { "jsonrpc": "2.0", "method": "foo.bar" } },
+        { "send": { "jsonrpc": "2.0", "id": 9, "method": "ping" } },
+        { "expect": { "jsonrpc": "2.0", "id": 9, "result": "pong" } }
+      ]
+    },
+    {
+      "name": "Una respuesta del cliente se ignora",
+      "client": "user",
+      "open": true,
+      "steps": [
+        { "send": { "jsonrpc": "2.0", "id": 5, "result": {} } },
+        { "send": { "jsonrpc": "2.0", "id": 6, "method": "ping" } },
+        { "expect": { "jsonrpc": "2.0", "id": 6, "result": "pong" } }
+      ]
+    },
+    {
+      "name": "Los campos desconocidos se ignoran",
+      "client": "user",
+      "open": true,
+      "steps": [
+        { "send": { "jsonrpc": "2.0", "id": 1, "method": "lang.get", "params": { "futuro": true }, "extra": 1 } },
+        { "expect": { "jsonrpc": "2.0", "id": 1, "result": { "lang": "es" } } }
+      ]
+    }
+  ]
+}

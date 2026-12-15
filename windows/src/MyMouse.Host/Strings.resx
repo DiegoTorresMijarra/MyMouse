@@ -47,6 +47,27 @@
   <data name="ae_text_hint" xml:space="preserve"><value>Text to type (Enter = new line)</value></data>
   <data name="ae_type_by_hand" xml:space="preserve"><value>Type by hand</value></data>
   <data name="ae_type_shortcut_hint" xml:space="preserve"><value>Type the shortcut, e.g. Ctrl+Shift+T</value></data>
+  <data name="api_allow" xml:space="preserve"><value>Allow</value></data>
+  <data name="api_app_body" xml:space="preserve"><value>Program: {0}
+Path: {1}
+Signature: not checked
+
+It asks for:
+{2}
+
+If you allow it, it will not ask again until the program changes or asks for more. To remove it: mymouse app revoke {3}</value></data>
+  <data name="api_app_input" xml:space="preserve"><value>It will be able to control the mouse and keyboard.</value></data>
+  <data name="api_app_nothing" xml:space="preserve"><value>• Only to talk to MyMouse (status, theme, log)</value></data>
+  <data name="api_app_title" xml:space="preserve"><value>{0} wants to control MyMouse</value></data>
+  <data name="api_not_now" xml:space="preserve"><value>Not now</value></data>
+  <data name="api_perm_actions" xml:space="preserve"><value>• See and run your actions (shapes, panel buttons)</value></data>
+  <data name="api_perm_agents" xml:space="preserve"><value>• Installs hooks in coding agents (it says so; MyMouse cannot prevent it)</value></data>
+  <data name="api_perm_events" xml:space="preserve"><value>• Know which shapes, gestures and buttons you use</value></data>
+  <data name="api_perm_files_read" xml:space="preserve"><value>• Reads files in {0} (it says so; MyMouse cannot prevent it)</value></data>
+  <data name="api_perm_files_write" xml:space="preserve"><value>• Writes files in {0} (it says so; MyMouse cannot prevent it)</value></data>
+  <data name="api_perm_input" xml:space="preserve"><value>• Move the mouse and press keys</value></data>
+  <data name="api_perm_network" xml:space="preserve"><value>• Connects to the internet (it says so; MyMouse cannot prevent it)</value></data>
+  <data name="api_perm_notify" xml:space="preserve"><value>• Show Windows notifications</value></data>
   <data name="assign" xml:space="preserve"><value>Assign</value></data>
   <data name="assigned" xml:space="preserve"><value>Assigned</value></data>
   <data name="auto" xml:space="preserve"><value>Auto</value></data>

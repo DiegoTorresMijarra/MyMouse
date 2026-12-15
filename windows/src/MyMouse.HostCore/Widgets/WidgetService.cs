@@ -30,6 +30,9 @@ public sealed class WidgetService : IWidgetService, IDisposable
     /// <summary>Un widget ha fallado al ejecutarse: qué widget y por qué.</summary>
     public event Action<string, Exception>? Failed;
 
+    /// <summary>Se pulsó un botón del panel: su posición, su texto y cómo fue (para el evento <c>panel.pressed</c> de la API).</summary>
+    public event Action<byte, string, GestureStatus>? Pressed;
+
     public WidgetService(IActionExecutor executor, IVolumeController volume, IMediaController media, TimeProvider? time = null)
     {
         _executor = executor;
@@ -105,11 +108,13 @@ public sealed class WidgetService : IWidgetService, IDisposable
         try
         {
             _executor.Execute(button.Action);
+            Pressed?.Invoke(id, button.Label, GestureStatus.Executed);
             return GestureStatus.Executed;
         }
         catch (Exception ex)
         {
             Failed?.Invoke(button.Label, ex);
+            Pressed?.Invoke(id, button.Label, GestureStatus.Error);
             return GestureStatus.Error;
         }
     }

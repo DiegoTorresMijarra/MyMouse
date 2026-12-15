@@ -1,0 +1,36 @@
+{
+  "description": "La MyMouse de prueba contra la que se reproducen los vectores (api/README.md, «Vectores»). No es la configuración real: son datos fijos para que las respuestas se puedan comparar.",
+  "time": 1797336000000,
+  "status": {
+    "version": "8.0.0",
+    "phone": { "connected": true, "transport": "usb", "appVersion": "8.0.0" },
+    "mode": "trackpad",
+    "paused": false
+  },
+  "lang": "es",
+  "theme": {
+    "id": "universe",
+    "background": ["#0B0D2E", "#1B1446", "#2A0F3D"],
+    "surface": "#22233F",
+    "accent": "#7C8CFF",
+    "text": "#F4F5FA",
+    "dim": "#B9BDD0",
+    "stars": true
+  },
+  "actions": [
+    { "id": "shape:circle", "name": "Círculo: Abrir el navegador", "source": "shape" },
+    { "id": "panel:0", "name": "Captura", "source": "panel" },
+    { "id": "mymouse:pause", "name": "Pausar / reanudar MyMouse", "source": "mymouse" }
+  ],
+  "failingActions": ["panel:0"],
+  "clients": {
+    "user": { "exe": "C:\\Program Files\\MyMouse\\mymouse.exe" },
+    "app": { "exe": "C:\\Tools\\obs-helper.exe", "sha256": "3f8a1c2e9b7d4f6a0c5e8b1d2f4a6c8e0b2d4f6a8c0e2b4d6f8a0c2e4b6d8f0a" },
+    "unknown": { "exe": null }
+  },
+  "userCli": "C:\\Program Files\\MyMouse\\mymouse.exe",
+  "tokens": {
+    "hook-token-1": { "kind": "hook", "name": "hook: mymouse.started" },
+    "plugin-token-1": { "kind": "plugin", "name": "hola", "permissions": ["notify", "toolbox"] }
+  }
+}

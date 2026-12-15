@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- La API de MyMouse (api/README.md, docs/spec-v8-plugins-aiverse.md §2–§3): JSON-RPC 2.0 por la tubería del usuario.
+       Lógica pura, sin WPF: la usan MyMouse para Windows, el CLI y los tests. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- El esquema es la fuente de verdad (§3.5): va dentro del ensamblado para "mymouse api schema". -->
+    <EmbeddedResource Include="..\..\..\api\mymouse-api.schema.json" LogicalName="MyMouse.Api.schema.json" />
+  </ItemGroup>
+</Project>
