@@ -1,173 +1,369 @@
-# MyMouse — v8: plugins y primer plugin, AiVerse
+# MyMouse — v8: API, CLI, hooks, plugins y AiVerse
 
-> Base: la [v7.8](spec-v7.8-paridad-bt-usb.md) y el [protocolo](../protocol/PROTOCOL.md).
+> Base: la [v7.9](releases/v7.9.md), el [protocolo móvil ↔ PC](../protocol/PROTOCOL.md) y la [investigación](investigacion-plugins.md) con las decisiones de la entrevista (§8 de ese documento).
 >
 > Seguimiento: Notion (TheCoop), proyecto MyMouse, tarea COOP-26.
 >
-> Estado: **revisada con Diego** (15-12-2026). Recoge lo que pide la tarea («Qué hay que definir») y da una respuesta para cada punto. Lo decidido por Diego, en la tarea o al revisar esta spec, se marca *(Diego)*; lo marcado con *(decisión)* se propuso sin él y queda como está mientras no diga lo contrario. Lo que falta comprobar está en §9.
->
-> En la app se llaman **plugins**, en los dos idiomas *(Diego)*.
+> Estado: **rehecha el 15-12-2026** con las decisiones de Diego en la entrevista. Sustituye a la primera versión de esta spec (revisada el mismo día) y al contrato provisional `plugins/PLUGINS.md`. Lo decidido por Diego se marca *(Diego)*. Lo marcado con *(decisión)* se propuso sin él y queda así mientras no diga lo contrario. Pendiente de que Diego revise los *(decisión)*. Lo que falta comprobar está en §14.
 
 ## 0. Objetivo
-Que MyMouse para Windows pueda cargar **plugins**: piezas que añaden funciones sin tocar la app, que cualquiera puede escribir, incluso para uso propio. El primero es **AiVerse**: un panel con las sesiones de los agentes de código (sesiones, subagentes, contexto y consumo) para tener siempre a la vista.
+*(Diego)* «Ir a por todas desde el inicio»: dejar una **base sólida para que otras aplicaciones se integren con MyMouse**, no solo un sistema de plugins. El modelo es **Stream Deck**: plugins en procesos aparte, una API común y páginas HTML que pinta la app. De **herdr** se toman tres ideas: el CLI es la API, un esquema publicado y órdenes declaradas en el manifiesto.
 
-*(Diego)* AiVerse incluye las dos partes: primero la pantalla en Windows, después la del móvil, con las vistas del concepto (Monitor, Totales, Historial y Perfil).
+El primer plugin sigue siendo **AiVerse**: un panel con las sesiones de los agentes de código (sesiones, subagentes, contexto y consumo), primero en Windows y después en el móvil.
 
-**Fuera de la v8:** tienda de plugins, actualizaciones automáticas de plugins, plugins que solo vivan en el móvil, plugins por Bluetooth (§5.3) y responder a las sesiones desde AiVerse (el concepto lo deja para más adelante).
+**Fuera de la v8:**
+- tienda de plugins y actualizaciones automáticas;
+- SDK oficiales: quedan como idea sin versión *(Diego)*;
+- plugins que solo vivan en el móvil, y plugins por Bluetooth;
+- responder a las sesiones desde AiVerse;
+- MyMouse para macOS o Linux. La API se diseña sin depender de Windows, pero solo se implementa Windows *(Diego)*.
 
-## 1. Qué es un plugin
-Una **carpeta** con un manifiesto `plugin.json` y un **ejecutable propio**. MyMouse lo arranca como un proceso aparte y habla con él por una tubería local (§3) *(decisión)*.
+## 1. Cómo encaja todo
+Hay **una sola API** (§3), en JSON-RPC 2.0, y varias formas de usarla:
 
-| Opción | A favor | En contra |
+```
+                ┌──────────────── MyMouse para Windows ────────────────┐
+  CLI mymouse ─►│ tubería del usuario  ┐                               │
+  hooks ───────►│                      ├─► API (JSON-RPC 2.0) ─► acciones, ratón, teclado,
+  apps externas►│                      │                            toolbox, avisos, temas, eventos
+  servidor MCP ►│ (mymouse mcp)        ┘                               │
+  servicios de ►│ WebSocket local con token por plugin                 │
+  plugins       │                                                      │
+  páginas HTML ◄┤ WebView2 en el PC · 127.0.0.1:47801 en el móvil      │
+                └──────────────────────────────────────────────────────┘
+```
+
+| Forma | Quién empieza | Transporte | Para qué | Versión |
+|---|---|---|---|---|
+| **CLI `mymouse`** | El usuario o un script | Tubería del usuario | Decirle algo a MyMouse o preguntarle | v8.0 |
+| **Hooks** | MyMouse, cuando pasa algo | Lanza un comando; el comando vuelve por la tubería si quiere | Reaccionar a formas, gestos, botones y eventos | v8.0 |
+| **Apps externas** | Otra aplicación | Tubería del usuario, aprobada una vez | Integrar otra app con MyMouse | v8.0 |
+| **Plugins** | MyMouse (servicio) o una acción (órdenes) | WebSocket local (servicio) y tubería (órdenes) | Ventana, tarjeta, páginas, acciones propias | v8.1 |
+| **Servidor MCP** | Un agente de código | stdio (`mymouse mcp`) → tubería | Que un agente use MyMouse | v8.2 |
+
+## 2. Transporte e identidad
+### 2.1. Formato
+- **JSON-RPC 2.0** *(Diego)*: peticiones (`id`, `method`, `params`) con respuesta (`result` o `error`), y notificaciones sin `id`.
+- **Un mensaje por línea**, en UTF-8 y terminado en `\n`, sin saltos dentro, como la entrada y salida de MCP *(Diego)*. En el WebSocket, **un mensaje por trama de texto**.
+- Máximo **1 MiB** por mensaje *(decisión)*.
+- Los campos que no se conocen se ignoran. Un método que no se conoce responde `-32601`.
+
+### 2.2. La tubería del usuario
+*(Diego)* Es para el CLI, los hooks, las apps externas y las órdenes de los plugins.
+- **Nombre:** `\\.\pipe\mymouse-<SID del usuario>` *(decisión)*. Sus permisos de Windows (ACL) solo dejan entrar al usuario actual. En otros sistemas sería un socket Unix en el directorio de ejecución del usuario, con el mismo protocolo.
+- **Variable de entorno:** MyMouse pone `MYMOUSE_SOCKET` a los procesos que lanza: hooks, órdenes de plugins y servicios. El CLI la usa si existe y, si no, calcula el nombre.
+- **Quién llama:**
+  - MyMouse lee el proceso que se conecta (en Windows, `GetNamedPipeClientProcessId`) y la ruta de su ejecutable.
+  - Los procesos que lanza MyMouse (hooks y órdenes de plugins) reciben además `MYMOUSE_TOKEN`, un token de un solo uso que los identifica (hook del usuario o plugin X).
+  - El ejecutable `mymouse.exe` de la carpeta de instalación de MyMouse cuenta como **el propio usuario**.
+
+### 2.3. El WebSocket de los servicios de plugins
+*(Diego)* Como Stream Deck.
+- MyMouse escucha en `ws://127.0.0.1:<puerto libre>`, elegido al arrancar *(decisión)*.
+- Al lanzar el servicio de un plugin le pasa `--port <puerto> --token <token>` y también las variables `MYMOUSE_PORT` y `MYMOUSE_TOKEN`. El token es nuevo en cada arranque y solo vale para ese plugin.
+- El primer mensaje tiene que ser `initialize` con ese token (§3.1). Sin él, MyMouse cierra la conexión.
+- **Se rechaza cualquier conexión que traiga cabecera `Origin`**, porque un plugin no es un navegador. Así una página web no puede hablar con este WebSocket *(decisión, por el aviso de MCP sobre DNS rebinding)*.
+
+### 2.4. Apps externas
+*(Diego)* La primera vez que un ejecutable desconocido llama a `initialize` por la tubería, MyMouse enseña:
+
+> «**<nombre del ejecutable>** quiere controlar MyMouse» · ruta · firma (si la tiene) · permisos que pide · **Permitir** / **Ahora no**
+
+- La aprobación se guarda **por ruta y huella (SHA-256) del ejecutable** *(decisión)*. Si el ejecutable cambia o pide un permiso nuevo, se vuelve a preguntar.
+- Se ve y se quita en la página «Plugins», en la sección **«Apps conectadas»**.
+- **No preguntan:** el CLI `mymouse`, los hooks del usuario y las órdenes de plugins ya activados, que se identifican por su token *(Diego)*.
+
+**Lo que esto protege y lo que no:** la aprobación evita que una app use la API **por su cuenta y sin que lo sepas**. No impide que un programa que ya corre con tu usuario lance `mymouse.exe`, porque eso lo puede hacer cualquier programa de tu usuario: es el mismo modelo que herdr. Se dice así en la guía y en la página «Plugins».
+
+## 3. La API (versión 1)
+### 3.1. Conexión
+1. El cliente manda `initialize {api: 1, client: {name, version}, token?, permissions: [...]}`.
+2. MyMouse responde `{api: 1, mymouse: {version}, lang, theme, granted: [...]}`.
+   - `granted`: los permisos concedidos, que pueden ser menos que los pedidos.
+   - `theme`: el objeto del contrato provisional, con `id`, `background`, `surface`, `accent`, `text`, `dim` y `stars`.
+3. El cliente manda la notificación `initialized`.
+
+Antes de eso, cualquier otro método responde `not_initialized`. Si MyMouse no conoce la versión de `api` que se pide, responde `unsupported_api` con las versiones que sí conoce.
+
+### 3.2. Métodos
+Los nombres llevan puntos, como en herdr *(decisión)*. La **fuente de verdad** es el JSON Schema de §3.5. Esta tabla es el primer borrador.
+
+| Método | Quién | Permiso | Qué hace |
+|---|---|---|---|
+| `ping` | todos | — | Responde `pong` |
+| `status.get` | todos | — | Versión de MyMouse, móvil conectado (sí/no, cable o Bluetooth, versión de la app) y modo actual |
+| `theme.get` · `lang.get` | todos | — | Tema e idioma actuales |
+| `events.subscribe {events}` | todos | `events` para formas, gestos y botones | Recibir eventos (§3.3) como notificaciones `event` |
+| `notify.show {title?, text}` | todos | `notify` | Aviso de Windows con el nombre del cliente |
+| `action.list` | todos | `actions` | Acciones de MyMouse y de los plugins (formas, gestos, botones del panel) |
+| `action.run {id}` | todos | `actions` | Ejecuta una acción |
+| `input.move {dx, dy}` · `input.click {button}` · `input.scroll {v, h}` | todos | `input` | Ratón |
+| `input.key {key, down?}` · `input.shortcut {keys}` · `input.text {text}` | todos | `input` | Teclado; las teclas con los mismos nombres que en las acciones de MyMouse |
+| `toolbox.setCard {text, buttons}` · `toolbox.clearCard` | plugins | `toolbox` | Su tarjeta en la toolbox |
+| `page.post {page, topic, data}` | plugins | `pages` | Datos para sus páginas HTML, en el PC y en el móvil (§8) |
+| `plugin.send {plugin, topic, data}` | todos | `actions` | Manda un mensaje al servicio de un plugin (p. ej. los hooks de los agentes a AiVerse, §12) |
+| `log.write {level, text}` | todos | — | Una línea en el log de MyMouse, con el nombre del cliente |
+| `plugin.list` · `plugin.install` · `plugin.link` · `plugin.enable` · `plugin.disable` · `plugin.uninstall` | solo el usuario (CLI) | `plugins.manage` | Gestionar plugins (§9) |
+| `app.list` · `app.revoke` | solo el usuario (CLI) | `plugins.manage` | Gestionar las apps aprobadas |
+
+**MyMouse → servicio de un plugin** (notificaciones):
+- `plugin.open`: el usuario pulsó su entrada de la bandeja.
+- `plugin.action {id, from}`: se ejecutó una de sus acciones, desde una forma, un gesto, un botón o su tarjeta.
+- `plugin.message {from, topic, data}`: llegó un `plugin.send`.
+- `page.event {page, topic, data}`: algo pulsado en una de sus páginas.
+- `theme.changed`, `lang.changed`, `event`.
+- `plugin.stop`: debe cerrarse.
+
+### 3.3. Eventos
+Son los mismos para `events.subscribe` y para los hooks (§5) *(Diego: el mismo JSON)*:
+
+| Evento | Datos | Permiso |
 |---|---|---|
-| **Proceso aparte** (propuesta) | Si el plugin se cuelga, MyMouse sigue. Se puede escribir en cualquier lenguaje. No ata el plugin a la versión de .NET de MyMouse. Se para matando el proceso | Un poco más de trabajo (tubería y mensajes). Cada plugin es un proceso más |
-| DLL de .NET dentro de MyMouse | Más simple de llamar | Un fallo tumba MyMouse. Solo .NET y la misma versión. Imposible de parar del todo sin reiniciar |
-| Scripts (Lua, JavaScript) dentro de MyMouse | Se podría limitar lo que hacen | Hay que meter un intérprete y una API. AiVerse necesita leer ficheros y dibujar ventanas propias, que un script limitado no da |
+| `phone.connected` · `phone.disconnected` | transporte (`usb`/`bluetooth`), versión de la app | — |
+| `mode.changed` | `trackpad`, `keyboard`, `gestures`… | — |
+| `shape.recognized` | nombre de la forma | `events` |
+| `gesture.triggered` | gesto | `events` |
+| `panel.pressed` | botón del panel de widgets | `events` |
+| `action.ran` | id de la acción y quién la lanzó | `events` |
+| `theme.changed` · `lang.changed` | tema o idioma | — |
+| `mymouse.started` · `mymouse.stopping` | — | — |
 
-## 2. Dónde se engancha un plugin
-| Punto | Qué puede hacer el plugin | Cómo |
+Los eventos llevan una marca de tiempo. Si un suscriptor se queda atrás, recibe `events_lost` y se le cierra la suscripción, como en herdr *(decisión)*.
+
+### 3.4. Errores
+Códigos de JSON-RPC (`-32700`, `-32600`, `-32601`, `-32602`, `-32603`) y, para los de MyMouse, `-32000` con un código de texto en `error.data.code` *(decisión, como herdr)*:
+- `not_initialized` y `unsupported_api`;
+- `not_allowed`: falta el permiso o el usuario no lo concedió;
+- `not_found`: la acción, el plugin o la página no existen;
+- `phone_not_connected`;
+- `rate_limited`;
+- `invalid_token`;
+- `events_lost`.
+
+### 3.5. Fuente de verdad
+*(Diego)*
+- Un **JSON Schema** de la API en `api/mymouse-api.schema.json`, con los métodos, los parámetros, las respuestas, los errores y los eventos. Se publica también con `mymouse api schema --json`.
+- Una **guía** escrita con ejemplos: `api/README.md`.
+- **Vectores de ejemplo** en `api/vectors/`. Los tests de Windows comprueban que el código acepta y produce lo que dice el esquema.
+
+## 4. CLI `mymouse`
+Un ejecutable pequeño que se instala con MyMouse y se añade al `PATH` *(decisión)*. Habla con la MyMouse que está abierta por la tubería. Si MyMouse no está abierta, lo dice y sale con código 1; no la arranca.
+
+```bash
+mymouse status [--json]
+mymouse notify "Build lista" [--title "CI"]
+mymouse action list
+mymouse action run <id>
+mymouse key ctrl+shift+t
+mymouse type "texto"
+mymouse send <plugin> <topic> [json | -]
+mymouse events [--json] [evento...]
+mymouse api schema [--json]
+mymouse plugin list | install <zip|dueño/repo> | link <carpeta> | enable <id> | disable <id> | uninstall <id>
+mymouse app list | revoke <app>
+mymouse mcp
+```
+
+- `mymouse send … -` lee el JSON de la entrada estándar, para encadenarlo con los hooks de los agentes.
+- `mymouse events` deja la suscripción abierta y escribe un evento por línea.
+- `mymouse mcp` es el servidor MCP (§10).
+- Sale con 0 si fue bien y con otro código si no. Con `--json` escribe la respuesta tal cual.
+
+## 5. Hooks
+*(Diego)* Los hay de dos tipos, y los dos reciben el mismo JSON.
+
+**Del usuario:**
+- Un tipo de acción nuevo, **«Ejecutar comando»**, que se puede asignar a formas, gestos y botones del panel, igual que un atajo o abrir una app. Es la idea «Scripts desde gestos» del roadmap.
+- Una página **«Eventos»** en los ajustes de MyMouse, para asignar comandos a los eventos de §3.3.
+
+**De los plugins:** se declaran en el manifiesto con `events` (§7).
+
+Cómo se ejecutan *(decisión, como Claude Code y herdr)*:
+- El comando es una **lista de argumentos, sin shell**. Quien quiera PowerShell lo pone como primer argumento.
+- Carpeta de trabajo: la del plugin, o la que elija el usuario.
+- Entrada estándar: el JSON del evento (`{event, time, data}`).
+- Variables de entorno: `MYMOUSE_EVENT`, `MYMOUSE_EVENT_JSON`, `MYMOUSE_SOCKET` y `MYMOUSE_TOKEN`.
+- **Solo avisan:** el código de salida se anota en el log y no cancela nada.
+- Se ejecutan en paralelo, sin ventana de consola, y se cortan a los **30 s** (cambiable por hook).
+- Si un hook falla tres veces seguidas, la página «Eventos» lo marca con un aviso.
+
+## 6. Permisos
+*(Diego)* **MyMouse los hace cumplir** en cada método de su API. Lo que un plugin o una app haga fuera de MyMouse (ficheros, red) no se puede impedir: esos permisos se declaran para que el usuario lo sepa.
+
+| Permiso | Qué deja hacer | ¿Lo hace cumplir MyMouse? |
 |---|---|---|
-| **Menú de la bandeja** | Una entrada con su nombre, que abre su ventana | Lo declara en el manifiesto |
-| **Ventana propia** | Lo que quiera: es su proceso | La dibuja él. MyMouse le manda el **tema** (colores, acento, fondo) al arrancar y cada vez que cambia, para que encaje (§3.2) |
-| **Toolbox** | Una tarjeta con un texto corto («2 sesiones te esperan») y botones | Manda la tarjeta y la actualiza; MyMouse le avisa cuando se pulsa un botón |
-| **Acciones** | Acciones con nombre que se pueden asignar a formas, gestos y botones del panel, como «Abrir AiVerse» | Las declara; aparecen en el editor de acciones como «Acción de plugin» |
-| **Móvil** | Pantallas propias en la app del móvil, solo por cable | §5 |
-| **Ajustes** | Los suyos, en su ventana | MyMouse solo añade la página «Plugins» (§4) |
+| `notify` | Avisos de Windows | Sí |
+| `actions` | Ver y lanzar acciones, y mandar mensajes a plugins | Sí |
+| `input` | Mover el ratón y pulsar teclas | Sí. Al aprobar se avisa en rojo: «Podrá controlar el ratón y el teclado» |
+| `events` | Saber qué formas, gestos y botones se usan | Sí |
+| `toolbox` | Su tarjeta en la toolbox (solo plugins) | Sí |
+| `pages` | Páginas HTML en el PC y en el móvil (solo plugins) | Sí |
+| `plugins.manage` | Instalar y gestionar plugins y apps (solo el CLI del usuario) | Sí |
+| `agents.hooks` | Instala hooks en los agentes de código | No, solo informa |
+| `network` | Se conecta a internet | No, solo informa |
+| `files.read:<ruta>` · `files.write:<ruta>` | Lee o escribe en esa carpeta | No, solo informa |
 
-Lo que **no** puede un plugin en la v8: mover el ratón ni pulsar teclas a través de MyMouse, leer lo que se hace con el trackpad ni cambiar los ajustes de MyMouse *(decisión)*.
+## 7. Plugins
+### 7.1. Qué es un plugin
+*(Diego)* Una carpeta con `plugin.json` que declara **órdenes** y, si quiere, un **servicio**:
+- **Órdenes:** comandos que MyMouse lanza cuando toca: al ejecutar una de sus acciones o cuando pasa un evento. Son de corta vida y hablan con MyMouse por la tubería (`MYMOUSE_SOCKET` y `MYMOUSE_TOKEN`), normalmente con el CLI.
+- **Servicio:** un proceso que vive mientras el plugin está activo y habla con MyMouse por el WebSocket (§2.3). Lo necesita lo que tiene estado: una tarjeta viva, datos para las páginas o una ventana propia (AiVerse).
 
-## 3. El contrato
-Irá en un documento propio, `plugins/PLUGINS.md`, que será la **fuente de verdad** como lo es `PROTOCOL.md`, con vectores de ejemplo y tests en los dos lados. Aquí va el borrador.
+Un plugin puede tener solo órdenes (un atajo complejo, una integración sencilla), solo servicio, o las dos cosas.
 
-> Hecho (15-12-2026): [`plugins/PLUGINS.md`](../plugins/PLUGINS.md), con sus vectores y la biblioteca `MyMouse.Plugins`, pendiente de revisar con Diego. Donde no coincida con este borrador, manda `PLUGINS.md` (sus cambios están en su §7).
->
-> En espera (15-12-2026): antes de revisarlo se estudian otros protocolos, un CLI y hooks en [investigacion-plugins.md](investigacion-plugins.md). Esta spec y sus tareas se rehacen cuando se cierre.
-
-### 3.1. Manifiesto (`plugin.json`)
+### 7.2. Manifiesto
 ```json
 {
   "id": "aiverse",
   "name": { "es": "AiVerse", "en": "AiVerse" },
   "version": "1.0.0",
   "api": 1,
+  "minMyMouse": "8.1",
   "author": "TheCoop",
-  "entry": "AiVerse.exe",
-  "permissions": ["agents.hooks", "files.read:%USERPROFILE%\\.claude", "phone.views"],
+  "platforms": ["windows"],
+  "permissions": ["notify", "toolbox", "pages", "agents.hooks", "files.read:%USERPROFILE%\\.claude"],
+  "service": { "command": ["AiVerse.exe"] },
   "tray": true,
-  "toolbox": true,
-  "actions": [{ "id": "open", "name": { "es": "Abrir AiVerse", "en": "Open AiVerse" } }],
-  "phone": { "views": "phone/index.html" }
+  "actions": [
+    { "id": "open", "name": { "es": "Abrir AiVerse", "en": "Open AiVerse" } },
+    { "id": "export", "name": { "es": "Exportar consumo", "en": "Export usage" }, "command": ["AiVerse.exe", "--export"] }
+  ],
+  "events": [{ "on": "phone.connected", "command": ["AiVerse.exe", "--refresh"] }],
+  "pages": {
+    "panel": { "path": "ui/index.html", "pc": true, "phone": true },
+    "settings": { "path": "ui/settings.html", "pc": true }
+  }
 }
 ```
-- `id`: letras minúsculas, números y guiones; único.
-- `api`: la versión del contrato que usa. MyMouse se niega a cargar un plugin con una versión que no conoce y lo dice en la página «Plugins».
-- `permissions`: lo que el plugin **declara** que hará (§6). Se enseña antes de activarlo.
+- Las reglas de `id`, `name`, `version`, `author` y las rutas dentro de la carpeta (sin `..`, sin unidad ni raíz) se toman del contrato provisional, que ya tiene tests *(decisión)*.
+- **`api`** es la versión de la API. **`minMyMouse`** es la versión mínima de MyMouse: si la que está instalada es más vieja, no se carga y se dice por qué.
+- **`platforms`**: `windows`, y en el futuro `macos` o `linux`.
+- **`command`**: lista de argumentos, relativa a la carpeta del plugin. Sin shell.
+- Una acción **con `command`** se lanza como orden. Una acción **sin `command`** se manda al servicio como `plugin.action`.
+- **`tray: true`** añade su entrada al menú de la bandeja. Abre la página `panel` si la hay y, si no, manda `plugin.open` al servicio.
 
-### 3.2. Ciclo de vida
-1. **Descubrir:** al arrancar, MyMouse lee `%LOCALAPPDATA%\MyMouse\plugins\*\plugin.json`.
-2. **Comprobar:** manifiesto válido, `api` conocida, `entry` dentro de la carpeta.
-3. **Activar:** solo si el usuario lo activó (§6). MyMouse arranca `entry` con la ruta de la tubería como argumento.
-4. **Saludo:** el plugin manda `hello` con su `api`; MyMouse responde con el tema y el idioma.
-5. **En marcha:** se cruzan mensajes (§3.3).
-6. **Parar:** MyMouse manda `stop` y espera 3 s; si el proceso sigue, lo mata *(decisión)*. Pasa al desactivarlo, al desinstalarlo y al cerrar MyMouse.
-7. **Si se cae:** se reintenta una vez; si vuelve a caer en menos de 1 minuto, queda desactivado con un aviso *(decisión)*.
+### 7.3. Ciclo del servicio
+Se mantiene lo del contrato provisional *(decisión)*:
+1. Arranca al activar el plugin y al abrir MyMouse.
+2. Tiene **10 s** para conectarse y mandar `initialize`.
+3. Para pararlo, MyMouse manda `plugin.stop` y, si sigue vivo a los **3 s**, lo mata.
+4. Si se cae, se reintenta una vez. Si vuelve a caer en menos de **1 minuto**, queda desactivado con un aviso.
+5. Salir con código 0 no cuenta como caída.
 
-### 3.3. Mensajes (API de plugins, versión 1)
-Tubería con nombre de Windows, accesible solo para el usuario actual. Un mensaje JSON por línea *(decisión)*: es fácil de depurar y de escribir en cualquier lenguaje, y el volumen es pequeño.
+### 7.4. Plugin de ejemplo «Hola»
+Viene con la v8.1 en `plugins/examples/hola/`, en C# y sin SDK, usando solo el protocolo. Tiene:
+- una orden («Saludar»), que llama a `mymouse notify`;
+- un servicio con una tarjeta en la toolbox y un botón;
+- una página `panel` que enseña un contador y lo devuelve al pulsarlo.
 
-| Sentido | Mensaje | Para qué |
-|---|---|---|
-| plugin → MyMouse | `hello {api}` | Saludo |
-| MyMouse → plugin | `welcome {api, lang, theme}` | Respuesta, con el idioma y el tema |
-| MyMouse → plugin | `theme {…}` | El tema ha cambiado |
-| MyMouse → plugin | `open` | El usuario pulsó su entrada de la bandeja |
-| MyMouse → plugin | `action {id}` | Se ejecutó una de sus acciones (forma, gesto, botón o toolbox) |
-| plugin → MyMouse | `card {text, buttons}` | Pone o actualiza su tarjeta de la toolbox |
-| plugin → MyMouse | `phone {topic, data}` | Datos para sus pantallas del móvil (§5) |
-| MyMouse → plugin | `phone.event {topic, data}` | Algo pulsado en sus pantallas del móvil |
-| plugin → MyMouse | `notify {text}` | Un aviso de Windows con el nombre del plugin |
-| plugin → MyMouse | `log {level, text}` | Al log de MyMouse, con el id del plugin |
-| MyMouse → plugin | `stop` | Debe cerrarse |
+## 8. Páginas HTML
+*(Diego)* Un plugin trae páginas HTML, y MyMouse las enseña con su tema:
+- **En el PC:** en una ventana de MyMouse con **WebView2**, en la v8.1. La página `panel` se abre desde la bandeja y desde su tarjeta. La página `settings` se abre desde la página «Plugins». Es como el *property inspector* de Stream Deck.
+- **En el móvil:** las mismas páginas, solo por cable, en la v8.3 (§11).
 
-## 4. Instalar y gestionar
-- **De dónde:** de un `.zip` con el plugin dentro. Bandeja → **Plugins…** → **Instalar desde un archivo** *(decisión)*. Sin tienda ni repositorio en la v8.
-- **Dónde queda:** `%LOCALAPPDATA%\MyMouse\plugins\<id>\`. Una versión nueva se instala encima del mismo `id`, con la misma confirmación.
-- **Página «Plugins»** (ventana nueva con el estilo de la toolbox): lista con nombre, versión, autor y estado (activo, desactivado, con error), y botones para activar o desactivar, ver los permisos, abrir la carpeta y desinstalar.
-- **AiVerse** se publica como un `.zip` aparte en las releases, no dentro del instalador *(Diego)*: así el primer plugin prueba el camino que usará cualquier otro.
+Las páginas usan siempre la misma pequeña API de JavaScript, que MyMouse inyecta como `window.mymouse` *(decisión)*:
+- `mymouse.theme` y `mymouse.lang`, y el evento `themechange`;
+- `mymouse.on(topic, fn)`: recibe lo que el servicio manda con `page.post`;
+- `mymouse.send(topic, data)`: le llega al servicio como `page.event`.
 
-## 5. En el móvil
-### 5.1. Por qué así
-La app de Play **no puede descargar y ejecutar código** fuera de la tienda, así que el móvil no carga plugins: solo **muestra** lo que el plugin le manda desde el PC.
+Por debajo, en el PC va por el puente de mensajes de WebView2 y en el móvil por un WebSocket. La página no lo nota.
 
-Dos formas de hacerlo:
+Las páginas no tienen acceso al disco ni a la API completa: solo hablan con su propio servicio. Se cargan solo de la carpeta del plugin, con una política de contenido que impide cargar scripts de fuera *(decisión)*.
 
-| Opción | Cómo | A favor | En contra |
-|---|---|---|---|
-| **A. Piezas fijas** | La app trae un juego de piezas (lista, árbol, cifra, barra, gráfica) y el plugin manda qué piezas y con qué datos | Encaja con el tema sin esfuerzo. Sin dudas con Play | Las vistas de AiVerse (árbol de sesiones, donuts) obligarían a hacer muchas piezas, y cada plugin nuevo pediría más |
-| **B. Página web del plugin** (elegida) | El plugin trae páginas HTML. La app las abre en un WebView aislado y les pasa los datos | El plugin dibuja lo que quiera. La app no cambia con cada plugin | Hay que **comprobar** que la política de Play lo permite: dice que la prohibición no aplica al JavaScript que corre en un WebView, pero hay que leerla en la fuente oficial antes de decidir |
+## 9. Instalar y gestionar
+*(Diego)* Tres caminos, desde la página «Plugins» y desde el CLI:
+- **Desde un `.zip`:** el plugin ya compilado. AiVerse se publica así en las releases *(Diego)*.
+- **Desde GitHub:** `mymouse plugin install dueño/repo[/carpeta][@versión]`. Descarga el `.zip` de la última release (o de la indicada) si el repositorio lo publica y, si no, el código de esa versión. **No compila nada:** el repositorio tiene que traer el plugin listo *(decisión, para no necesitar herramientas de compilación ni ejecutar órdenes al instalar)*.
+- **Para desarrollar:** `mymouse plugin link <carpeta>` lo usa desde esa carpeta sin copiarlo. `mymouse plugin link --watch` reinicia el servicio cuando cambia algo *(decisión)*.
 
-Elegida: **B** *(Diego)*, pendiente de esa comprobación (§9); si Play no lo permite, **A**.
+Al instalar, una **vista previa** enseña:
+- nombre, autor, versión y firma;
+- los permisos, con los de `input` en rojo;
+- las órdenes y el servicio que se ejecutarán.
 
-### 5.2. Cómo llega (opción B)
-- MyMouse para Windows sirve las páginas de cada plugin y sus datos en `127.0.0.1:47801`, y `adb reverse` lleva ese puerto al móvil, como ya hace con el 47800 *(decisión)*.
-- La página recibe los datos por un WebSocket con MyMouse, que reenvía los `phone {topic, data}` del plugin y devuelve los `phone.event`.
-- El WebView no tiene acceso a nada del móvil: sin puente con Android, sin ficheros, y solo carga desde `127.0.0.1:47801`.
-- El protocolo pasa a la **versión 2** con un mensaje nuevo, `PLUGIN_LIST` (host → cliente): por plugin con pantallas, su `id`, su nombre y su icono. La app enseña esa lista.
+El plugin queda **desactivado** hasta que el usuario lo activa *(spec anterior, sigue)*. Una versión nueva que pide permisos nuevos vuelve a pedir la confirmación.
 
-### 5.3. Solo por cable
-Por Bluetooth no hay canal de datos con el PC (COOP-24 §4.4). Las pantallas de plugins solo funcionan **por cable** en la v8; por Bluetooth la app dice por qué no están. Si la investigación del canal Bluetooth (COOP-24 §4.4) sale bien, se podría usar después.
+Se instalan en `%LOCALAPPDATA%\MyMouse\plugins\<id>\`. Su configuración y su estado van a carpetas aparte, que no se borran al actualizar, como en herdr. Se avisa con `MYMOUSE_PLUGIN_CONFIG_DIR` y `MYMOUSE_PLUGIN_STATE_DIR`.
 
-### 5.4. Dónde se ven en la app
-- Una **pantalla de plugin** a pantalla completa, en horizontal, que se abre desde el panel de widgets (una tarjeta por plugin con pantallas) *(Diego)*. La pantalla no se apaga mientras está abierta y hay cable.
-- Es lo que la tarea llama «widget personalizado en la pantalla del móvil» *(Diego)*. Un widget en la pantalla de inicio de Android queda fuera de la v8.
+**Página «Plugins»** (ventana con el estilo de la toolbox):
+- plugins instalados, con su estado (activo, desactivado o con error), sus permisos, su log y los botones para activar, desactivar, ver la carpeta y desinstalar;
+- **Apps conectadas** (§2.4);
+- **Eventos** (§5).
 
-## 6. Seguridad
-Un plugin es **un programa que se ejecuta en el PC con los permisos del usuario**. Separarlo en otro proceso evita que tumbe MyMouse, pero **no lo aísla**: puede leer ficheros o conectarse a internet como cualquier programa. Hay que decirlo claro y no prometer lo contrario.
+## 10. Servidor MCP
+*(Diego: dentro de la v8)*
+- `mymouse mcp` es un servidor MCP por stdio que un agente arranca, por ejemplo con `claude mcp add mymouse -- mymouse mcp`. Por dentro habla con MyMouse por la tubería, así que funciona con la misma API.
+- **Herramientas** *(decisión)*:
+  - `notify`: aviso en el PC y, si hay cable, en el móvil;
+  - `status`;
+  - `list_actions` y `run_action`;
+  - `send_to_plugin`.
+- **El control del ratón y el teclado no se ofrece por defecto.** Se activa con `mymouse mcp --allow-input`, que pide el permiso `input` como cualquier app. Así un agente no controla el PC sin que el usuario lo haya decidido.
+- Lo identifica como «MyMouse MCP (<agente>)» en el log y en «Apps conectadas».
 
-Reglas de la v8 *(decisión)*:
-1. Un plugin instalado **empieza desactivado**. Para activarlo, MyMouse enseña su autor, su versión y los permisos que declara, con el aviso: «Este plugin es un programa con acceso a tu PC. Actívalo solo si confías en quien lo hizo».
-2. Los permisos declarados sirven para que el usuario sepa qué hará el plugin, y MyMouse los usa para lo que controla él (pantallas del móvil, tarjeta de la toolbox, avisos). Lo que el plugin haga por su cuenta en Windows no lo puede impedir.
-3. Si una versión nueva pide permisos nuevos, se vuelve a pedir la confirmación.
-4. Se conseguirá un certificado de firma de código *(Diego)*. Con él se firman MyMouse y los plugins de TheCoop, y la página «Plugins» lo enseña. Los demás salen como «Autor sin verificar». Mientras no esté, todos salen así y el anfitrión ya queda preparado para comprobar la firma.
-5. Por investigar después: ejecutar los plugins en un contenedor de Windows (AppContainer) que sí limite ficheros y red.
+## 11. En el móvil (v8.3)
+Lo de la spec anterior sigue en pie *(Diego)*:
+- El móvil **no ejecuta código de plugins**. Solo **muestra sus páginas** en un WebView aislado, si la política de Play lo permite (§14). Si no lo permite, se usan piezas fijas.
+- MyMouse para Windows sirve las páginas y la API de §8 en `127.0.0.1:47801`, con `adb reverse`. **Solo por cable.**
+  - Comprueba la cabecera `Origin`.
+  - El WebView solo carga desde ahí, sin puente con Android y sin ficheros.
+- El protocolo móvil ↔ PC pasa a la **versión 2**, con `PLUGIN_LIST`: los plugins que tienen páginas para el móvil, con su id, nombre e icono.
+- La app enseña una **tarjeta por plugin** en el panel de widgets. Al tocarla, la página se abre a pantalla completa, en horizontal, y la pantalla no se apaga mientras hay cable.
 
-## 7. AiVerse, el primer plugin
-### 7.1. Alcance
-- **Solo ver**, como dice el concepto: no controla ni responde a las sesiones.
-- **Agentes:** **Claude Code, Codex CLI y Gemini CLI** desde el principio *(Diego)*, aunque al principio no se prueben todos. Cada uno tiene su propio **lector**, y todos dan lo mismo: proyecto, sesión, subagentes, estado, contexto y consumo. Añadir un agente es añadir un lector.
-- **De dónde salen los datos:** de los **hooks** de cada agente *(Diego)*: AiVerse los instala y avisan en vivo cuando empieza o acaba una sesión, se usa una herramienta o se lanza un subagente. El contexto y los tokens se completan con los registros locales del agente (Claude Code: `%USERPROFILE%\.claude\projects\…\*.jsonl`).
-  - Antes de implementar cada lector hay que comprobar en su documentación qué hooks tiene y qué registran (§9). Si un agente no tiene hooks, su lector se queda con los registros.
-  - Instalar hooks cambia la configuración del agente del usuario: es un permiso más del plugin (§6), se pide al activarlo y se deshace al desactivarlo o desinstalarlo.
-  - Los registros no tienen un formato documentado y pueden cambiar entre versiones: cada lector va con tests sobre ficheros de ejemplo y, si no entiende algo, lo dice en vez de mostrar datos malos.
-- **herdr, como fuente aparte** *(Diego)*: herdr ya sabe el estado de los agentes que corren en el PC del usuario. Si lo tiene, AiVerse puede suscribirse a herdr como una fuente de datos más, junto a los hooks, sin tratarlo como un agente. Es opcional y va después de los lectores.
-- **Qué muestra:** por proyecto, las sesiones y sus subagentes; por sesión, el agente, el modelo, el contexto usado, el estado (trabajando, esperando, inactiva, apagada) y lo último que hizo.
-- **Consumo:** en **tokens y en cuota del plan** *(Diego)*: por sesión, por proyecto y por semana, y cuánto queda de las ventanas del plan (en Claude Code, la de 5 horas y la semanal). De dónde sale la cuota de cada agente está por comprobar (§9). Si un agente no la da, se ven solo sus tokens.
+## 12. AiVerse
+### 12.1. Alcance
+Lo de la spec anterior sigue en pie *(Diego)*:
+- **Solo ver.**
+- Agentes: **Claude Code, Codex CLI y Gemini CLI**, cada uno con su lector.
+- Datos: los **hooks** de cada agente, completados con sus registros locales.
+- **herdr** como fuente opcional.
+- Consumo en **tokens y cuota del plan**.
+- Las vistas **Monitor, Totales, Historial y Perfil**.
+- Una tarjeta en la toolbox («N trabajando · M te esperan») y un aviso opcional cuando una sesión te espera.
+- Se publica como **.zip** aparte.
 
-### 7.2. Fase 1: Windows (v8.0)
-- **Ventana de AiVerse** (se abre desde la bandeja o con su acción): las cuatro vistas del concepto: **Monitor** (árbol proyecto → sesión → subagente), **Totales**, **Historial** y **Perfil** (aquí, ajustes: qué carpetas leer y cada cuánto).
-- **Tarjeta en la toolbox:** «N sesiones trabajando · M te esperan» y un botón para abrir la ventana.
-- **Aviso** opcional cuando una sesión pasa a «esperándote».
-- Hecho en .NET, como un proceso aparte que solo usa el contrato de §3: es la prueba de que el contrato basta.
+### 12.2. Qué cambia con la API
+- **Los hooks de los agentes llaman al CLI**, como hace herdr con su socket:
 
-### 7.3. Fase 2: móvil (v8.1)
-- Las mismas cuatro vistas, pensadas para un móvil en horizontal apoyado en la mesa, como en la demo del concepto, con las páginas de §5.
-- Tocar una sesión abre su detalle. Nada más.
+  ```json
+  { "hooks": { "SessionStart": [{ "hooks": [{ "type": "command", "command": "mymouse send aiverse agent.event -" }] }] } }
+  ```
 
-## 8. Tareas y versiones
+  El hook recibe el JSON del agente por su entrada estándar y `mymouse send … -` lo reenvía al servicio de AiVerse como `plugin.message`. AiVerse no abre ningún puerto propio.
+- AiVerse instala y quita esos hooks al activarse y al desactivarse. Lo declara con el permiso `agents.hooks`.
+- **La interfaz son páginas HTML** (§8): las cuatro vistas son la página `panel`, y la misma sirve en el PC (v8.2) y en el móvil (v8.3). El servicio en .NET lee los datos y los manda con `page.post`.
+
+### 12.3. Hecho cuando
+- **v8.2:** con dos sesiones reales de Claude Code abiertas, la página y la tarjeta enseñan su estado en menos de 5 s.
+- **v8.3:** las cuatro vistas se ven en el móvil, con los mismos datos que en el PC.
+
+## 13. Versiones y tareas
+*(Diego: este orden)*
+
 | Versión | Tarea | Hecho cuando |
 |---|---|---|
-| v8.0 | **Contrato de plugins**: `plugins/PLUGINS.md` con manifiesto, ciclo de vida, mensajes y vectores de ejemplo | Revisado por Diego |
-| v8.0 | **Anfitrión de plugins** en MyMouse para Windows: descubrir, activar, tubería, bandeja, toolbox, acciones, avisos y página «Plugins» | Un plugin de ejemplo mínimo («Hola») se instala, se activa, pone su tarjeta, recibe sus acciones y se desinstala |
-| v8.0 | **AiVerse en Windows** (§7.2) | Con dos sesiones reales de Claude Code abiertas, la ventana y la tarjeta enseñan su estado en menos de 5 s |
-| v8.1 | **Pantallas de plugins en el móvil** (§5): protocolo v2, servidor de páginas, WebView, `PLUGIN_LIST` | La página del plugin de ejemplo se ve en el móvil por cable y sus botones llegan al plugin |
-| v8.1 | **AiVerse en el móvil** (§7.3) | Las cuatro vistas en el móvil, con los mismos datos que en el PC |
-| v8.1 | **Guía para crear plugins** y el plugin de ejemplo publicado | Alguien que no es del proyecto puede hacer un plugin siguiendo la guía |
+| **v8.0** | **API de MyMouse**: esquema, guía y vectores; la tubería del usuario con identidad; `initialize`, permisos y aprobación de apps; métodos y eventos de §3 | Una app de prueba se aprueba, lanza una acción y recibe eventos; las llamadas sin permiso dan `not_allowed` |
+| v8.0 | **CLI `mymouse`** (§4, sin `plugin` ni `mcp`) | `mymouse notify`, `action run`, `key` y `events` funcionan contra una MyMouse abierta |
+| v8.0 | **Hooks y «Ejecutar comando»** (§5) | Dibujar una forma ejecuta un comando que recibe el JSON del evento; un comando asignado a `phone.connected` se ejecuta al conectar el móvil |
+| **v8.1** | **Plataforma de plugins**: manifiesto, órdenes, servicio por WebSocket, tarjeta, acciones, bandeja y página «Plugins» | «Hola» se instala, se activa, pone su tarjeta, recibe sus acciones y se desinstala |
+| v8.1 | **Páginas HTML en el PC** (§8, WebView2) | La página de «Hola» se abre con el tema y su botón llega al servicio |
+| v8.1 | **Instalar plugins**: `.zip`, GitHub y `link` (§9) | «Hola» se instala de las tres formas, con su vista previa |
+| v8.1 | **Guía para integrar apps y crear plugins**, con «Hola» publicado | Alguien de fuera del proyecto hace un plugin o una integración siguiendo la guía |
+| **v8.2** | **Servidor MCP** (§10) | Claude Code manda un aviso y lanza una acción de MyMouse con `mymouse mcp` |
+| v8.2 | **AiVerse en Windows** (§12) | Lo de §12.3 para la v8.2 |
+| **v8.3** | **Páginas de plugins en el móvil** (§11): protocolo v2, servidor 47801, WebView, `PLUGIN_LIST` | La página de «Hola» se ve en el móvil por cable y su botón llega al servicio |
+| v8.3 | **AiVerse en el móvil** | Lo de §12.3 para la v8.3 |
 
-Las tareas se crean en Notion al cerrar esta spec, como dice COOP-26.
+## 14. Por comprobar
+Cada punto se comprueba antes de la tarea a la que afecta:
+1. **Política de Play** sobre JavaScript en un WebView, en la fuente oficial. Antes de la v8.3.
+2. **Hooks de cada agente** (Claude Code, Codex CLI y Gemini CLI): cuáles hay, qué datos dan y cómo se instalan. Antes de AiVerse. Los de Claude Code ya están leídos (investigación, §1.5).
+3. **Cuota del plan** de cada agente: de dónde sale. Antes de la vista Totales.
+4. **herdr**: qué eventos da su socket para el estado de los agentes. Antes de la fuente herdr. El socket API ya está leído (investigación, §1.7).
+5. **WebView2**: que el runtime esté en Windows 10 y 11 sin instalar nada, y cómo se distribuye si falta. Antes de las páginas en el PC.
+6. **Identidad en la tubería**: `GetNamedPipeClientProcessId` y la ACL por SID, probadas en Windows. Antes de la API.
+7. **Firma de código**: el certificado de TheCoop *(Diego)*. Mientras no esté, todo sale como «Autor sin verificar».
 
-## 9. Por comprobar
-Todo lo de esta lista se hace antes de la tarea a la que afecta:
-1. **Política de Play** sobre JavaScript en un WebView (§5.1), en la fuente oficial. Antes de «Pantallas de plugins en el móvil».
-2. **Hooks de cada agente** (Claude Code, Codex CLI y Gemini CLI): cuáles hay, qué datos dan y cómo se instalan y se quitan. Antes de cada lector de AiVerse.
-3. **Cuota del plan** de cada agente: de dónde sale (statusline, ccusage, registros) y si se puede leer sin la cuenta del usuario. Antes de la vista Totales.
-4. **herdr:** qué da su socket y con qué versión. Antes de la fuente herdr.
+## 15. Qué pasa con lo ya hecho
+- `plugins/PLUGINS.md` y `plugins/vectors.json` quedan **sustituidos** por `api/` (§3.5) en la tarea de la API.
+- De la biblioteca `MyMouse.Plugins` se reutilizan la lectura y la validación del manifiesto (reglas de `id`, nombres y rutas) y el tema. El códec y el canal se rehacen para JSON-RPC.

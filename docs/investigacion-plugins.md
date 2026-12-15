@@ -229,4 +229,4 @@ Lo que manda para rehacer la spec de la v8. Todo *(Diego)*.
 | Sistemas | **API neutral**: nada depende de Windows (en otros sistemas la tubería sería un socket Unix). Solo se implementa Windows |
 | Orden | **v8.0** API, tubería, CLI y hooks · **v8.1** plugins (servicio, órdenes, WebSocket, páginas HTML en el PC, instalación) · **v8.2** servidor MCP y AiVerse en Windows · **v8.3** páginas en el móvil y AiVerse en el móvil |
 
-Siguiente paso: rehacer `docs/spec-v8-plugins-aiverse.md` y las tareas de Notion con estas decisiones, y sustituir el contrato provisional `plugins/PLUGINS.md`.
+Hecho el 15-12-2026: la [spec de la v8](spec-v8-plugins-aiverse.md) está rehecha con estas decisiones y sustituye al contrato provisional `plugins/PLUGINS.md`.

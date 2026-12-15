@@ -4,7 +4,7 @@ API de plugins: versión **1**. Este documento es la **fuente de verdad** del co
 
 Seguimiento: Notion (TheCoop), proyecto MyMouse, tarea COOP-26 («v8.0 Contrato de plugins»). El porqué de cada decisión está en la [spec de la v8](../docs/spec-v8-plugins-aiverse.md).
 
-> Estado: **provisional, en espera** (15-12-2026). Antes de revisarlo se está estudiando otro enfoque: JSON-RPC, una línea de comandos y hooks ([investigación](../docs/investigacion-plugins.md)). Lo que este documento añade o concreta respecto a la spec está en §7.
+> Estado: **sustituido** (15-12-2026). La [spec de la v8 rehecha](../docs/spec-v8-plugins-aiverse.md) cambia el enfoque a una API JSON-RPC con tubería del usuario, WebSocket para los plugins, CLI y hooks. Este documento y `vectors.json` se sustituyen por `api/` en la tarea «v8.0 API de MyMouse»; se conservan como referencia de las reglas del manifiesto.
 
 ## 1. Qué es un plugin
 
