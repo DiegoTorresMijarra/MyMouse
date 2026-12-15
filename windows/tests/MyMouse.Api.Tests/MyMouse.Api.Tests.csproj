@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\MyMouse.Api\MyMouse.Api.csproj" />
+    <ProjectReference Include="..\..\src\MyMouse.Cli\MyMouse.Cli.csproj" />
   </ItemGroup>
 
 </Project>

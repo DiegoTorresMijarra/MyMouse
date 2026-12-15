@@ -2,7 +2,7 @@
 
 > Seguimiento: Notion (TheCoop), proyecto MyMouse, tarea COOP-27.
 >
-> Estado: **v8.0, implementada en MyMouse para Windows; pendiente de probar en Windows** (la tubería y su identidad solo se prueban en el CI de Windows). Spec: [docs/spec-v8-plugins-aiverse.md](../docs/spec-v8-plugins-aiverse.md) §2–§3.
+> Estado: **v8.0, implementada en MyMouse para Windows, con el CLI `mymouse`; pendiente de probar en Windows** (la tubería y su identidad solo se prueban en el CI de Windows). Spec: [docs/spec-v8-plugins-aiverse.md](../docs/spec-v8-plugins-aiverse.md) §2–§3.
 
 Con esta API otra aplicación, un script o un hook pueden hablar con la MyMouse que está abierta: preguntarle el estado, mandar avisos, lanzar acciones, mover el ratón y enterarse de lo que pasa (formas, gestos, botones del panel, el móvil).
 
@@ -39,7 +39,7 @@ MyMouse mira qué programa se conectó (en Windows, con `GetNamedPipeClientProce
 
 | Quién | Cómo se reconoce | Qué recibe |
 |---|---|---|
-| **El usuario** | Es el CLI `mymouse.exe` de la carpeta de MyMouse | Todo lo que pida, también `plugins.manage` |
+| **El usuario** | Es el CLI `mymouse.exe` de la subcarpeta `bin` de MyMouse | Todo lo que pida, también `plugins.manage` |
 | **Un hook** | Manda en `initialize` el `token` que MyMouse le dio en `MYMOUSE_TOKEN` | Lo mismo salvo `plugins.manage` |
 | **Un plugin** (v8.1) | Igual, con su token | Lo que declara su manifiesto |
 | **Otra app** | Cualquier otro programa | Lo que el usuario apruebe |
@@ -138,6 +138,20 @@ Los de MyMouse van con `code: -32000` y el motivo en `data.code`:
 `message` está en inglés y es para personas: los programas deben mirar `code` y `data.code`.
 
 ## 9. Ejemplos
+**CLI `mymouse`** (v8.0). Es lo más sencillo para scripts: MyMouse lo reconoce como el propio usuario y no pregunta nada. El instalador lo pone en la subcarpeta `bin` de MyMouse y la añade al PATH del usuario (en el .zip va en `bin\mymouse.exe`).
+```bash
+mymouse status                          # versión, móvil y modo (--json para la respuesta tal cual)
+mymouse notify "Build lista" --title CI # aviso de Windows
+mymouse action list                     # ids y nombres de las acciones
+mymouse action run shape:circle         # lanza una acción
+mymouse key ctrl+shift+t                # pulsa un atajo
+mymouse type "hola"                     # escribe un texto
+mymouse events shape.recognized         # un evento por línea hasta Ctrl+C (--json: {event, time, data})
+mymouse api schema --json               # este esquema
+mymouse app list                        # apps aprobadas; "app revoke <nombre o ruta>" quita una
+```
+Sale con **0** si fue bien, **1** si MyMouse no está abierta (no la arranca), **2** si la orden no es válida y **3** si MyMouse respondió con un error (el mensaje va a la salida de errores). Los textos salen en el idioma de Windows. `mymouse send` (para plugins) y `mymouse plugin` llegan en la v8.1; `mymouse mcp`, en la v8.2.
+
 **PowerShell** (un aviso):
 ```powershell
 $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
@@ -152,7 +166,7 @@ $w.WriteLine('{"jsonrpc":"2.0","id":2,"method":"notify.show","params":{"title":"
 $r.ReadLine()
 $pipe.Dispose()
 ```
-Como `powershell.exe` es un programa más, MyMouse preguntará la primera vez si lo dejas entrar. Para scripts, es más sencillo el CLI `mymouse` (v8.0), que cuenta como el propio usuario.
+Como `powershell.exe` es un programa más, MyMouse preguntará la primera vez si lo dejas entrar. Para scripts, es más sencillo el CLI `mymouse`, que cuenta como el propio usuario.
 
 **Python** (escuchar formas):
 ```python

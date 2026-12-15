@@ -55,7 +55,7 @@ Hay **una sola API** (§3), en JSON-RPC 2.0, y varias formas de usarla:
 - **Quién llama:**
   - MyMouse lee el proceso que se conecta (en Windows, `GetNamedPipeClientProcessId`) y la ruta de su ejecutable.
   - Los procesos que lanza MyMouse (hooks y órdenes de plugins) reciben además `MYMOUSE_TOKEN`, un token de un solo uso que los identifica (hook del usuario o plugin X).
-  - El ejecutable `mymouse.exe` de la carpeta de instalación de MyMouse cuenta como **el propio usuario**.
+  - El ejecutable `mymouse.exe` de la carpeta de instalación de MyMouse (en su subcarpeta `bin`, §4) cuenta como **el propio usuario**.
 
 ### 2.3. El WebSocket de los servicios de plugins
 *(Diego)* Como Stream Deck.
@@ -177,6 +177,14 @@ mymouse mcp
 - `mymouse events` deja la suscripción abierta y escribe un evento por línea.
 - `mymouse mcp` es el servidor MCP (§10).
 - Sale con 0 si fue bien y con otro código si no. Con `--json` escribe la respuesta tal cual.
+
+> **Al implementarlo (15-12-2026)** quedó así *(decisión)*, y [`api/README.md`](../api/README.md) §9 lo recoge:
+> - Va en `{app}\bin\mymouse.exe` y no junto a `MyMouse.exe`, porque en Windows `mymouse.exe` y `MyMouse.exe` son el mismo nombre de fichero. El instalador añade `{app}\bin` al PATH del usuario (una opción marcada por defecto) y lo quita al desinstalar; así `adb.exe` no entra en el PATH. En el .zip va en `bin\`.
+> - Códigos de salida: **0** bien, **1** MyMouse no está abierta (o cerró la conexión), **2** orden no válida, **3** MyMouse respondió con un error. Los errores van a la salida de errores, en el idioma de Windows (español o inglés).
+> - Cada orden pide solo el permiso que necesita. `mymouse events` sin nombres se suscribe a todos; sin `--json` escribe `hora evento datos`, con `--json` el objeto `{event, time, data}`. Ctrl+C sale con 0; si MyMouse corta la suscripción (`events.lost`), sale con 3.
+> - `mymouse api schema` sin `--json` enseña la lista de métodos y eventos con su permiso; no necesita a MyMouse abierta.
+> - `mymouse send` ya existe, pero `plugin.send` llega en la v8.1: hasta entonces MyMouse responde que no conoce el método. `mymouse plugin` y `mymouse mcp` dicen en qué versión llegan y salen con 2.
+> - Es un ejecutable autocontenido y recortado: no necesita .NET instalado.
 
 ## 5. Hooks
 *(Diego)* Los hay de dos tipos, y los dos reciben el mismo JSON.

@@ -50,8 +50,11 @@ internal sealed class ApiController
     public static string Lang =>
         (Loc.Culture ?? CultureInfo.CurrentUICulture).TwoLetterISOLanguageName == "es" ? "es" : "en";
 
-    /// <summary>El CLI <c>mymouse.exe</c> que se instala junto a MyMouse: el que lo usa es el propio usuario.</summary>
-    public static string CliPath => Path.Combine(AppContext.BaseDirectory, "mymouse.exe");
+    /// <summary>
+    /// El CLI <c>mymouse.exe</c> que se instala con MyMouse: el que lo usa es el propio usuario. Va en la subcarpeta <c>bin</c> porque en
+    /// Windows <c>mymouse.exe</c> y <c>MyMouse.exe</c> serían el mismo fichero; esa carpeta es la que se añade al PATH.
+    /// </summary>
+    public static string CliPath => Path.Combine(AppContext.BaseDirectory, "bin", "mymouse.exe");
 
     private static bool IsUserCli(string path)
     {

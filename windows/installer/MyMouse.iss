@@ -1,13 +1,14 @@
 ; Instalador de MyMouse para Windows (docs/spec-v5-bluetooth-completo.md §5). Se compila con Inno Setup 6 (ISCC.exe) en CI.
 ;
 ; Se instala en %LOCALAPPDATA%\Programs\MyMouse, sin permisos de administrador. Lleva el exe de siempre (un solo fichero),
-; adb (adb.exe, AdbWinApi.dll y AdbWinUsbApi.dll de las platform-tools de Google, con su licencia) y, opcionalmente, el TestClient.
+; adb (adb.exe, AdbWinApi.dll y AdbWinUsbApi.dll de las platform-tools de Google, con su licencia), el CLI mymouse en {app}\bin
+; (docs/spec-v8-plugins-aiverse.md §4; esa carpeta, y no {app}, va al PATH, para no poner adb en el PATH) y, opcionalmente, el TestClient.
 ; El host busca adb junto a su exe antes que en el PATH.
 ;
 ; Parámetros: se pueden pasar con /D (ISCC /DAppVersion=... ) o con variables de entorno, que es lo que hace CI porque no obliga a
 ; entrecomillar valores con puntos, guiones o barras:
 ;   AppVersion / MYMOUSE_VERSION        versión (p. ej. 5.0 o 0.0-dev.42)
-;   SourceDir  / MYMOUSE_SOURCE_DIR     carpeta con MyMouse.exe y MyMouse.TestClient.exe publicados
+;   SourceDir  / MYMOUSE_SOURCE_DIR     carpeta con MyMouse.exe, MyMouse.TestClient.exe y bin\mymouse.exe publicados
 ;   AdbDir     / MYMOUSE_ADB_DIR        carpeta con adb.exe, AdbWinApi.dll, AdbWinUsbApi.dll y NOTICE.txt
 ;   OutputDir  / MYMOUSE_OUTPUT_DIR     dónde deja MyMouse-Setup-<versión>.exe
 
@@ -67,6 +68,8 @@ CloseApplications=yes
 ; No se confía en RestartApplications: el Restart Manager de Windows solo reinicia las apps que se registraron con
 ; RegisterApplicationRestart, y MyMouse no lo hace. El relanzado lo hace la entrada [Run] de abajo, que solo actúa con /RELAUNCH=1.
 RestartApplications=no
+; El PATH del usuario cambia (el CLI mymouse): se avisa a Windows para que las consolas nuevas lo vean.
+ChangesEnvironment=yes
 
 [Languages]
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
@@ -82,10 +85,13 @@ Name: "testclient"; Description: "Cliente de pruebas (solo para desarrolladores)
 [Tasks]
 Name: "desktopicon"; Description: "Crear un acceso directo en el escritorio"; GroupDescription: "Accesos directos:"; Flags: unchecked
 Name: "autostart"; Description: "Iniciar MyMouse con Windows"; GroupDescription: "Opciones:"; Flags: unchecked
+Name: "clipath"; Description: "Añadir el comando mymouse al PATH (para usarlo desde la consola y en scripts)"; GroupDescription: "Opciones:"
 
 [Files]
 Source: "{#SourceDir}\MyMouse.exe"; DestDir: "{app}"; Components: main; Flags: ignoreversion
 Source: "{#SourceDir}\MyMouse.TestClient.exe"; DestDir: "{app}"; Components: testclient; Flags: ignoreversion
+; El CLI: MyMouse lo reconoce como el propio usuario solo si es este fichero ({app}\bin\mymouse.exe).
+Source: "{#SourceDir}\bin\mymouse.exe"; DestDir: "{app}\bin"; Components: main; Flags: ignoreversion
 ; adb junto al exe: el host lo busca primero ahí. Licencia de las platform-tools incluida.
 Source: "{#AdbDir}\adb.exe"; DestDir: "{app}"; Components: main; Flags: ignoreversion
 Source: "{#AdbDir}\AdbWinApi.dll"; DestDir: "{app}"; Components: main; Flags: ignoreversion
@@ -145,10 +151,55 @@ begin
   Result := True;
 end;
 
+// El CLI en el PATH del usuario (HKCU\Environment\Path): se añade {app}\bin una sola vez y al desinstalar se quita solo esa entrada.
+function CliDir: String;
+begin
+  Result := ExpandConstant('{app}\bin');
+end;
+
+function PathHas(Paths, Dir: String): Boolean;
+begin
+  Result := Pos(';' + Uppercase(Dir) + ';', ';' + Uppercase(Paths) + ';') > 0;
+end;
+
+procedure AddCliToPath;
+var
+  Paths: String;
+begin
+  if not RegQueryStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', Paths) then Paths := '';
+  if PathHas(Paths, CliDir) then Exit;
+  if (Paths <> '') and (Copy(Paths, Length(Paths), 1) <> ';') then Paths := Paths + ';';
+  Log('Añadiendo al PATH: ' + CliDir);
+  RegWriteExpandStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', Paths + CliDir);
+end;
+
+procedure RemoveCliFromPath;
+var
+  Paths: String;
+  P: Integer;
+begin
+  if not RegQueryStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', Paths) then Exit;
+  Paths := ';' + Paths + ';';
+  P := Pos(';' + Uppercase(CliDir) + ';', Uppercase(Paths));
+  if P = 0 then Exit;
+  Delete(Paths, P, Length(CliDir) + 1);
+  Paths := Copy(Paths, 2, Length(Paths) - 2);
+  Log('Quitando del PATH: ' + CliDir);
+  RegWriteExpandStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', Paths);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if (CurStep = ssPostInstall) and WizardIsTaskSelected('clipath') then AddCliToPath;
+end;
+
 // Desinstalar quita también el valor Run aunque se activara después desde la bandeja (no lo creó el instalador).
 // %APPDATA%\MyMouse (la configuración: gestures.json, formas, config.json) se conserva a propósito.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usPostUninstall then
+  begin
     RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'MyMouse');
+    RemoveCliFromPath;
+  end;
 end;

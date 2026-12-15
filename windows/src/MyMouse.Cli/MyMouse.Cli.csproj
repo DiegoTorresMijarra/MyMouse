@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- El CLI mymouse (docs/spec-v8-plugins-aiverse.md §4): habla con la MyMouse abierta por la tubería del usuario.
+       Se instala en {app}\bin y no junto a MyMouse.exe: en Windows "mymouse.exe" y "MyMouse.exe" serían el mismo fichero. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>mymouse</AssemblyName>
+    <RootNamespace>MyMouse.Cli</RootNamespace>
+    <InformationalVersion Condition="'$(InformationalVersion)' == ''">0.0-dev</InformationalVersion>
+    <!-- Un ejecutable pequeño: al publicarlo autocontenido se recorta lo que no usa. El analizador avisa ya al compilar. -->
+    <PublishTrimmed>true</PublishTrimmed>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MyMouse.Api\MyMouse.Api.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MyMouse.Api.Tests" />
+  </ItemGroup>
+</Project>

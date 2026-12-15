@@ -104,7 +104,9 @@ jobs:
           $common = @('-c','Release','-r','win-x64','--self-contained','true','-p:PublishSingleFile=true','-p:IncludeNativeLibrariesForSelfExtract=true',"-p:Version=$name","-p:InformationalVersion=$name")
           dotnet publish src/MyMouse.Host @common -o out/MyMouse
           dotnet publish src/MyMouse.TestClient @common -o out/MyMouse
-          Get-ChildItem out/MyMouse -Filter *.pdb | Remove-Item
+          # El CLI va en bin: en Windows mymouse.exe y MyMouse.exe serían el mismo fichero (docs/spec-v8-plugins-aiverse.md §4).
+          dotnet publish src/MyMouse.Cli @common -o out/MyMouse/bin
+          Get-ChildItem out/MyMouse -Filter *.pdb -Recurse | Remove-Item
           Compress-Archive -Path out/MyMouse/* -DestinationPath "$env:GITHUB_WORKSPACE/MyMouse-Windows-$name.zip"
       # adb para el instalador: solo adb.exe, AdbWinApi.dll, AdbWinUsbApi.dll y la licencia (NOTICE.txt) de las platform-tools de Google.
       - name: Descargar adb

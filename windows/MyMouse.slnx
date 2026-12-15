@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/MyMouse.Api/MyMouse.Api.csproj" />
+    <Project Path="src/MyMouse.Cli/MyMouse.Cli.csproj" />
     <Project Path="src/MyMouse.Host/MyMouse.Host.csproj" />
     <Project Path="src/MyMouse.HostCore/MyMouse.HostCore.csproj" />
     <Project Path="src/MyMouse.Plugins/MyMouse.Plugins.csproj" />
