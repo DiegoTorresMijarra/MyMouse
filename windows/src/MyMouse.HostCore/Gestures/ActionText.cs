@@ -9,6 +9,7 @@ public enum ActionKind
     Text,
     Media,
     MyMouse,
+    Command,
 }
 
 /// <summary>Textos de las acciones para la interfaz: el tipo, un resumen corto ("launch chrome.exe") y el nombre en el selector.</summary>
@@ -21,6 +22,7 @@ public static class ActionText
         TextAction => ActionKind.Text,
         MediaAction => ActionKind.Media,
         MyMouseAction => ActionKind.MyMouse,
+        CommandAction => ActionKind.Command,
         _ => ActionKind.None,
     };
 
@@ -32,6 +34,7 @@ public static class ActionText
         ActionKind.Text => CoreLoc.T("kind_text"),
         ActionKind.Media => CoreLoc.T("kind_media"),
         ActionKind.MyMouse => "MyMouse",
+        ActionKind.Command => CoreLoc.T("kind_command"),
         _ => kind.ToString(),
     };
 
@@ -45,6 +48,7 @@ public static class ActionText
         MyMouseAction { Command: MyMouseCommand.Pause } => "mymouse pause",
         MyMouseAction { Command: MyMouseCommand.Lock } => "mymouse lock",
         MyMouseAction { Command: MyMouseCommand.Keyboard } => "mymouse keyboard",
+        CommandAction c => "command " + c.Command.Text,
         _ => CoreLoc.T("summary_no_action"),
     };
 

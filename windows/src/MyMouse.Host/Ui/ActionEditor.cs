@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using MyMouse.HostCore.Apps;
 using MyMouse.HostCore.Gestures;
+using MyMouse.HostCore.Hooks;
 
 namespace MyMouse.Host.Ui;
 
@@ -149,6 +150,7 @@ internal sealed class ActionEditor : StackPanel
     private readonly StackPanel _mediaChips = new();
     private readonly StackPanel _commandChips = new();
     private readonly StackPanel _appRows = new();
+    private readonly CommandForm _commandForm;
     private readonly TextBox _search = Theme.Input();
     private IReadOnlyList<InstalledApp>? _apps;
     private bool _loadingApps;
@@ -159,6 +161,8 @@ internal sealed class ActionEditor : StackPanel
     {
         _owner = owner;
         _startMenu = startMenu;
+        _commandForm = new CommandForm(owner, Loc.T("ae_command_hint"));
+        _commandForm.Changed += Raise;
         foreach (var kind in Enum.GetValues<ActionKind>())
         {
             var k = kind;
@@ -218,6 +222,7 @@ internal sealed class ActionEditor : StackPanel
             _args.Text = "";
             _focus.IsChecked = false;
             _text.Text = "";
+            _commandForm.Set(null);
             switch (action)
             {
                 case KeysAction k:
@@ -236,6 +241,9 @@ internal sealed class ActionEditor : StackPanel
                     break;
                 case MyMouseAction c:
                     _command = c.Command;
+                    break;
+                case CommandAction run:
+                    _commandForm.Set(run.Command);
                     break;
             }
             SetKind(ActionText.KindOf(action), raise: false);
@@ -263,6 +271,7 @@ internal sealed class ActionEditor : StackPanel
             : throw new FormatException(Loc.T("ae_err_text")),
         ActionKind.Media => new MediaAction(_mediaKey, KeyChord.Parse(_mediaKey)[0]),
         ActionKind.MyMouse => new MyMouseAction(_command),
+        ActionKind.Command => new CommandAction(_commandForm.Get()),
         _ => null,
     };
 
@@ -303,6 +312,9 @@ internal sealed class ActionEditor : StackPanel
                 break;
             case ActionKind.MyMouse:
                 panel.Children.Add(_commandChips);
+                break;
+            case ActionKind.Command:
+                panel.Children.Add(_commandForm);
                 break;
         }
         return panel;

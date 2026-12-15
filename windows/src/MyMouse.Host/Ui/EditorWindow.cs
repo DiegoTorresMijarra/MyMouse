@@ -16,6 +16,7 @@ internal enum EditorTab
 {
     Gestures,
     Widgets,
+    Events,
 }
 
 /// <summary>
@@ -28,9 +29,11 @@ internal sealed class EditorWindow : Window
     private readonly HostApp _app;
     private readonly Button _gesturesTab = Theme.FlatButton(Loc.T("card_gestures"));
     private readonly Button _widgetsTab = Theme.FlatButton(Loc.T("tab_widgets"));
+    private readonly Button _eventsTab = Theme.FlatButton(Loc.T("tab_events"));
     private readonly Border _body = new();
     private GesturesPane? _gestures;
     private WidgetsPane? _widgets;
+    private EventsPane? _events;
     private GestureConfig _config = GestureConfig.Empty;
 
     public EditorWindow(HostApp app)
@@ -50,6 +53,8 @@ internal sealed class EditorWindow : Window
 
         _gesturesTab.Click += (_, _) => ShowTab(EditorTab.Gestures);
         _widgetsTab.Click += (_, _) => ShowTab(EditorTab.Widgets);
+        _eventsTab.Click += (_, _) => ShowTab(EditorTab.Events);
+        _eventsTab.ToolTip = Loc.T("tab_events_tip");
         var file = Theme.FlatButton("⋯");
         file.ToolTip = Loc.T("more");
         file.Click += (_, _) => MiniMenu.Show(file,
@@ -72,7 +77,9 @@ internal sealed class EditorWindow : Window
         var chips = new StackPanel { Orientation = Orientation.Horizontal };
         _gesturesTab.Margin = new Thickness(0, 0, 8, 0);
         chips.Children.Add(_gesturesTab);
+        _widgetsTab.Margin = new Thickness(0, 0, 8, 0);
         chips.Children.Add(_widgetsTab);
+        chips.Children.Add(_eventsTab);
         tabs.Children.Add(chips);
 
         var root = new DockPanel();
@@ -179,7 +186,8 @@ internal sealed class EditorWindow : Window
     }
 
     /// <summary>¿Se puede cambiar de forma o de pestaña, o cerrar? Si hay cambios sin guardar, se pregunta.</summary>
-    public bool ConfirmDiscard() => (_gestures?.ConfirmDiscard() ?? true) && (_widgets?.ConfirmDiscard() ?? true);
+    public bool ConfirmDiscard() =>
+        (_gestures?.ConfirmDiscard() ?? true) && (_widgets?.ConfirmDiscard() ?? true) && (_events?.ConfirmDiscard() ?? true);
 
     /// <summary>Muestra el editor en la pestaña y el elemento pedidos.</summary>
     public void Present(EditorTab tab, string? gesture, bool focusAction, bool onlyUnassigned, int? widgetIndex, bool newWidget, bool newShape)
@@ -196,11 +204,15 @@ internal sealed class EditorWindow : Window
             if (gesture is not null) _gestures!.Select(gesture, focusAction);
             if (newShape) _gestures!.NewShape();
         }
-        else
+        else if (tab == EditorTab.Widgets)
         {
             if (!ShowTab(EditorTab.Widgets)) return;
             if (widgetIndex is { } i) _widgets!.Select(i);
             if (newWidget) _widgets!.ShowAddMenu();
+        }
+        else
+        {
+            ShowTab(EditorTab.Events);
         }
     }
 
@@ -209,7 +221,14 @@ internal sealed class EditorWindow : Window
         if (!ConfirmDiscard()) return false;
         _gesturesTab.Background = tab == EditorTab.Gestures ? Theme.AccentGradient : Theme.Hover;
         _widgetsTab.Background = tab == EditorTab.Widgets ? Theme.AccentGradient : Theme.Hover;
-        if (tab == EditorTab.Gestures)
+        _eventsTab.Background = tab == EditorTab.Events ? Theme.AccentGradient : Theme.Hover;
+        if (tab == EditorTab.Events)
+        {
+            _events ??= new EventsPane(_app, this);
+            _events.Reload();
+            _body.Child = _events;
+        }
+        else if (tab == EditorTab.Gestures)
         {
             _gestures ??= new GesturesPane(_app, this);
             _gestures.SetConfig(_config, keepSelection: true);

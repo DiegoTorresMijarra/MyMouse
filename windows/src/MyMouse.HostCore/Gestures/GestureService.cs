@@ -1,3 +1,5 @@
+using MyMouse.Api;
+using MyMouse.HostCore.Api;
 using MyMouse.Protocol;
 
 namespace MyMouse.HostCore.Gestures;
@@ -7,6 +9,12 @@ public interface IActionExecutor
 {
     /// <summary>Lanza una excepción si no se puede ejecutar (se informa al móvil como error).</summary>
     void Execute(GestureAction action);
+
+    /// <summary>
+    /// Igual, sabiendo qué la disparó: el evento (<c>shape.recognized</c>, <c>panel.pressed</c>…) que «Ejecutar comando» pasa al programa
+    /// (docs/spec-v8-plugins-aiverse.md §5). Por defecto se ignora.
+    /// </summary>
+    void Execute(GestureAction action, ApiEvent trigger) => Execute(action);
 }
 
 /// <summary>Qué pasó al ejecutar una forma recibida: para el gesto en vivo del PC. <paramref name="Binding"/> es null si no tiene acción.</summary>
@@ -72,7 +80,7 @@ public sealed class GestureService(IActionExecutor executor) : IGestureService
         }
         try
         {
-            executor.Execute(binding.Action);
+            executor.Execute(binding.Action, ApiEventData.Shape(name, GestureStatus.Executed, binding));
             Outcome?.Invoke(new GestureOutcome(name, GestureStatus.Executed, binding, null));
             return GestureStatus.Executed;
         }

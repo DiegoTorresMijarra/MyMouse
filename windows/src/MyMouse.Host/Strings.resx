@@ -247,4 +247,39 @@ If you do not see the icon next to the clock, drag it from the ˄ arrow to the t
   <data name="wp_saved" xml:space="preserve"><value>Saved. The phone gets the new panel right away.</value></data>
   <data name="wp_unsaved" xml:space="preserve"><value>You changed the widgets and have not saved them.</value></data>
   <data name="wp_volume_help" xml:space="preserve"><value>Volume: a slider with mute for the PC volume. It has no more settings.</value></data>
+  <data name="tab_events" xml:space="preserve"><value>Events</value></data>
+  <data name="tab_events_tip" xml:space="preserve"><value>Commands that run when something happens in MyMouse</value></data>
+  <data name="ae_command_hint" xml:space="preserve"><value>Runs with no console or shell: the first item is the program (for PowerShell: powershell -File script.ps1). It gets the event as JSON on standard input and in MYMOUSE_EVENT_JSON; with the mymouse CLI it can talk back to MyMouse.</value></data>
+  <data name="cf_program_filter" xml:space="preserve"><value>Programs and scripts|*.exe;*.cmd;*.bat;*.ps1;*.py|All files|*.*</value></data>
+  <data name="cf_folder" xml:space="preserve"><value>Working folder (optional; otherwise your user folder)</value></data>
+  <data name="cf_choose_folder" xml:space="preserve"><value>Choose folder…</value></data>
+  <data name="cf_timeout" xml:space="preserve"><value>Time limit in seconds (it is stopped if it takes longer)</value></data>
+  <data name="ev_intro" xml:space="preserve"><value>When this event happens, MyMouse runs these commands at the same time, with no window. They get the event as JSON on standard input. They only notify: what they return changes nothing and goes to the log.</value></data>
+  <data name="ev_add_command" xml:space="preserve"><value>+ Add command</value></data>
+  <data name="ev_open_file" xml:space="preserve"><value>Open hooks.json</value></data>
+  <data name="ev_unsaved" xml:space="preserve"><value>There are unsaved changes in the events.</value></data>
+  <data name="ev_needs_events" xml:space="preserve"><value>apps need the events permission</value></data>
+  <data name="ev_no_commands" xml:space="preserve"><value>No commands for this event.</value></data>
+  <data name="ev_file_errors" xml:space="preserve"><value>hooks.json has errors and was not touched: {0}</value></data>
+  <data name="ev_not_saved_yet" xml:space="preserve"><value>Not saved.</value></data>
+  <data name="ev_running" xml:space="preserve"><value>Running…</value></data>
+  <data name="ev_test_ok" xml:space="preserve"><value>It finished fine.</value></data>
+  <data name="ev_test_timeout" xml:space="preserve"><value>It was stopped after {0} s.</value></data>
+  <data name="ev_test_exit" xml:space="preserve"><value>It exited with code {0}.</value></data>
+  <data name="ev_command_hint" xml:space="preserve"><value>The command, with no shell: the first item is the program (for PowerShell: powershell -File script.ps1).</value></data>
+  <data name="ev_enabled" xml:space="preserve"><value>Enabled</value></data>
+  <data name="ev_remove" xml:space="preserve"><value>Remove</value></data>
+  <data name="ev_failing" xml:space="preserve"><value>⚠ It failed {0} times in a row. Check the MyMouse log or press Try.</value></data>
+  <data name="ev_phone_connected" xml:space="preserve"><value>Phone connected</value></data>
+  <data name="ev_phone_disconnected" xml:space="preserve"><value>Phone disconnected</value></data>
+  <data name="ev_mode_changed" xml:space="preserve"><value>Mode changed (trackpad or keyboard)</value></data>
+  <data name="ev_shape_recognized" xml:space="preserve"><value>Shape recognized</value></data>
+  <data name="ev_gesture_triggered" xml:space="preserve"><value>3-finger gesture</value></data>
+  <data name="ev_panel_pressed" xml:space="preserve"><value>Panel button pressed</value></data>
+  <data name="ev_action_ran" xml:space="preserve"><value>Action run through the API</value></data>
+  <data name="ev_theme_changed" xml:space="preserve"><value>Theme changed</value></data>
+  <data name="ev_lang_changed" xml:space="preserve"><value>Language changed</value></data>
+  <data name="ev_mymouse_started" xml:space="preserve"><value>MyMouse started</value></data>
+  <data name="ev_mymouse_stopping" xml:space="preserve"><value>MyMouse is closing</value></data>
+  <data name="ha_hooks_error" xml:space="preserve"><value>Could not read hooks.json, so no event commands run: {0}</value></data>
 </root>

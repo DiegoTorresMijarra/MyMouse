@@ -300,27 +300,14 @@ public sealed class MyMouseApiBackend : IMyMouseBackend
     private void OnShape(GestureOutcome o)
     {
         if (_fromApi) return;
-        var data = new JsonObject { ["shape"] = o.Name, ["status"] = StatusText(o.Status) };
-        if (o.Binding is { } binding)
-        {
-            data["action"] = ShapePrefix + o.Name;
-            data["help"] = binding.HelpText;
-        }
-        Publish(ApiEventNames.ShapeRecognized, data);
+        _events.Publish(ApiEventData.Shape(o.Name, o.Status, o.Binding, _time));
     }
 
     private void OnPanel(byte id, string label, GestureStatus status)
     {
         if (_fromApi) return;
-        Publish(ApiEventNames.PanelPressed, new JsonObject { ["id"] = PanelPrefix + id, ["label"] = label, ["status"] = StatusText(status) });
+        _events.Publish(ApiEventData.Panel(id, label, status, _time));
     }
-
-    private static string StatusText(GestureStatus s) => s switch
-    {
-        GestureStatus.Executed => "executed",
-        GestureStatus.Unassigned => "unassigned",
-        _ => "error",
-    };
 
     private void Publish(string name, JsonObject data) => _events.Publish(ApiEvent.Create(name, data, _time));
 }

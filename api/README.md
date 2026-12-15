@@ -152,6 +152,13 @@ mymouse app list                        # apps aprobadas; "app revoke <nombre o 
 ```
 Sale con **0** si fue bien, **1** si MyMouse no está abierta (no la arranca), **2** si la orden no es válida y **3** si MyMouse respondió con un error (el mensaje va a la salida de errores). Los textos salen en el idioma de Windows. `mymouse send` (para plugins) y `mymouse plugin` llegan en la v8.1; `mymouse mcp`, en la v8.2.
 
+**Hooks** (v8.0). En la pestaña «Eventos» del editor de MyMouse, o con «Ejecutar comando» en una forma o un botón del panel, MyMouse lanza un programa (sin shell ni ventana) cuando pasa algo. El programa recibe el evento `{event, time, data}` por la entrada estándar y en `MYMOUSE_EVENT_JSON`, y además `MYMOUSE_EVENT`, `MYMOUSE_SOCKET` y `MYMOUSE_TOKEN` para volver a MyMouse por la API como «hook». Por ejemplo, un script de PowerShell asignado a `phone.connected`:
+```powershell
+# powershell -File conectado.ps1
+$e = [Console]::In.ReadToEnd() | ConvertFrom-Json
+mymouse notify "Móvil conectado (app $($e.data.appVersion))"
+```
+
 **PowerShell** (un aviso):
 ```powershell
 $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value

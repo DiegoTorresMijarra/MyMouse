@@ -57,4 +57,7 @@
   <data name="ws_music" xml:space="preserve"><value>Music</value></data>
   <data name="ws_mute" xml:space="preserve"><value>Mute</value></data>
   <data name="ws_volume" xml:space="preserve"><value>Volume</value></data>
+  <data name="kind_command" xml:space="preserve"><value>Run command</value></data>
+  <data name="hook_err_no_program" xml:space="preserve"><value>Write the program to run.</value></data>
+  <data name="hook_err_timeout" xml:space="preserve"><value>The time limit must be between 1 and {0} seconds.</value></data>
 </root>

@@ -98,9 +98,23 @@ internal static class GestureConfigWriter
                 w.WriteString("type", "mymouse");
                 w.WriteString("command", "keyboard");
                 break;
+            case CommandAction c:
+                w.WriteString("type", "command");
+                WriteCommand(w, c.Command);
+                break;
             default:
                 throw new NotSupportedException(action.GetType().Name);
         }
         w.WriteEndObject();
+    }
+
+    /// <summary>Los campos de un comando: <c>command</c>, y <c>cwd</c> y <c>timeout</c> si no son los de por defecto.</summary>
+    internal static void WriteCommand(Utf8JsonWriter w, Hooks.HookCommand command)
+    {
+        w.WriteStartArray("command");
+        foreach (var arg in command.Arguments) w.WriteStringValue(arg);
+        w.WriteEndArray();
+        if (command.WorkingDirectory is not null) w.WriteString("cwd", command.WorkingDirectory);
+        if (command.TimeoutSeconds != Hooks.HookCommand.DefaultTimeoutSeconds) w.WriteNumber("timeout", command.TimeoutSeconds);
     }
 }

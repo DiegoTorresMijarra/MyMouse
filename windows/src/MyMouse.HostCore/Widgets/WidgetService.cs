@@ -107,7 +107,7 @@ public sealed class WidgetService : IWidgetService, IDisposable
         if (button is null) return GestureStatus.Error;
         try
         {
-            _executor.Execute(button.Action);
+            _executor.Execute(button.Action, Api.ApiEventData.Panel(id, button.Label, GestureStatus.Executed));
             Pressed?.Invoke(id, button.Label, GestureStatus.Executed);
             return GestureStatus.Executed;
         }

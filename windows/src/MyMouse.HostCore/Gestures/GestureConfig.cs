@@ -1,4 +1,5 @@
 using System.Text.Json;
+using MyMouse.HostCore.Hooks;
 
 namespace MyMouse.HostCore.Gestures;
 
@@ -65,6 +66,15 @@ public sealed record MyMouseAction(MyMouseCommand Command) : GestureAction
         MyMouseCommand.Keyboard => "Abrir teclado del móvil",
         _ => Command.ToString(),
     };
+}
+
+/// <summary>
+/// «Ejecutar comando» (docs/spec-v8-plugins-aiverse.md §5): lanza un programa sin shell, con el JSON del evento que lo disparó en la
+/// entrada estándar. Solo avisa: no espera a que termine.
+/// </summary>
+public sealed record CommandAction(HookCommand Command) : GestureAction
+{
+    public override string DefaultHelp => $"Ejecutar {Toolbox.ActionChip.TargetName(Command.Program)}";
 }
 
 /// <summary>Regla: forma (y opcionalmente app activa) → acción.</summary>
@@ -266,9 +276,30 @@ public sealed class GestureConfig
                     _ => throw new FormatException($"Comando de MyMouse desconocido: '{command}' (válidos: pause, lock, keyboard)"),
                 };
             }
+            case "command":
+                return new CommandAction(ParseCommand(a));
             default:
-                throw new FormatException($"Tipo de acción desconocido: '{type}' (válidos: keys, launch, text, media, mymouse)");
+                throw new FormatException($"Tipo de acción desconocido: '{type}' (válidos: keys, launch, text, media, mymouse, command)");
         }
+    }
+
+    /// <summary><c>"command": ["programa", "arg"...]</c>, <c>"cwd"</c> y <c>"timeout"</c> en segundos (las dos opcionales).</summary>
+    internal static HookCommand ParseCommand(JsonElement a)
+    {
+        if (!a.TryGetProperty("command", out var list) || list.ValueKind != JsonValueKind.Array)
+            throw new FormatException("Falta \"command\" (lista de argumentos, el primero es el programa)");
+        var args = new List<string>();
+        foreach (var item in list.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String) throw new FormatException("\"command\" solo puede tener textos");
+            args.Add(item.GetString()!);
+        }
+        var timeout = HookCommand.DefaultTimeoutSeconds;
+        if (a.TryGetProperty("timeout", out var t))
+        {
+            if (t.ValueKind != JsonValueKind.Number || !t.TryGetInt32(out timeout)) throw new FormatException("\"timeout\" tiene que ser un número de segundos");
+        }
+        return HookCommand.Create(args, OptionalString(a, "cwd"), timeout);
     }
 
     internal static string RequiredString(JsonElement e, string name) =>
@@ -283,7 +314,7 @@ public sealed class GestureConfig
     public const string DefaultJson = """
         {
           // Formas del móvil → acciones en el PC. Ver docs/spec-v1-gestos.md.
-          // Tipos: keys, launch, text, media, mymouse. Campos opcionales: help (texto de la chuleta),
+          // Tipos: keys, launch, text, media, mymouse, command. Campos opcionales: help (texto de la chuleta),
           // pin (destacar en la chuleta), app (solo cuando esa aplicación está activa, p. ej. "chrome.exe").
           // Formas: line-right, line-left, line-up, line-down, v, caret, lt, gt, circle, triangle, square,
           //         check, z, s, l, y las propias como "custom:<nombre>".

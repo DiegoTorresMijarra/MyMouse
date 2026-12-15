@@ -204,6 +204,16 @@ Cómo se ejecutan *(decisión, como Claude Code y herdr)*:
 - Se ejecutan en paralelo, sin ventana de consola, y se cortan a los **30 s** (cambiable por hook).
 - Si un hook falla tres veces seguidas, la página «Eventos» lo marca con un aviso.
 
+> **Al implementarlo (15-12-2026)** quedó así *(decisión)*:
+> - «Ejecutar comando» se puede poner en las **formas** (también en las reglas por app) y en los **botones del panel**. Los gestos de 3 dedos no tienen acciones que se puedan cambiar: para ellos está el evento `gesture.triggered` en la página «Eventos».
+> - En `gestures.json` es `{ "type": "command", "command": ["programa", "arg"...], "cwd": "…", "timeout": 30 }`; `cwd` y `timeout` son opcionales. Una forma recibe `shape.recognized`, un botón `panel.pressed` y el botón Probar del editor un `action.ran` de prueba (`id: "test"`). Si el programa no arranca, la forma sale como error; si arranca, MyMouse no espera a que termine.
+> - En el editor se escribe como una línea de órdenes con las reglas de comillas de Windows y se guarda como lista.
+> - La página «Eventos» es la tercera pestaña del editor (Formas · Widgets · Eventos). Se guarda en `%APPDATA%\MyMouse\hooks.json` (`{ "hooks": [ { "event", "command", "cwd", "timeout", "enabled" } ] }`). Cada comando se puede desactivar y probar con un evento de ejemplo.
+> - Sin carpeta de trabajo, los comandos usan la carpeta del usuario. La salida (los últimos 2000 caracteres) va al log si el comando falla.
+> - Para que un hook que provoca su propio evento no entre en bucle, cada uno se lanza como mucho 10 veces cada 10 s.
+> - Los de `mymouse.stopping` se lanzan antes de que MyMouse se cierre y siguen solos.
+> - Los hooks de los plugins (`events` del manifiesto) llegan con la plataforma de plugins (v8.1).
+
 ## 6. Permisos
 *(Diego)* **MyMouse los hace cumplir** en cada método de su API. Lo que un plugin o una app haga fuera de MyMouse (ficheros, red) no se puede impedir: esos permisos se declaran para que el usuario lo sepa.
 

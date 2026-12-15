@@ -2,11 +2,13 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
+using MyMouse.Api;
 using MyMouse.Host.Ui;
 using MyMouse.HostCore;
 using MyMouse.HostCore.Api;
 using MyMouse.HostCore.Apps;
 using MyMouse.HostCore.Gestures;
+using MyMouse.HostCore.Hooks;
 using MyMouse.HostCore.Live;
 using MyMouse.HostCore.Phone;
 using MyMouse.HostCore.Shell;
@@ -78,7 +80,9 @@ internal sealed class HostApp : IDisposable
         _icon.BalloonTipClosed += (_, _) => _balloonClick = null;
 
         // Servicios.
-        Executor = new WindowsActionExecutor(() => Post(TogglePause), OpenPhoneKeyboard);
+        // «Ejecutar comando» y los hooks (docs/spec-v8-plugins-aiverse.md §5): vuelven a MyMouse por la API con su token.
+        HookRunner = new HookRunner(new ProcessHookLauncher(), who => _api!.Tokens.Issue(who), () => ApiPipe.SocketValue(_api!.PipeName), FileLog.Write);
+        Executor = new HookingActionExecutor(new WindowsActionExecutor(() => Post(TogglePause), OpenPhoneKeyboard), HookRunner);
         Gestures = new GestureService(Executor);
         Gestures.Unassigned += name =>
         {
@@ -178,6 +182,9 @@ internal sealed class HostApp : IDisposable
         var injector = new ObservingInjector(new SendInputInjector());
         _api = new ApiController(_ui, () => _paused, () => _layout.Theme, (title, text) => Post(() => Notify(title, text)),
             Gestures, _widgets, Phone, Executor, injector);
+        HookStorage = new HookConfigStorage(Path.Combine(HostConfig.Directory, "hooks.json"));
+        Hooks = new HookService(_api.Backend.Events, HookRunner, FileLog.Write);
+        LoadHooks();
 
         var server = new HostServer(injector, () => _paused, config.Port, Gestures, _widgets, Phone, new WindowsKeyboardState());
         server.Log += FileLog.Write;
@@ -199,9 +206,32 @@ internal sealed class HostApp : IDisposable
         _ = RunLoggedAsync("api", () => _api.RunAsync(_cts.Token));
     }
 
+    /// <summary>
+    /// Lee <c>hooks.json</c> (la página «Eventos»). Los hooks mal escritos se anotan en el log; si el fichero no se puede leer, se avisa y
+    /// no se ejecuta ninguno hasta que se arregle.
+    /// </summary>
+    public void LoadHooks()
+    {
+        try
+        {
+            var config = HookStorage.Load();
+            foreach (var warning in config.Warnings) FileLog.Write("hooks.json: " + warning);
+            Hooks.SetConfig(config);
+        }
+        catch (Exception ex) when (ex is FormatException or IOException or UnauthorizedAccessException)
+        {
+            FileLog.Write($"No se pudo leer hooks.json: {ex.Message}");
+            Hooks.SetConfig(HookConfig.Empty);
+            Post(() => Notify(Loc.F("ha_hooks_error", ex.Message)));
+        }
+    }
+
     // ---- Estado que leen las ventanas ----
 
-    public WindowsActionExecutor Executor { get; }
+    public IActionExecutor Executor { get; }
+    public HookRunner HookRunner { get; }
+    public HookService Hooks { get; }
+    public HookConfigStorage HookStorage { get; }
     public GestureService Gestures { get; }
     public WasapiVolumeController Volume { get; }
     public WindowsMediaController Media { get; }
