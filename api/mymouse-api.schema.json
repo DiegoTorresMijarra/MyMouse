@@ -7,7 +7,8 @@
   "x-transport": {
     "format": "JSON-RPC 2.0. Un mensaje JSON por línea, en UTF-8, terminado en \\n y sin saltos dentro. Máximo 1 MiB.",
     "pipe": "Windows: \\\\.\\pipe\\mymouse-<SID del usuario>, solo para el usuario actual. MYMOUSE_SOCKET la da a los procesos que lanza MyMouse.",
-    "token": "MYMOUSE_TOKEN: un token de un solo uso para hooks y órdenes de plugins; se manda en initialize."
+    "token": "MYMOUSE_TOKEN: un token de un solo uso para hooks, órdenes y servicios de plugins; se manda en initialize. El de un servicio solo vale en el WebSocket.",
+    "websocket": "Solo para los servicios de plugins (v8.1): ws://127.0.0.1:<puerto>, que MyMouse les pasa con --port y MYMOUSE_PORT. Un mensaje por trama de texto. Se rechaza cualquier petición con cabecera Origin. El primer mensaje tiene que ser initialize con el token del servicio (--token, MYMOUSE_TOKEN); si no, MyMouse cierra la conexión. 10 s para terminar initialize e initialized."
   },
   "x-methods": {
     "initialize": {
@@ -282,6 +283,133 @@
         "not_allowed",
         "not_found"
       ]
+    },
+    "toolbox.setCard": {
+      "summary": "Pone (o cambia) la tarjeta del plugin en la toolbox: un texto y hasta 3 botones. Al pulsar un botón, el servicio recibe plugin.action con from: card.",
+      "permission": "toolbox",
+      "who": "plugins",
+      "since": "8.1",
+      "params": {
+        "$ref": "#/$defs/toolbox.setCard.params"
+      },
+      "result": {
+        "$ref": "#/$defs/toolbox.setCard.result"
+      },
+      "errors": [
+        "not_allowed"
+      ]
+    },
+    "toolbox.clearCard": {
+      "summary": "Quita la tarjeta del plugin. También se quita sola cuando su servicio se para.",
+      "permission": "toolbox",
+      "who": "plugins",
+      "since": "8.1",
+      "params": {
+        "$ref": "#/$defs/toolbox.clearCard.params"
+      },
+      "result": {
+        "$ref": "#/$defs/toolbox.clearCard.result"
+      },
+      "errors": [
+        "not_allowed"
+      ]
+    },
+    "plugin.send": {
+      "summary": "Manda un mensaje al servicio de un plugin activo, que lo recibe como plugin.message {from, topic, data}. Así los hooks de los agentes le llegan a AiVerse.",
+      "permission": "actions",
+      "who": "todos",
+      "since": "8.1",
+      "params": {
+        "$ref": "#/$defs/plugin.send.params"
+      },
+      "result": {
+        "$ref": "#/$defs/plugin.send.result"
+      },
+      "errors": [
+        "not_allowed",
+        "not_found"
+      ]
+    },
+    "plugin.list": {
+      "summary": "Los plugins instalados, con su estado.",
+      "permission": "plugins.manage",
+      "who": "solo el usuario (CLI)",
+      "since": "8.1",
+      "params": {
+        "$ref": "#/$defs/plugin.list.params"
+      },
+      "result": {
+        "$ref": "#/$defs/plugin.list.result"
+      },
+      "errors": [
+        "not_allowed"
+      ]
+    },
+    "plugin.install": {
+      "summary": "Instala un plugin desde un .zip (ruta completa). Queda desactivado hasta plugin.enable. Si ya estaba, lo actualiza y, si pide permisos nuevos, lo desactiva.",
+      "permission": "plugins.manage",
+      "who": "solo el usuario (CLI)",
+      "since": "8.1",
+      "params": {
+        "$ref": "#/$defs/plugin.install.params"
+      },
+      "result": {
+        "$ref": "#/$defs/plugin.install.result"
+      },
+      "errors": [
+        "not_allowed",
+        "failed"
+      ]
+    },
+    "plugin.enable": {
+      "summary": "Activa un plugin. Si pide permisos que el usuario aún no ha aceptado, MyMouse se los enseña y espera su respuesta.",
+      "permission": "plugins.manage",
+      "who": "solo el usuario (CLI)",
+      "since": "8.1",
+      "params": {
+        "$ref": "#/$defs/plugin.enable.params"
+      },
+      "result": {
+        "$ref": "#/$defs/plugin.enable.result"
+      },
+      "errors": [
+        "not_allowed",
+        "not_found",
+        "failed"
+      ]
+    },
+    "plugin.disable": {
+      "summary": "Desactiva un plugin: para su servicio (plugin.stop y, a los 3 s, lo mata) y quita su tarjeta.",
+      "permission": "plugins.manage",
+      "who": "solo el usuario (CLI)",
+      "since": "8.1",
+      "params": {
+        "$ref": "#/$defs/plugin.disable.params"
+      },
+      "result": {
+        "$ref": "#/$defs/plugin.disable.result"
+      },
+      "errors": [
+        "not_allowed",
+        "not_found"
+      ]
+    },
+    "plugin.uninstall": {
+      "summary": "Desinstala un plugin: lo para y borra su carpeta. Su configuración y su estado se quedan.",
+      "permission": "plugins.manage",
+      "who": "solo el usuario (CLI)",
+      "since": "8.1",
+      "params": {
+        "$ref": "#/$defs/plugin.uninstall.params"
+      },
+      "result": {
+        "$ref": "#/$defs/plugin.uninstall.result"
+      },
+      "errors": [
+        "not_allowed",
+        "not_found",
+        "failed"
+      ]
     }
   },
   "x-notifications": {
@@ -302,6 +430,48 @@
       },
       "events.lost": {
         "summary": "No leías los eventos a tiempo: se te cerró la suscripción. Vuelve a suscribirte.",
+        "params": {
+          "$ref": "#/$defs/Empty"
+        }
+      },
+      "plugin.open": {
+        "summary": "El usuario pulsó la entrada del plugin en la bandeja (y el plugin no tiene página panel).",
+        "to": "servicio de plugin",
+        "params": {
+          "$ref": "#/$defs/Empty"
+        }
+      },
+      "plugin.action": {
+        "summary": "Se ejecutó una acción del plugin sin command, o un botón de su tarjeta. from: shape, panel, card, tray, api o test.",
+        "to": "servicio de plugin",
+        "params": {
+          "$ref": "#/$defs/notification.plugin.action.params"
+        }
+      },
+      "plugin.message": {
+        "summary": "Alguien llamó a plugin.send para este plugin. from es el nombre de quien lo mandó.",
+        "to": "servicio de plugin",
+        "params": {
+          "$ref": "#/$defs/notification.plugin.message.params"
+        }
+      },
+      "theme.changed": {
+        "summary": "Cambió el tema de MyMouse.",
+        "to": "servicio de plugin",
+        "params": {
+          "$ref": "#/$defs/notification.theme.changed.params"
+        }
+      },
+      "lang.changed": {
+        "summary": "Cambió el idioma.",
+        "to": "servicio de plugin",
+        "params": {
+          "$ref": "#/$defs/notification.lang.changed.params"
+        }
+      },
+      "plugin.stop": {
+        "summary": "El servicio debe cerrarse: a los 3 s MyMouse lo mata.",
+        "to": "servicio de plugin",
         "params": {
           "$ref": "#/$defs/Empty"
         }
@@ -401,7 +571,7 @@
         "not_initialized": "Falta initialize o initialized.",
         "unsupported_api": "MyMouse no conoce esa versión de la API; data.supported dice las que sí.",
         "not_allowed": "Falta el permiso, o el usuario no aprobó la app.",
-        "not_found": "La acción o la app no existen.",
+        "not_found": "La acción, la app o el plugin no existen (o el plugin no está activo).",
         "phone_not_connected": "Hace falta el móvil conectado por cable.",
         "paused": "MyMouse está en pausa.",
         "rate_limited": "Demasiadas llamadas seguidas.",
@@ -1394,6 +1564,307 @@
         "event",
         "time",
         "data"
+      ],
+      "additionalProperties": false
+    },
+    "PluginId": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 40
+    },
+    "PluginInfo": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/PluginId"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "disabled",
+            "starting",
+            "running",
+            "stopped",
+            "error",
+            "invalid"
+          ]
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "permissions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Permission"
+          }
+        },
+        "folder": {
+          "type": "string",
+          "minLength": 1
+        },
+        "error": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "state",
+        "enabled",
+        "permissions",
+        "folder"
+      ],
+      "additionalProperties": false
+    },
+    "toolbox.setCard.params": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "buttons": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 24
+              }
+            },
+            "required": [
+              "id",
+              "text"
+            ],
+            "additionalProperties": true
+          }
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": true
+    },
+    "toolbox.setCard.result": {
+      "$ref": "#/$defs/Empty"
+    },
+    "toolbox.clearCard.params": {
+      "$ref": "#/$defs/NoParams"
+    },
+    "toolbox.clearCard.result": {
+      "$ref": "#/$defs/Empty"
+    },
+    "plugin.send.params": {
+      "type": "object",
+      "properties": {
+        "plugin": {
+          "$ref": "#/$defs/PluginId"
+        },
+        "topic": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "data": {}
+      },
+      "required": [
+        "plugin",
+        "topic"
+      ],
+      "additionalProperties": true
+    },
+    "plugin.send.result": {
+      "$ref": "#/$defs/Empty"
+    },
+    "plugin.list.params": {
+      "$ref": "#/$defs/NoParams"
+    },
+    "plugin.list.result": {
+      "type": "object",
+      "properties": {
+        "plugins": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PluginInfo"
+          }
+        }
+      },
+      "required": [
+        "plugins"
+      ],
+      "additionalProperties": false
+    },
+    "plugin.install.params": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "additionalProperties": true
+    },
+    "plugin.install.result": {
+      "type": "object",
+      "properties": {
+        "plugin": {
+          "$ref": "#/$defs/PluginInfo"
+        }
+      },
+      "required": [
+        "plugin"
+      ],
+      "additionalProperties": false
+    },
+    "plugin.enable.params": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/PluginId"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": true
+    },
+    "plugin.enable.result": {
+      "type": "object",
+      "properties": {
+        "plugin": {
+          "$ref": "#/$defs/PluginInfo"
+        }
+      },
+      "required": [
+        "plugin"
+      ],
+      "additionalProperties": false
+    },
+    "plugin.disable.params": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/PluginId"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": true
+    },
+    "plugin.disable.result": {
+      "type": "object",
+      "properties": {
+        "plugin": {
+          "$ref": "#/$defs/PluginInfo"
+        }
+      },
+      "required": [
+        "plugin"
+      ],
+      "additionalProperties": false
+    },
+    "plugin.uninstall.params": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/PluginId"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": true
+    },
+    "plugin.uninstall.result": {
+      "$ref": "#/$defs/Empty"
+    },
+    "notification.plugin.action.params": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "from": {
+          "enum": [
+            "shape",
+            "panel",
+            "card",
+            "tray",
+            "api",
+            "test"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "from"
+      ],
+      "additionalProperties": false
+    },
+    "notification.plugin.message.params": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string",
+          "minLength": 1
+        },
+        "topic": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {}
+      },
+      "required": [
+        "from",
+        "topic"
+      ],
+      "additionalProperties": false
+    },
+    "notification.theme.changed.params": {
+      "type": "object",
+      "properties": {
+        "theme": {
+          "$ref": "#/$defs/Theme"
+        }
+      },
+      "required": [
+        "theme"
+      ],
+      "additionalProperties": false
+    },
+    "notification.lang.changed.params": {
+      "type": "object",
+      "properties": {
+        "lang": {
+          "$ref": "#/$defs/Lang"
+        }
+      },
+      "required": [
+        "lang"
       ],
       "additionalProperties": false
     }

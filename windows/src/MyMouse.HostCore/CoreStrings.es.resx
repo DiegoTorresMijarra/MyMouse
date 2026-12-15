@@ -58,6 +58,7 @@
   <data name="ws_mute" xml:space="preserve"><value>Silencio</value></data>
   <data name="ws_volume" xml:space="preserve"><value>Volumen</value></data>
   <data name="kind_command" xml:space="preserve"><value>Ejecutar comando</value></data>
+  <data name="kind_plugin" xml:space="preserve"><value>Acción de plugin</value></data>
   <data name="hook_err_no_program" xml:space="preserve"><value>Escribe el programa que se ejecuta.</value></data>
   <data name="hook_err_timeout" xml:space="preserve"><value>El tiempo máximo tiene que estar entre 1 y {0} segundos.</value></data>
 </root>

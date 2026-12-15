@@ -1,0 +1,22 @@
+{
+  "id": "hola",
+  "name": { "es": "Hola", "en": "Hello" },
+  "version": "1.0.0",
+  "api": 1,
+  "minMyMouse": "8.1",
+  "author": "TheCoop",
+  "platforms": ["windows"],
+  "permissions": ["notify", "toolbox", "pages"],
+  "service": { "command": ["Hola.exe"] },
+  "tray": true,
+  "actions": [
+    { "id": "saludar", "name": { "es": "Saludar", "en": "Say hello" }, "command": ["mymouse", "notify", "--title", "Hola", "¡Hola desde un plugin!"] },
+    { "id": "contar", "name": { "es": "Contar uno más", "en": "Count one more" } }
+  ],
+  "events": [
+    { "on": "phone.connected", "command": ["mymouse", "notify", "--title", "Hola", "Móvil conectado"] }
+  ],
+  "pages": {
+    "panel": { "path": "ui/index.html", "pc": true, "phone": true }
+  }
+}

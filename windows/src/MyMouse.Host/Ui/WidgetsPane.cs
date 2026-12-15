@@ -35,7 +35,7 @@ internal sealed class WidgetsPane : Grid
     {
         _app = app;
         _editor = editor;
-        _action = new ActionEditor(editor, app.StartMenu);
+        _action = new ActionEditor(editor, app.StartMenu, () => app.Plugins.EditorActions);
 
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(310) });
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });

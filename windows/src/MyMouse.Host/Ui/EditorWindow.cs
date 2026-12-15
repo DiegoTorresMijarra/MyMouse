@@ -278,7 +278,7 @@ internal sealed class GesturesPane : Grid
     {
         _app = app;
         _editor = editor;
-        _action = new ActionEditor(editor, app.StartMenu);
+        _action = new ActionEditor(editor, app.StartMenu, () => app.Plugins.EditorActions);
 
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(310) });
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -649,7 +649,7 @@ internal sealed class AppRuleRow : Border
 
     public AppRuleRow(Window owner, HostApp app, GestureBinding? rule)
     {
-        _action = new ActionEditor(owner, app.StartMenu);
+        _action = new ActionEditor(owner, app.StartMenu, () => app.Plugins.EditorActions);
         _pinned = rule?.Pinned ?? false;
         Background = Theme.CardGlass;
         BorderBrush = Theme.Line;

@@ -282,4 +282,61 @@ If you do not see the icon next to the clock, drag it from the ˄ arrow to the t
   <data name="ev_mymouse_started" xml:space="preserve"><value>MyMouse started</value></data>
   <data name="ev_mymouse_stopping" xml:space="preserve"><value>MyMouse is closing</value></data>
   <data name="ha_hooks_error" xml:space="preserve"><value>Could not read hooks.json, so no event commands run: {0}</value></data>
+  <data name="api_perm_toolbox" xml:space="preserve"><value>• Its card in the toolbox</value></data>
+  <data name="api_perm_pages" xml:space="preserve"><value>• Its pages in MyMouse, on the PC and on the phone</value></data>
+  <data name="pl_title" xml:space="preserve"><value>Plugins</value></data>
+  <data name="pl_note" xml:space="preserve"><value>A plugin is a program that runs with your Windows permissions. MyMouse only lets it use what you accept, but it cannot stop what it does outside MyMouse: install only plugins you trust.</value></data>
+  <data name="pl_install" xml:space="preserve"><value>Install from .zip…</value></data>
+  <data name="pl_open_folder" xml:space="preserve"><value>Open the folder</value></data>
+  <data name="pl_none" xml:space="preserve"><value>No plugins installed.</value></data>
+  <data name="pl_enable" xml:space="preserve"><value>Enable</value></data>
+  <data name="pl_disable" xml:space="preserve"><value>Disable</value></data>
+  <data name="pl_log" xml:space="preserve"><value>Log</value></data>
+  <data name="pl_folder" xml:space="preserve"><value>Folder</value></data>
+  <data name="pl_uninstall" xml:space="preserve"><value>Uninstall</value></data>
+  <data name="pl_uninstall_confirm" xml:space="preserve"><value>Uninstall {0}? Its folder is deleted; its settings and data stay.</value></data>
+  <data name="pl_state_disabled" xml:space="preserve"><value>Disabled</value></data>
+  <data name="pl_state_starting" xml:space="preserve"><value>Starting…</value></data>
+  <data name="pl_state_running" xml:space="preserve"><value>Active</value></data>
+  <data name="pl_state_stopped" xml:space="preserve"><value>Active, service stopped</value></data>
+  <data name="pl_state_error" xml:space="preserve"><value>Error</value></data>
+  <data name="pl_state_invalid" xml:space="preserve"><value>Cannot be loaded</value></data>
+  <data name="pl_meta" xml:space="preserve"><value>{0} · by {1} · unverified author</value></data>
+  <data name="pl_log_empty" xml:space="preserve"><value>Nothing in its log yet.</value></data>
+  <data name="pl_log_title" xml:space="preserve"><value>{0} log</value></data>
+  <data name="pl_apps" xml:space="preserve"><value>Connected apps</value></data>
+  <data name="pl_apps_none" xml:space="preserve"><value>No approved apps.</value></data>
+  <data name="pl_apps_note" xml:space="preserve"><value>Approving an app stops it from using MyMouse on its own without you knowing. It does not stop a program already running as you from using the mymouse CLI.</value></data>
+  <data name="pl_revoke" xml:space="preserve"><value>Remove</value></data>
+  <data name="pl_events" xml:space="preserve"><value>Events</value></data>
+  <data name="pl_events_note" xml:space="preserve"><value>Commands that run when something happens in MyMouse.</value></data>
+  <data name="pl_events_open" xml:space="preserve"><value>Open Events…</value></data>
+  <data name="pl_preview_title" xml:space="preserve"><value>Install “{0}”</value></data>
+  <data name="pl_preview_body" xml:space="preserve"><value>{0} {1}, by {2} (unverified author).
+
+It will be able to:
+{3}
+
+It will run:
+{4}
+
+It stays disabled until you enable it.</value></data>
+  <data name="pl_install_button" xml:space="preserve"><value>Install</value></data>
+  <data name="pl_enable_title" xml:space="preserve"><value>Enable “{0}”</value></data>
+  <data name="pl_enable_body" xml:space="preserve"><value>{0} will be able to:
+{1}
+
+It will run:
+{2}</value></data>
+  <data name="pl_enable_new" xml:space="preserve"><value>{0} asks for new permissions:
+{1}</value></data>
+  <data name="pl_runs_service" xml:space="preserve"><value>• Its service, while enabled: {0}</value></data>
+  <data name="pl_runs_action" xml:space="preserve"><value>• When you use “{0}”: {1}</value></data>
+  <data name="pl_runs_event" xml:space="preserve"><value>• On the event {0}: {1}</value></data>
+  <data name="pl_runs_nothing" xml:space="preserve"><value>• Nothing on its own</value></data>
+  <data name="pl_failed" xml:space="preserve"><value>It did not work: {0}</value></data>
+  <data name="pl_not_running" xml:space="preserve"><value>{0} is not running.</value></data>
+  <data name="pl_open" xml:space="preserve"><value>Plugins…</value></data>
+  <data name="ae_plugin_hint" xml:space="preserve"><value>The actions your plugins declare. If the plugin is disabled, the action does nothing.</value></data>
+  <data name="ae_plugin_none" xml:space="preserve"><value>No plugins with actions</value></data>
 </root>

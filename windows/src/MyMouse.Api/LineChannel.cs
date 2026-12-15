@@ -5,12 +5,21 @@ namespace MyMouse.Api;
 /// <summary>La línea pasa de <see cref="ApiProtocol.MaxMessageBytes"/>: se descartó entera y se puede seguir leyendo.</summary>
 public sealed class LineTooLongException() : Exception($"Message longer than {ApiProtocol.MaxMessageBytes} bytes");
 
+/// <summary>Un extremo de una conexión de la API: la tubería (<see cref="LineChannel"/>) o el WebSocket (<see cref="WebSocketChannel"/>).</summary>
+public interface IMessageChannel
+{
+    Task SendAsync(string message, CancellationToken ct = default);
+
+    /// <summary>El siguiente mensaje, o <c>null</c> si el otro extremo cerró. <see cref="LineTooLongException"/> si pasa del máximo.</summary>
+    Task<string?> ReceiveAsync(CancellationToken ct = default);
+}
+
 /// <summary>
 /// Un extremo de la conexión: un mensaje por línea, en UTF-8 sin BOM y terminado en <c>\n</c> (se acepta <c>\r\n</c>, y la última
 /// línea sin salto). Sirve sobre cualquier <see cref="Stream"/>: la tubería con nombre o un flujo en memoria en los tests.
 /// Lectura y escritura pueden ir en hilos distintos; dos escrituras a la vez se ordenan solas.
 /// </summary>
-public sealed class LineChannel(Stream stream, int maxBytes = ApiProtocol.MaxMessageBytes) : IAsyncDisposable
+public sealed class LineChannel(Stream stream, int maxBytes = ApiProtocol.MaxMessageBytes) : IMessageChannel, IAsyncDisposable
 {
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private readonly byte[] _buffer = new byte[16 * 1024];

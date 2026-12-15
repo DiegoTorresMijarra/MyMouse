@@ -1,0 +1,133 @@
+{
+  "description": "Plugins (v8.1, api/README.md, «Plugins»): el servicio por el WebSocket, su tarjeta, plugin.send y gestionar plugins desde el CLI. \"transport\": \"websocket\" conecta por el WebSocket de los servicios; \"toService\" hace que la MyMouse de prueba mande esa notificación al servicio conectado; \"closed\" espera a que MyMouse cierre la conexión.",
+  "cases": [
+    {
+      "name": "El servicio de un plugin entra por el WebSocket con su token",
+      "client": "unknown",
+      "transport": "websocket",
+      "steps": [
+        {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"api": 1, "client": {"name": "hola", "version": "1.0.0"}, "token": "service-token-1", "permissions": ["notify", "toolbox", "actions", "input"]}}},
+        {"expect": {"jsonrpc": "2.0", "id": 1, "result": {"api": 1, "mymouse": {"version": "8.0.0"}, "lang": "es", "theme": {"id": "universe", "background": ["#0B0D2E", "#1B1446", "#2A0F3D"], "surface": "#22233F", "accent": "#7C8CFF", "text": "#F4F5FA", "dim": "#B9BDD0", "stars": true}, "granted": ["actions", "notify", "toolbox"]}}},
+        {"send": {"jsonrpc": "2.0", "method": "initialized"}},
+        {"send": {"jsonrpc": "2.0", "id": 2, "method": "ping"}},
+        {"expect": {"jsonrpc": "2.0", "id": 2, "result": "pong"}},
+        {"calls": ["service connected hola"]},
+        {"send": {"jsonrpc": "2.0", "id": 3, "method": "toolbox.setCard", "params": {"text": "Hola, Ana", "buttons": [{"id": "wave", "text": "Saludar"}]}}},
+        {"expect": {"jsonrpc": "2.0", "id": 3, "result": {}}},
+        {"calls": ["card hola | Hola, Ana | wave:Saludar"]},
+        {"toService": {"method": "plugin.action", "params": {"id": "wave", "from": "card"}}},
+        {"expect": {"jsonrpc": "2.0", "method": "plugin.action", "params": {"id": "wave", "from": "card"}}},
+        {"toService": {"method": "plugin.message", "params": {"from": "mymouse", "topic": "agent.event", "data": {"session": "abc"}}}},
+        {"expect": {"jsonrpc": "2.0", "method": "plugin.message", "params": {"from": "mymouse", "topic": "agent.event", "data": {"session": "abc"}}}},
+        {"toService": {"method": "lang.changed", "params": {"lang": "en"}}},
+        {"expect": {"jsonrpc": "2.0", "method": "lang.changed", "params": {"lang": "en"}}},
+        {"send": {"jsonrpc": "2.0", "id": 4, "method": "toolbox.clearCard"}},
+        {"expect": {"jsonrpc": "2.0", "id": 4, "result": {}}},
+        {"calls": ["clear card hola"]},
+        {"toService": {"method": "plugin.stop", "params": {}}},
+        {"expect": {"jsonrpc": "2.0", "method": "plugin.stop", "params": {}}}
+      ]
+    },
+    {
+      "name": "Por el WebSocket no se entra sin token",
+      "client": "unknown",
+      "transport": "websocket",
+      "steps": [
+        {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"api": 1, "client": {"name": "web"}}}},
+        {"expect": {"jsonrpc": "2.0", "id": 1, "error": {"code": -32000, "data": {"code": "invalid_token"}}}},
+        {"closed": true}
+      ]
+    },
+    {
+      "name": "Por el WebSocket no vale el token de una orden",
+      "client": "unknown",
+      "transport": "websocket",
+      "steps": [
+        {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"api": 1, "client": {"name": "hola"}, "token": "plugin-token-1"}}},
+        {"expect": {"jsonrpc": "2.0", "id": 1, "error": {"code": -32000, "data": {"code": "invalid_token"}}}},
+        {"closed": true}
+      ]
+    },
+    {
+      "name": "El token de un servicio no vale en la tubería",
+      "client": "unknown",
+      "steps": [
+        {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"api": 1, "client": {"name": "hola"}, "token": "service-token-1"}}},
+        {"expect": {"jsonrpc": "2.0", "id": 1, "error": {"code": -32000, "data": {"code": "invalid_token"}}}}
+      ]
+    },
+    {
+      "name": "Una orden de plugin pone su tarjeta pero no gestiona plugins",
+      "client": "unknown",
+      "steps": [
+        {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"api": 1, "client": {"name": "hola"}, "token": "plugin-token-1", "permissions": ["notify", "toolbox", "plugins.manage"]}}},
+        {"expect": {"jsonrpc": "2.0", "id": 1, "result": {"api": 1, "mymouse": {"version": "8.0.0"}, "lang": "es", "theme": {"id": "universe", "background": ["#0B0D2E", "#1B1446", "#2A0F3D"], "surface": "#22233F", "accent": "#7C8CFF", "text": "#F4F5FA", "dim": "#B9BDD0", "stars": true}, "granted": ["notify", "toolbox"]}}},
+        {"send": {"jsonrpc": "2.0", "method": "initialized"}},
+        {"send": {"jsonrpc": "2.0", "id": 2, "method": "toolbox.setCard", "params": {"text": "3 sesiones"}}},
+        {"expect": {"jsonrpc": "2.0", "id": 2, "result": {}}},
+        {"calls": ["card hola | 3 sesiones | "]},
+        {"send": {"jsonrpc": "2.0", "id": 3, "method": "plugin.list"}},
+        {"expect": {"jsonrpc": "2.0", "id": 3, "error": {"code": -32000, "data": {"code": "not_allowed"}}}},
+        {"send": {"jsonrpc": "2.0", "id": 4, "method": "plugin.send", "params": {"plugin": "hola", "topic": "x"}}},
+        {"expect": {"jsonrpc": "2.0", "id": 4, "error": {"code": -32000, "data": {"code": "not_allowed"}}}}
+      ]
+    },
+    {
+      "name": "La tarjeta tiene como mucho 3 botones",
+      "client": "unknown",
+      "steps": [
+        {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"api": 1, "client": {"name": "hola"}, "token": "plugin-token-1", "permissions": ["toolbox"]}}},
+        {"expect": {"jsonrpc": "2.0", "id": 1, "result": {"api": 1, "mymouse": {"version": "8.0.0"}, "lang": "es", "theme": {"id": "universe", "background": ["#0B0D2E", "#1B1446", "#2A0F3D"], "surface": "#22233F", "accent": "#7C8CFF", "text": "#F4F5FA", "dim": "#B9BDD0", "stars": true}, "granted": ["toolbox"]}}},
+        {"send": {"jsonrpc": "2.0", "method": "initialized"}},
+        {"send": {"jsonrpc": "2.0", "id": 2, "method": "toolbox.setCard", "params": {"text": "x", "buttons": [{"id": "a", "text": "A"}, {"id": "b", "text": "B"}, {"id": "c", "text": "C"}, {"id": "d", "text": "D"}]}}},
+        {"expect": {"jsonrpc": "2.0", "id": 2, "error": {"code": -32602}}},
+        {"calls": []}
+      ]
+    },
+    {
+      "name": "Sin el permiso toolbox no hay tarjeta",
+      "client": "user",
+      "open": true,
+      "steps": [
+        {"send": {"jsonrpc": "2.0", "id": 1, "method": "toolbox.setCard", "params": {"text": "x"}}},
+        {"expect": {"jsonrpc": "2.0", "id": 1, "error": {"code": -32000, "data": {"code": "not_allowed"}}}}
+      ]
+    },
+    {
+      "name": "plugin.send",
+      "client": "user",
+      "open": true,
+      "steps": [
+        {"send": {"jsonrpc": "2.0", "id": 1, "method": "plugin.send", "params": {"plugin": "hola", "topic": "agent.event", "data": {"hook_event_name": "SessionStart", "session_id": "abc"}}}},
+        {"expect": {"jsonrpc": "2.0", "id": 1, "result": {}}},
+        {"calls": ["send hola | mymouse | agent.event | {\"hook_event_name\":\"SessionStart\",\"session_id\":\"abc\"}"]},
+        {"send": {"jsonrpc": "2.0", "id": 2, "method": "plugin.send", "params": {"plugin": "reloj", "topic": "tick"}}},
+        {"expect": {"jsonrpc": "2.0", "id": 2, "error": {"code": -32000, "data": {"code": "not_found"}}}},
+        {"send": {"jsonrpc": "2.0", "id": 3, "method": "plugin.send", "params": {"plugin": "hola"}}},
+        {"expect": {"jsonrpc": "2.0", "id": 3, "error": {"code": -32602}}}
+      ]
+    },
+    {
+      "name": "Gestionar plugins desde el CLI",
+      "client": "user",
+      "open": true,
+      "steps": [
+        {"send": {"jsonrpc": "2.0", "id": 1, "method": "plugin.list"}},
+        {"expect": {"jsonrpc": "2.0", "id": 1, "result": {"plugins": [{"id": "hola", "name": "Hola", "version": "1.0.0", "author": "TheCoop", "state": "running", "enabled": true, "permissions": ["notify", "toolbox", "actions"], "folder": "C:\\Users\\ana\\AppData\\Local\\MyMouse\\plugins\\hola"}, {"id": "reloj", "name": "Reloj", "version": "0.2.0", "author": "Ana", "state": "disabled", "enabled": false, "permissions": ["toolbox", "network"], "folder": "C:\\Users\\ana\\AppData\\Local\\MyMouse\\plugins\\reloj"}]}}},
+        {"send": {"jsonrpc": "2.0", "id": 2, "method": "plugin.install", "params": {"source": "C:\\Users\\ana\\Downloads\\reloj-0.2.0.zip"}}},
+        {"expect": {"jsonrpc": "2.0", "id": 2, "result": {"plugin": {"id": "reloj", "name": "Reloj", "version": "0.2.0", "author": "Ana", "state": "disabled", "enabled": false, "permissions": ["toolbox", "network"], "folder": "C:\\Users\\ana\\AppData\\Local\\MyMouse\\plugins\\reloj"}}}},
+        {"send": {"jsonrpc": "2.0", "id": 3, "method": "plugin.enable", "params": {"id": "reloj"}}},
+        {"expect": {"jsonrpc": "2.0", "id": 3, "result": {"plugin": {"id": "reloj", "name": "Reloj", "version": "0.2.0", "author": "Ana", "state": "running", "enabled": true, "permissions": ["toolbox", "network"], "folder": "C:\\Users\\ana\\AppData\\Local\\MyMouse\\plugins\\reloj"}}}},
+        {"send": {"jsonrpc": "2.0", "id": 4, "method": "plugin.disable", "params": {"id": "reloj"}}},
+        {"expect": {"jsonrpc": "2.0", "id": 4, "result": {"plugin": {"id": "reloj", "name": "Reloj", "version": "0.2.0", "author": "Ana", "state": "disabled", "enabled": false, "permissions": ["toolbox", "network"], "folder": "C:\\Users\\ana\\AppData\\Local\\MyMouse\\plugins\\reloj"}}}},
+        {"send": {"jsonrpc": "2.0", "id": 5, "method": "plugin.uninstall", "params": {"id": "reloj"}}},
+        {"expect": {"jsonrpc": "2.0", "id": 5, "result": {}}},
+        {"calls": ["install C:\\Users\\ana\\Downloads\\reloj-0.2.0.zip", "enable reloj", "disable reloj", "uninstall reloj"]},
+        {"send": {"jsonrpc": "2.0", "id": 6, "method": "plugin.enable", "params": {"id": "no-existe"}}},
+        {"expect": {"jsonrpc": "2.0", "id": 6, "error": {"code": -32000, "data": {"code": "not_found"}}}},
+        {"send": {"jsonrpc": "2.0", "id": 7, "method": "plugin.install", "params": {"source": "C:\\Users\\ana\\Downloads\\foto.zip"}}},
+        {"expect": {"jsonrpc": "2.0", "id": 7, "error": {"code": -32000, "data": {"code": "failed"}}}}
+      ]
+    }
+  ]
+}

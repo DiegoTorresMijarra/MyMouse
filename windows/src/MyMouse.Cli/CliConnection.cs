@@ -29,17 +29,20 @@ internal sealed class CliConnection : IAsyncDisposable
     /// <summary>La respuesta de <c>initialize</c>: versión de MyMouse, idioma, tema y permisos concedidos.</summary>
     public JsonObject Init { get; private set; } = [];
 
-    public static async Task<CliConnection> OpenAsync(Stream stream, string version, IEnumerable<string> permissions, CancellationToken ct)
+    public static async Task<CliConnection> OpenAsync(Stream stream, string version, IEnumerable<string> permissions, string? token,
+        CancellationToken ct)
     {
         var connection = new CliConnection(stream);
         try
         {
-            var init = await connection.CallAsync("initialize", new JsonObject
+            var parameters = new JsonObject
             {
                 ["api"] = ApiProtocol.Version,
                 ["client"] = new JsonObject { ["name"] = "mymouse", ["version"] = version },
                 ["permissions"] = new JsonArray([.. permissions.Select(p => (JsonNode)p)]),
-            }, ct).ConfigureAwait(false);
+            };
+            if (token is not null) parameters["token"] = token;
+            var init = await connection.CallAsync("initialize", parameters, ct).ConfigureAwait(false);
             connection.Init = init as JsonObject ?? [];
             await connection._channel.SendAsync(RpcCodec.Notification("initialized", null), ct).ConfigureAwait(false);
             return connection;

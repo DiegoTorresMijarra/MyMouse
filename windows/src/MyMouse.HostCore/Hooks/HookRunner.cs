@@ -143,7 +143,10 @@ public sealed class HookRunner(IHookLauncher launcher, Func<ClientIdentity, stri
     /// Lanza el hook. Si el programa no arranca, lo anota y lanza la excepción (así una forma con «Ejecutar comando» sale como error).
     /// Si arranca, devuelve cómo termina; el resultado ya queda anotado.
     /// </summary>
-    public Task<HookResult> Run(string key, string name, HookCommand command, ApiEvent e)
+    /// <param name="who">Quién vuelve por la API con su token: un hook del usuario (por defecto) o una orden de un plugin.</param>
+    /// <param name="extra">Variables de entorno de más (las carpetas de un plugin).</param>
+    public Task<HookResult> Run(string key, string name, HookCommand command, ApiEvent e, ClientIdentity? who = null,
+        IReadOnlyDictionary<string, string>? extra = null)
     {
         var json = RpcCodec.Compact(e.ToJson());
         var environment = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -151,8 +154,10 @@ public sealed class HookRunner(IHookLauncher launcher, Func<ClientIdentity, stri
             ["MYMOUSE_EVENT"] = e.Name,
             ["MYMOUSE_EVENT_JSON"] = json,
             [ApiPipe.SocketVariable] = socket(),
-            [ApiPipe.TokenVariable] = issueToken(ClientIdentity.Hook(name)),
+            [ApiPipe.TokenVariable] = issueToken(who ?? ClientIdentity.Hook(name)),
         };
+        if (extra is not null)
+            foreach (var (k, v) in extra) environment[k] = v;
         Task<HookResult> running;
         try
         {

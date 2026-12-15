@@ -3,6 +3,8 @@
 > Seguimiento: Notion (TheCoop), proyecto MyMouse, tarea COOP-27.
 >
 > Estado: **v8.0, implementada en MyMouse para Windows, con el CLI `mymouse`; pendiente de probar en Windows** (la tubería y su identidad solo se prueban en el CI de Windows). Spec: [docs/spec-v8-plugins-aiverse.md](../docs/spec-v8-plugins-aiverse.md) §2–§3.
+>
+> **v8.1 (COOP-28), implementada y pendiente de probar en Windows:** el WebSocket de los servicios de plugins, la tarjeta, los mensajes entre plugins y la gestión de plugins (§12), y `mymouse plugin` en el CLI.
 
 Con esta API otra aplicación, un script o un hook pueden hablar con la MyMouse que está abierta: preguntarle el estado, mandar avisos, lanzar acciones, mover el ratón y enterarse de lo que pasa (formas, gestos, botones del panel, el móvil).
 
@@ -41,7 +43,7 @@ MyMouse mira qué programa se conectó (en Windows, con `GetNamedPipeClientProce
 |---|---|---|
 | **El usuario** | Es el CLI `mymouse.exe` de la subcarpeta `bin` de MyMouse | Todo lo que pida, también `plugins.manage` |
 | **Un hook** | Manda en `initialize` el `token` que MyMouse le dio en `MYMOUSE_TOKEN` | Lo mismo salvo `plugins.manage` |
-| **Un plugin** (v8.1) | Igual, con su token | Lo que declara su manifiesto |
+| **Un plugin** (v8.1) | Igual, con su token. Su servicio entra por el WebSocket (§12) | Lo que declara su manifiesto |
 | **Otra app** | Cualquier otro programa | Lo que el usuario apruebe |
 
 Los tokens son de **un solo uso** y caducan a los 5 minutos.
@@ -83,12 +85,15 @@ Los permisos desconocidos se ignoran: los traerá una versión más nueva de la 
 | `log.write` | — | `{level?: info·warn·error, text}` → `{}` |
 | `app.list` | `plugins.manage` | → `{apps:[{name, path, sha256, permissions, approvedAt}]}` |
 | `app.revoke` | `plugins.manage` | `{app}` (ruta o nombre) → `{removed}` |
+| `toolbox.setCard` · `toolbox.clearCard` | `toolbox` | Solo el servicio de un plugin (§12) |
+| `plugin.send` | `actions` | `{plugin, topic, data?}` → `{}`: le llega al servicio del plugin como `plugin.message` |
+| `plugin.list` · `plugin.install` · `plugin.enable` · `plugin.disable` · `plugin.uninstall` | `plugins.manage` | La gestión de plugins (§12) |
 
 **Ids de las acciones** (`action.list`):
 - `shape:<forma>`: una forma con acción. Se aplica la regla de la app activa, como si la dibujaras.
 - `panel:<n>`: el botón n del panel de widgets.
 - `mymouse:pause`, `mymouse:lock`, `mymouse:keyboard`: pausar o reanudar, bloquear el PC y abrir el teclado del móvil.
-- `plugin:<id>/<acción>`: las de los plugins, en la v8.1.
+- `plugin:<id>/<acción>`: las de los plugins (v8.1). Si el plugin está desactivado, da `failed`.
 
 En pausa, `input.*` y `action.run` dan `paused`, salvo `mymouse:pause`, que la quita.
 
@@ -149,8 +154,12 @@ mymouse type "hola"                     # escribe un texto
 mymouse events shape.recognized         # un evento por línea hasta Ctrl+C (--json: {event, time, data})
 mymouse api schema --json               # este esquema
 mymouse app list                        # apps aprobadas; "app revoke <nombre o ruta>" quita una
+mymouse plugin list                     # plugins instalados y su estado (v8.1)
+mymouse plugin install hola.zip         # instala o actualiza; queda desactivado
+mymouse plugin enable hola              # lo activa (MyMouse pregunta por los permisos); también disable y uninstall
+mymouse send hola saludo '{"de":"ci"}'  # mensaje al servicio de un plugin (con - lo lee de la entrada)
 ```
-Sale con **0** si fue bien, **1** si MyMouse no está abierta (no la arranca), **2** si la orden no es válida y **3** si MyMouse respondió con un error (el mensaje va a la salida de errores). Los textos salen en el idioma de Windows. `mymouse send` (para plugins) y `mymouse plugin` llegan en la v8.1; `mymouse mcp`, en la v8.2.
+Sale con **0** si fue bien, **1** si MyMouse no está abierta (no la arranca), **2** si la orden no es válida y **3** si MyMouse respondió con un error (el mensaje va a la salida de errores). Los textos salen en el idioma de Windows. `mymouse send` y `mymouse plugin` funcionan desde la v8.1 (instalar desde GitHub y `plugin link` llegan más adelante en la v8.1); `mymouse mcp`, en la v8.2. Si MyMouse lanzó el CLI (un hook o una orden de un plugin), manda el token de `MYMOUSE_TOKEN` y cuenta como ese hook o plugin; como el token es de un solo uso, a partir de la segunda llamada cuenta como el usuario.
 
 **Hooks** (v8.0). En la pestaña «Eventos» del editor de MyMouse, o con «Ejecutar comando» en una forma o un botón del panel, MyMouse lanza un programa (sin shell ni ventana) cuando pasa algo. El programa recibe el evento `{event, time, data}` por la entrada estándar y en `MYMOUSE_EVENT_JSON`, y además `MYMOUSE_EVENT`, `MYMOUSE_SOCKET` y `MYMOUSE_TOKEN` para volver a MyMouse por la API como «hook». Por ejemplo, un script de PowerShell asignado a `phone.connected`:
 ```powershell
@@ -202,6 +211,10 @@ while True:
 | `expectAny` | El siguiente mensaje tiene al menos estos campos |
 | `publish` | Ocurre un evento en la MyMouse de prueba |
 | `calls` | Lo que la MyMouse de prueba recibió desde el último `calls` (avisos, acciones, teclas, aprobaciones) |
+| `toService` | MyMouse manda una notificación al servicio de un plugin conectado ([`plugins.json`](vectors/plugins.json)) |
+| `closed` | MyMouse cerró la conexión |
+
+Un caso con `"transport": "websocket"` va por el WebSocket de los servicios en vez de por la tubería.
 
 `"open": true` abre la sesión antes de los pasos. Los tests (`windows/tests/MyMouse.Api.Tests`) reproducen cada caso por una tubería de verdad y validan además cada mensaje contra el esquema.
 
@@ -209,3 +222,50 @@ while True:
 - `api` sube solo si algo deja de ser compatible: quitar o cambiar un método, un campo obligatorio o un evento.
 - Añadir métodos, campos opcionales, eventos o permisos no sube la versión. Por eso los clientes deben ignorar lo que no conocen.
 - `x-methods.<método>.since` dice en qué versión de MyMouse apareció cada método.
+
+## 12. Plugins (v8.1)
+Un plugin es una carpeta con `plugin.json` ([spec §7](../docs/spec-v8-plugins-aiverse.md)). Lo que hace con esta API:
+
+**Su servicio**, si lo tiene, se conecta por **WebSocket** a `ws://127.0.0.1:<puerto>/`, con un mensaje JSON-RPC por trama de texto. MyMouse lo arranca con `--port <puerto> --token <token>` y estas variables de entorno:
+
+| Variable | Qué es |
+|---|---|
+| `MYMOUSE_PORT` · `MYMOUSE_TOKEN` | Lo mismo que `--port` y `--token` |
+| `MYMOUSE_SOCKET` | La tubería, para sus órdenes |
+| `MYMOUSE_PLUGIN_ID` · `MYMOUSE_PLUGIN_DIR` | Su id y su carpeta (también es su carpeta de trabajo) |
+| `MYMOUSE_PLUGIN_CONFIG_DIR` · `MYMOUSE_PLUGIN_STATE_DIR` | Carpetas para su configuración y su estado: no se borran al actualizar ni al desinstalar |
+| `MYMOUSE_LANG` | `es` o `en` |
+
+- El primer mensaje es `initialize` con ese `token`; recibe los permisos de su manifiesto. Sin token válido, MyMouse responde `invalid_token` y cierra. Tiene 10 s para conectarse.
+- Se rechaza toda conexión con cabecera `Origin` (un navegador) o con un `Host` que no sea `127.0.0.1:<puerto>` o `localhost:<puerto>`. Las tramas binarias cierran la conexión.
+- El token del servicio solo vale en el WebSocket, y el WebSocket solo admite servicios.
+
+Lo que puede llamar, además de lo de §6:
+
+| Método | Permiso | Parámetros → resultado |
+|---|---|---|
+| `toolbox.setCard` | `toolbox` | `{text, buttons?:[{id, text}]}` → `{}`. Texto hasta 120 caracteres; hasta 3 botones de 24 |
+| `toolbox.clearCard` | `toolbox` | → `{}` |
+
+Lo que MyMouse le manda (notificaciones):
+
+| Notificación | `params` | Cuándo |
+|---|---|---|
+| `plugin.action` | `{id, from: shape·panel·card·tray·api·test}` | Una acción suya sin `command`, o un botón de su tarjeta (`id` es el del botón) |
+| `plugin.open` | `{}` | Lo abren desde la bandeja y no tiene página `panel` |
+| `plugin.message` | `{from, topic, data?}` | Alguien llamó a `plugin.send` (por ejemplo `mymouse send`) |
+| `theme.changed` · `lang.changed` | `{theme}` · `{lang}` | Cambia el tema o el idioma |
+| `plugin.stop` | `{}` | Se va a parar: tiene 3 s para salir |
+
+**Sus órdenes** (acciones con `command` y `events`) se lanzan como los hooks, con la carpeta del plugin como carpeta de trabajo y su token en `MYMOUSE_TOKEN`. En una orden, `mymouse` es el CLI de MyMouse; otro programa se busca en la carpeta del plugin (con o sin `.exe`) y después en el PATH.
+
+**Gestionarlos** (solo el usuario, con `plugins.manage`):
+
+| Método | Parámetros → resultado |
+|---|---|
+| `plugin.list` | → `{plugins:[{id, name, version?, author?, state, enabled, permissions, folder, error?}]}`. `state`: `disabled`, `starting`, `running`, `stopped`, `error` o `invalid` |
+| `plugin.install` | `{source}`: la ruta completa de un `.zip` → `{plugin}`. Queda desactivado. Si ya estaba, lo actualiza y, si pide permisos nuevos, lo desactiva |
+| `plugin.enable` · `plugin.disable` | `{id}` → `{plugin}`. Al activar, MyMouse pregunta por los permisos la primera vez y cuando hay alguno nuevo |
+| `plugin.uninstall` | `{id}` → `{}`. Lo para y borra su carpeta |
+
+El ejemplo completo es [`plugins/examples/hola`](../plugins/examples/hola/).

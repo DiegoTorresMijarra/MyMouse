@@ -11,6 +11,7 @@ using MyMouse.HostCore.Gestures;
 using MyMouse.HostCore.Hooks;
 using MyMouse.HostCore.Live;
 using MyMouse.HostCore.Phone;
+using MyMouse.HostCore.Plugins;
 using MyMouse.HostCore.Shell;
 using MyMouse.HostCore.Shapes;
 using MyMouse.HostCore.Theming;
@@ -33,6 +34,8 @@ internal sealed class HostApp : IDisposable
     private readonly Dispatcher _ui = Dispatcher.CurrentDispatcher;
     private readonly WinForms.NotifyIcon _icon;
     private readonly WinForms.ToolStripMenuItem _pauseItem;
+    private readonly WinForms.ContextMenuStrip _menu;
+    private readonly HookingActionExecutor _hookingExecutor;
     private readonly CancellationTokenSource _cts = new();
     private readonly AdbReverseKeeper _adb;
     private readonly GestureConfigFile _file;
@@ -61,9 +64,10 @@ internal sealed class HostApp : IDisposable
 
         // El icono de la bandeja: clic izquierdo abre o cierra la toolbox; el derecho, un menú mínimo.
         _pauseItem = new WinForms.ToolStripMenuItem(Loc.T("pause"), null, (_, _) => TogglePause());
-        var menu = new WinForms.ContextMenuStrip();
+        var menu = _menu = new WinForms.ContextMenuStrip();
         menu.Items.Add(Loc.T("open_mymouse"), null, (_, _) => Toolbox.Open(fromPhone: false));
         menu.Items.Add(_pauseItem);
+        menu.Items.Add(Loc.T("pl_open"), null, (_, _) => OpenPlugins());
         menu.Items.Add(new WinForms.ToolStripSeparator());
         menu.Items.Add(Loc.T("exit"), null, (_, _) => Quit());
         _icon = new WinForms.NotifyIcon { Icon = TrayIcons.NoDevice, ContextMenuStrip = menu, Visible = true };
@@ -82,7 +86,7 @@ internal sealed class HostApp : IDisposable
         // Servicios.
         // «Ejecutar comando» y los hooks (docs/spec-v8-plugins-aiverse.md §5): vuelven a MyMouse por la API con su token.
         HookRunner = new HookRunner(new ProcessHookLauncher(), who => _api!.Tokens.Issue(who), () => ApiPipe.SocketValue(_api!.PipeName), FileLog.Write);
-        Executor = new HookingActionExecutor(new WindowsActionExecutor(() => Post(TogglePause), OpenPhoneKeyboard), HookRunner);
+        Executor = _hookingExecutor = new HookingActionExecutor(new WindowsActionExecutor(() => Post(TogglePause), OpenPhoneKeyboard), HookRunner);
         Gestures = new GestureService(Executor);
         Gestures.Unassigned += name =>
         {
@@ -186,6 +190,36 @@ internal sealed class HostApp : IDisposable
         Hooks = new HookService(_api.Backend.Events, HookRunner, FileLog.Write);
         LoadHooks();
 
+        // Los plugins (docs/spec-v8-plugins-aiverse.md §7): sus servicios hablan por el WebSocket de la API.
+        PluginPaths = PluginPaths.ForCurrentUser();
+        Plugins = new PluginManager(PluginPaths, new ProcessPluginLauncher(), HookRunner, new PluginDialogApprover(_ui), _api.Backend.Events,
+            new PluginHostInfo(AppInfo.Version, _api.Tokens, () => ApiPipe.SocketValue(_api.PipeName), () => _api.WebSocketPort,
+                () => ApiController.Lang, ApiController.CliPath, FileLog.Write));
+        Plugins.Changed += () => Post(() =>
+        {
+            UpdateTrayPlugins();
+            // Las tarjetas de los plugins van al final de la toolbox solo si hay alguna: al aparecer o desaparecer, se rehace.
+            var hasCards = Plugins.Cards.Count > 0;
+            if (hasCards != _hadPluginCards)
+            {
+                _hadPluginCards = hasCards;
+                _toolbox?.Rebuild();
+            }
+            StateChanged?.Invoke();
+        });
+        Plugins.Warning += (plugin, text) => Post(() => Notify(plugin, text, OpenPlugins));
+        _api.Plugins = Plugins;
+        _api.Backend.Plugins = Plugins;
+        _hookingExecutor.Plugins = Plugins;
+        try
+        {
+            Plugins.Load();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            FileLog.Write($"No se pudieron cargar los plugins: {ex.Message}");
+        }
+
         var server = new HostServer(injector, () => _paused, config.Port, Gestures, _widgets, Phone, new WindowsKeyboardState());
         server.Log += FileLog.Write;
         server.ConnectionChanged += connected => Post(() =>
@@ -229,6 +263,9 @@ internal sealed class HostApp : IDisposable
     // ---- Estado que leen las ventanas ----
 
     public IActionExecutor Executor { get; }
+    public PluginManager Plugins { get; }
+    public PluginPaths PluginPaths { get; }
+    public ApiController Api => _api;
     public HookRunner HookRunner { get; }
     public HookService Hooks { get; }
     public HookConfigStorage HookStorage { get; }
@@ -467,6 +504,46 @@ internal sealed class HostApp : IDisposable
 
     public void CustomizeCards() => new CustomizeCardsWindow(this).Show();
 
+    private PluginsWindow? _pluginsWindow;
+    private bool _hadPluginCards;
+
+    /// <summary>La página «Plugins» (docs/spec-v8-plugins-aiverse.md §9).</summary>
+    public void OpenPlugins()
+    {
+        _toolbox?.Close();
+        if (_pluginsWindow is { IsVisible: true } open)
+        {
+            open.Activate();
+            return;
+        }
+        _pluginsWindow = new PluginsWindow(this);
+        _pluginsWindow.Closed += (_, _) => _pluginsWindow = null;
+        _pluginsWindow.Show();
+    }
+
+    /// <summary>Las entradas de los plugins con <c>tray: true</c>, entre «Plugins…» y Salir.</summary>
+    private void UpdateTrayPlugins()
+    {
+        if (_disposed) return;
+        foreach (var old in _menu.Items.OfType<WinForms.ToolStripItem>().Where(i => Equals(i.Tag, "plugin")).ToList())
+        {
+            _menu.Items.Remove(old);
+            old.Dispose();
+        }
+        var at = _menu.Items.IndexOf(_menu.Items.OfType<WinForms.ToolStripSeparator>().First());
+        foreach (var (id, name) in Plugins.TrayEntries)
+        {
+            var pluginId = id;
+            var pluginName = name;
+            var item = new WinForms.ToolStripMenuItem(name, null, (_, _) =>
+            {
+                if (!Plugins.OpenFromTray(pluginId)) Notify(Loc.F("pl_not_running", pluginName), OpenPlugins);
+            })
+            { Tag = "plugin" };
+            _menu.Items.Insert(at++, item);
+        }
+    }
+
     /// <summary>Ajustes → Tema… (docs/spec-v4.8-temas.md §3).</summary>
     public void ChooseTheme()
     {
@@ -604,6 +681,15 @@ internal sealed class HostApp : IDisposable
         if (_disposed) return;
         _disposed = true;
         _api.Backend.PublishStopping();
+        try
+        {
+            // Cada servicio tiene sus 3 s para cerrarse tras plugin.stop; todos a la vez.
+            Task.Run(Plugins.StopAllAsync).Wait(TimeSpan.FromSeconds(5));
+        }
+        catch (AggregateException ex)
+        {
+            FileLog.Write($"Error al parar los plugins: {ex.InnerException?.Message}");
+        }
         _cts.Cancel();
         _foregroundTimer.Stop();
         _promotionRetry?.Stop();

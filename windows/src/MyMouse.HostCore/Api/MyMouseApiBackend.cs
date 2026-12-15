@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using MyMouse.Api;
 using MyMouse.HostCore.Gestures;
 using MyMouse.HostCore.Phone;
+using MyMouse.HostCore.Plugins;
 using MyMouse.HostCore.Shapes;
 using MyMouse.HostCore.Theming;
 using MyMouse.HostCore.Widgets;
@@ -28,6 +29,7 @@ public sealed class MyMouseApiBackend : IMyMouseBackend
     public const string ShapePrefix = "shape:";
     public const string PanelPrefix = "panel:";
     public const string MyMousePrefix = "mymouse:";
+    public const string PluginPrefix = "plugin:";
 
     private static readonly (string Id, MyMouseCommand Command)[] Builtins =
     [
@@ -73,6 +75,9 @@ public sealed class MyMouseApiBackend : IMyMouseBackend
 
     public ApiEventHub Events => _events;
 
+    /// <summary>Las acciones de los plugins (v8.1). Se pone después de crear el gestor de plugins, que necesita la API.</summary>
+    public IPluginActions? Plugins { get; set; }
+
     // ---- IMyMouseBackend ----
 
     public ApiStatus GetStatus()
@@ -110,6 +115,7 @@ public sealed class MyMouseApiBackend : IMyMouseBackend
         }
         foreach (var (id, command) in Builtins)
             list.Add(new ApiAction(id, new MyMouseAction(command).DefaultHelp, "mymouse"));
+        if (Plugins is { } plugins) list.AddRange(plugins.ListActions());
         return list;
     }
 
@@ -118,7 +124,7 @@ public sealed class MyMouseApiBackend : IMyMouseBackend
         _fromApi = true;
         try
         {
-            Run(id);
+            Run(id, who);
         }
         finally
         {
@@ -128,8 +134,18 @@ public sealed class MyMouseApiBackend : IMyMouseBackend
         Publish(ApiEventNames.ActionRan, new JsonObject { ["id"] = id, ["by"] = who.Name });
     }
 
-    private void Run(string id)
+    private void Run(string id, ClientIdentity who)
     {
+        if (id.StartsWith(PluginPrefix, StringComparison.Ordinal))
+        {
+            var slash = id.IndexOf('/', PluginPrefix.Length);
+            if (slash < 0 || Plugins is not { } plugins) throw NotFound(id);
+            CheckNotPaused();
+            var trigger = ApiEvent.Create(ApiEventNames.ActionRan, new JsonObject { ["id"] = id, ["by"] = who.Name }, _time);
+            plugins.RunAction(id[PluginPrefix.Length..slash], id[(slash + 1)..], "api", trigger);
+            return;
+        }
+
         if (id.StartsWith(ShapePrefix, StringComparison.Ordinal))
         {
             var name = id[ShapePrefix.Length..];

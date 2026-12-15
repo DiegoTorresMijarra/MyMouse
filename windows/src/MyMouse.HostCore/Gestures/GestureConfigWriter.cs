@@ -102,6 +102,11 @@ internal static class GestureConfigWriter
                 w.WriteString("type", "command");
                 WriteCommand(w, c.Command);
                 break;
+            case PluginAction p:
+                w.WriteString("type", "plugin");
+                w.WriteString("plugin", p.Plugin);
+                w.WriteString("action", p.Action);
+                break;
             default:
                 throw new NotSupportedException(action.GetType().Name);
         }

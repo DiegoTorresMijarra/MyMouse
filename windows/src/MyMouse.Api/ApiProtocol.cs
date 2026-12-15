@@ -19,6 +19,7 @@ public static class ApiProtocol
     public const int MaxInputTextLength = 1000;
     public const int MaxMove = 10_000;
     public const int MaxScrollSteps = 50;
+    public const int MaxTopicLength = 64;
 
     /// <summary>Avisos por conexión: como mucho <see cref="NotifyBurst"/> en <see cref="NotifyWindow"/>.</summary>
     public const int NotifyBurst = 5;

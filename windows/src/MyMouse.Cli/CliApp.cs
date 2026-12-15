@@ -29,8 +29,12 @@ internal sealed class CliApp(
     TextReader input,
     Func<CancellationToken, Task<Stream>> connect,
     CliTexts texts,
-    string version)
+    string version,
+    string? token = null)
 {
+    // El token de MYMOUSE_TOKEN (hooks y órdenes de plugins). Es de un solo uso: se gasta en la primera conexión.
+    private string? _token = string.IsNullOrEmpty(token) ? null : token;
+
     public async Task<int> RunAsync(string[] args, CancellationToken ct)
     {
         try
@@ -133,6 +137,7 @@ internal sealed class CliApp(
                         throw new CliUsageException(texts.F("bad_json", ex.Message));
                     }
                 }
+                _lastArgument = a.Args[0];
                 var parameters = new JsonObject { ["plugin"] = a.Args[0], ["topic"] = a.Args[1], ["data"] = data };
                 return await CallAsync(a, ["actions"], "plugin.send", parameters, ct).ConfigureAwait(false);
             }
@@ -168,13 +173,52 @@ internal sealed class CliApp(
                 }
 
             case "plugin":
-                throw new CliUsageException(texts.F("later", "plugin", "v8.1"));
+                return await PluginAsync(a, ct).ConfigureAwait(false);
             case "mcp":
                 throw new CliUsageException(texts.F("later", "mcp", "v8.2"));
 
             default:
                 throw new CliUsageException(texts.F("unknown_command", a.Command));
         }
+    }
+
+    private async Task<int> PluginAsync(CliArgs a, CancellationToken ct)
+    {
+        var sub = a.Sub("list", "install", "enable", "disable", "uninstall", "link");
+        if (sub == "list")
+        {
+            a.Expect(1);
+            return await WithMyMouseAsync(["plugins.manage"], async c =>
+            {
+                var result = await c.CallAsync("plugin.list", null, ct).ConfigureAwait(false);
+                await WriteAsync(a, result, () => PluginsText(result)).ConfigureAwait(false);
+                return CliExit.Ok;
+            }, ct).ConfigureAwait(false);
+        }
+        if (sub == "link") throw new CliUsageException(texts["plugin_source_later"]);
+        a.Expect(2, sub == "install" ? "arg_zip" : "arg_plugin_id");
+        var arg = a.Args[1];
+        if (sub == "install")
+        {
+            // Solo .zip por ahora; GitHub (usuario/repo o una URL) llega en otra tarea de la v8.1.
+            if (arg.Contains("://", StringComparison.Ordinal) || !arg.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                throw new CliUsageException(texts["plugin_source_later"]);
+            arg = Path.GetFullPath(arg); // MyMouse no sabe en qué carpeta está la consola
+        }
+        return await WithMyMouseAsync(["plugins.manage"], async c =>
+        {
+            var key = sub == "install" ? "source" : "id";
+            var result = await c.CallAsync("plugin." + sub, new JsonObject { [key] = arg }, ct).ConfigureAwait(false);
+            var plugin = result?["plugin"];
+            await WriteAsync(a, result, () => sub switch
+            {
+                "install" => texts.F("plugin_installed", (string?)plugin?["name"], (string?)plugin?["version"], (string?)plugin?["id"]),
+                "enable" => texts.F("plugin_enabled", (string?)plugin?["name"], StateText((string?)plugin?["state"])),
+                "disable" => texts.F("plugin_disabled", (string?)plugin?["name"]),
+                _ => texts.F("plugin_uninstalled", arg),
+            }).ConfigureAwait(false);
+            return CliExit.Ok;
+        }, ct).ConfigureAwait(false);
     }
 
     /// <summary>Una llamada sin nada que enseñar: solo el código de salida, o el <c>result</c> con <c>--json</c>.</summary>
@@ -240,8 +284,20 @@ internal sealed class CliApp(
             return CliExit.NotRunning;
         }
 
-        await using var connection = await CliConnection.OpenAsync(stream, version, permissions, ct).ConfigureAwait(false);
-        return await body(connection).ConfigureAwait(false);
+        var token = _token;
+        _token = null;
+        CliConnection connection;
+        try
+        {
+            connection = await CliConnection.OpenAsync(stream, version, permissions, token, ct).ConfigureAwait(false);
+        }
+        catch (CliApiException ex) when (token is not null && ex.DataCode == "invalid_token")
+        {
+            // El token ya se usó o caducó (un hook que llama dos veces a mymouse): se conecta como el CLI del usuario, que es lo que es.
+            return await WithMyMouseAsync(permissions, body, ct).ConfigureAwait(false);
+        }
+        await using (connection.ConfigureAwait(false))
+            return await body(connection).ConfigureAwait(false);
     }
 
     private async Task WriteAsync(CliArgs a, JsonNode? result, Func<string> text) =>
@@ -253,6 +309,8 @@ internal sealed class CliApp(
         {
             "action.run" => "err_not_found_action",
             "app.revoke" => "err_not_found_app",
+            "plugin.send" => "err_plugin_not_running",
+            "plugin.enable" or "plugin.disable" or "plugin.uninstall" => "err_not_found_plugin",
             _ => "err_not_found",
         };
         return (ex.Code, ex.DataCode) switch
@@ -270,7 +328,7 @@ internal sealed class CliApp(
         };
     }
 
-    // Lo que no se encontró: el último argumento de la orden, que es el id de la acción o la app.
+    // Lo que no se encontró: el último argumento de la orden (el id de la acción, la app o el plugin); en send, el plugin.
     private string? _lastArgument;
 
     private string StatusText(JsonNode? s)
@@ -317,6 +375,20 @@ internal sealed class CliApp(
         }
         return string.Join(Environment.NewLine, lines);
     }
+
+    private string PluginsText(JsonNode? result)
+    {
+        var plugins = result?["plugins"]?.AsArray().OfType<JsonObject>().ToList() ?? [];
+        if (plugins.Count == 0) return texts["no_plugins"];
+        var width = plugins.Max(x => ((string?)x["id"])?.Length ?? 0) + 2;
+        return string.Join(Environment.NewLine, plugins.Select(x =>
+        {
+            var line = $"{((string?)x["id"] ?? "").PadRight(width)}{(string?)x["name"]} {(string?)x["version"]} · {StateText((string?)x["state"])}";
+            return x["error"] is JsonValue e && e.TryGetValue<string>(out var err) ? $"{line} · {err}" : line;
+        }));
+    }
+
+    private string StateText(string? state) => state is null ? "?" : texts.Has("state_" + state) ? texts["state_" + state] : state;
 
     private static string EventText(JsonNode? e)
     {

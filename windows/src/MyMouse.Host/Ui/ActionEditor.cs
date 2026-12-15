@@ -151,16 +151,20 @@ internal sealed class ActionEditor : StackPanel
     private readonly StackPanel _commandChips = new();
     private readonly StackPanel _appRows = new();
     private readonly CommandForm _commandForm;
+    private readonly StackPanel _pluginChips = new();
+    private readonly Func<IReadOnlyList<(string Plugin, string Action, string Name)>> _pluginActions;
+    private (string Plugin, string Action)? _pluginAction;
     private readonly TextBox _search = Theme.Input();
     private IReadOnlyList<InstalledApp>? _apps;
     private bool _loadingApps;
     private ActionKind _kind = ActionKind.None;
     private bool _suspend;
 
-    public ActionEditor(Window owner, IStartMenuApps startMenu)
+    public ActionEditor(Window owner, IStartMenuApps startMenu, Func<IReadOnlyList<(string Plugin, string Action, string Name)>>? pluginActions = null)
     {
         _owner = owner;
         _startMenu = startMenu;
+        _pluginActions = pluginActions ?? (() => []);
         _commandForm = new CommandForm(owner, Loc.T("ae_command_hint"));
         _commandForm.Changed += Raise;
         foreach (var kind in Enum.GetValues<ActionKind>())
@@ -223,6 +227,7 @@ internal sealed class ActionEditor : StackPanel
             _focus.IsChecked = false;
             _text.Text = "";
             _commandForm.Set(null);
+            _pluginAction = null;
             switch (action)
             {
                 case KeysAction k:
@@ -244,6 +249,9 @@ internal sealed class ActionEditor : StackPanel
                     break;
                 case CommandAction run:
                     _commandForm.Set(run.Command);
+                    break;
+                case PluginAction pa:
+                    _pluginAction = (pa.Plugin, pa.Action);
                     break;
             }
             SetKind(ActionText.KindOf(action), raise: false);
@@ -272,6 +280,9 @@ internal sealed class ActionEditor : StackPanel
         ActionKind.Media => new MediaAction(_mediaKey, KeyChord.Parse(_mediaKey)[0]),
         ActionKind.MyMouse => new MyMouseAction(_command),
         ActionKind.Command => new CommandAction(_commandForm.Get()),
+        ActionKind.Plugin => _pluginAction is { } pa
+            ? new PluginAction(pa.Plugin, pa.Action)
+            : throw new FormatException(Loc.T("ae_plugin_none")),
         _ => null,
     };
 
@@ -282,6 +293,7 @@ internal sealed class ActionEditor : StackPanel
         if (!_forms.TryGetValue(kind, out var form)) _forms[kind] = form = BuildForm(kind);
         _formHost.Child = form;
         if (kind == ActionKind.Launch) LoadAppsOnce();
+        if (kind == ActionKind.Plugin) BuildPluginChips();
         if (raise) Raise();
     }
 
@@ -315,6 +327,11 @@ internal sealed class ActionEditor : StackPanel
                 break;
             case ActionKind.Command:
                 panel.Children.Add(_commandForm);
+                break;
+            case ActionKind.Plugin:
+                panel.Children.Add(Theme.Label(Loc.T("ae_plugin_hint"), 12, Theme.Dim));
+                _pluginChips.Margin = new Thickness(0, 6, 0, 0);
+                panel.Children.Add(_pluginChips);
                 break;
         }
         return panel;
@@ -414,9 +431,27 @@ internal sealed class ActionEditor : StackPanel
         RefreshChips();
     }
 
+    /// <summary>Las acciones de plugins cambian al instalar o quitar plugins: se rehacen cada vez que se muestra el formulario.</summary>
+    private void BuildPluginChips()
+    {
+        var actions = _pluginActions().ToList();
+        // Una acción guardada de un plugin que ya no está se sigue viendo, para no perderla al guardar otra cosa.
+        if (_pluginAction is { } current && !actions.Any(a => a.Plugin == current.Plugin && a.Action == current.Action))
+            actions.Add((current.Plugin, current.Action, $"{current.Plugin}/{current.Action}"));
+        if (actions.Count == 0)
+        {
+            _pluginChips.Children.Clear();
+            _pluginChips.Children.Add(Theme.Label(Loc.T("ae_plugin_none"), 12, Theme.Dim));
+            return;
+        }
+        BuildChoiceChips(_pluginChips, actions.Select(a =>
+            (a.Name, (Action)(() => { _pluginAction = (a.Plugin, a.Action); Raise(); }),
+             (Func<bool>)(() => _pluginAction is { } p && p.Plugin == a.Plugin && p.Action == a.Action))));
+    }
+
     private void RefreshChips()
     {
-        foreach (var host in new[] { _mediaChips, _commandChips })
+        foreach (var host in new[] { _mediaChips, _commandChips, _pluginChips })
             foreach (var wrap in host.Children.OfType<WrapPanel>())
                 foreach (var b in wrap.Children.OfType<Button>())
                     b.Background = b.Tag is Func<bool> selected && selected() ? Theme.AccentGradient : Theme.Hover;

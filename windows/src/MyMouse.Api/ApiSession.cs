@@ -26,6 +26,9 @@ public sealed class ApiHost(IMyMouseBackend backend, ApiEventHub events, ApiToke
 
     public TimeProvider Time { get; init; } = TimeProvider.System;
 
+    /// <summary>Los plugins (v8.1). Sin ellos, <c>toolbox.*</c> y <c>plugin.*</c> responden <c>-32601</c>.</summary>
+    public IPluginBackend? Plugins { get; set; }
+
     /// <summary>Líneas para el log de MyMouse (en español, como el resto del log).</summary>
     public event Action<string>? Log;
 
@@ -36,7 +39,7 @@ public sealed class ApiHost(IMyMouseBackend backend, ApiEventHub events, ApiToke
 /// Una conexión a la API (api/README.md): <c>initialize</c>, <c>initialized</c> y después los métodos, cada uno con su permiso.
 /// Las peticiones se atienden en orden; los eventos se mandan aparte, entre respuestas.
 /// </summary>
-public sealed class ApiSession(ApiHost host, LineChannel channel, ClientProcess process)
+public sealed class ApiSession(ApiHost host, IMessageChannel channel, ClientProcess process, ApiTransport transport = ApiTransport.Pipe) : IApiPeer
 {
     private enum State { New, Initializing, Ready }
 
@@ -47,14 +50,32 @@ public sealed class ApiSession(ApiHost host, LineChannel channel, ClientProcess 
     private Task? _pump;
     private bool _startPump;
     private readonly Queue<DateTimeOffset> _notifies = new();
+    private readonly CancellationTokenSource _close = new();
+    private bool _closeAfterReply;
+    private bool _serviceRegistered;
+
+    /// <summary>Tiempo que tiene una conexión del WebSocket para terminar <c>initialize</c>/<c>initialized</c> (§7.3).</summary>
+    public static readonly TimeSpan ServiceInitializeTimeout = TimeSpan.FromSeconds(10);
+
+    public ApiTransport Transport => transport;
 
     public ClientIdentity? Identity => _who;
 
     public IReadOnlyCollection<string> Granted => _granted;
 
     /// <summary>Atiende la conexión hasta que el cliente la cierra o se cancela.</summary>
-    public async Task RunAsync(CancellationToken ct)
+    public async Task RunAsync(CancellationToken outer)
     {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(outer, _close.Token);
+        var ct = linked.Token;
+        if (transport == ApiTransport.WebSocket)
+        {
+            // Un servicio que no se presenta a tiempo no se queda con la conexión abierta.
+            _ = Task.Delay(ServiceInitializeTimeout, host.Time, ct).ContinueWith(_ =>
+            {
+                if (_state != State.Ready) Close();
+            }, CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
+        }
         try
         {
             while (!ct.IsCancellationRequested)
@@ -74,6 +95,7 @@ public sealed class ApiSession(ApiHost host, LineChannel channel, ClientProcess 
 
                 var reply = await HandleAsync(line, ct).ConfigureAwait(false);
                 if (reply is not null) await channel.SendAsync(reply, ct).ConfigureAwait(false);
+                if (_closeAfterReply) break;
                 if (_startPump)
                 {
                     _startPump = false;
@@ -87,6 +109,7 @@ public sealed class ApiSession(ApiHost host, LineChannel channel, ClientProcess 
         }
         finally
         {
+            if (_serviceRegistered) host.Plugins?.ServiceDisconnected(_who!, this);
             _subscription?.Dispose();
             if (_pump is not null)
             {
@@ -142,7 +165,15 @@ public sealed class ApiSession(ApiHost host, LineChannel channel, ClientProcess 
         }
         if (request.Method == "initialized")
         {
-            if (_state == State.Initializing) _state = State.Ready;
+            if (_state == State.Initializing)
+            {
+                _state = State.Ready;
+                if (_who!.IsService && host.Plugins is { } plugins)
+                {
+                    _serviceRegistered = true;
+                    plugins.ServiceConnected(_who, this);
+                }
+            }
             return null;
         }
         if (_state != State.Ready)
@@ -269,8 +300,113 @@ public sealed class ApiSession(ApiHost host, LineChannel channel, ClientProcess 
                 return new JsonObject { ["removed"] = removed };
             }
 
+            case "toolbox.setCard":
+            case "toolbox.clearCard":
+            case "plugin.send":
+            case "plugin.list":
+            case "plugin.install":
+            case "plugin.enable":
+            case "plugin.disable":
+            case "plugin.uninstall":
+                if (host.Plugins is not { } plugins) throw MethodNotFound(request.Method);
+                return await DispatchPluginAsync(plugins, request.Method, p, ct).ConfigureAwait(false);
+
             default:
-                throw new ApiException(RpcErrorCodes.MethodNotFound, $"Method not found: {request.Method}");
+                throw MethodNotFound(request.Method);
+        }
+    }
+
+    private static ApiException MethodNotFound(string method) => new(RpcErrorCodes.MethodNotFound, $"Method not found: {method}");
+
+    // ---- Plugins (v8.1) ----
+
+    private async Task<JsonNode?> DispatchPluginAsync(IPluginBackend plugins, string method, ParamReader p, CancellationToken ct)
+    {
+        switch (method)
+        {
+            case "toolbox.setCard":
+            {
+                Require(ApiPermissions.Toolbox);
+                var text = p.RequiredString("text", ApiCard.MaxText);
+                var buttons = new List<ApiCardButton>();
+                if (p.Node["buttons"] is { } node)
+                {
+                    if (node is not JsonArray array || array.Count > ApiCard.MaxButtons)
+                        throw ApiException.InvalidParams($"buttons: an array of at most {ApiCard.MaxButtons}");
+                    foreach (var item in array)
+                    {
+                        if (item is not JsonObject o) throw ApiException.InvalidParams("buttons: objects with id and text");
+                        var b = new ParamReader(o, "buttons[].");
+                        buttons.Add(new ApiCardButton(b.RequiredString("id", ApiCard.MaxButtonId), b.RequiredString("text", ApiCard.MaxButtonText)));
+                    }
+                }
+                plugins.SetCard(_who!, new ApiCard(text, buttons));
+                return new JsonObject();
+            }
+
+            case "toolbox.clearCard":
+                Require(ApiPermissions.Toolbox);
+                plugins.ClearCard(_who!);
+                return new JsonObject();
+
+            case "plugin.send":
+            {
+                Require(ApiPermissions.Actions);
+                var target = p.RequiredString("plugin", 40);
+                var topic = p.RequiredString("topic", ApiProtocol.MaxTopicLength);
+                plugins.Send(_who!, target, topic, p.Node["data"]?.DeepClone());
+                return new JsonObject();
+            }
+
+            case "plugin.list":
+                Require(ApiPermissions.PluginsManage);
+                return new JsonObject { ["plugins"] = new JsonArray([.. plugins.List().Select(x => (JsonNode)x.ToJson())]) };
+
+            case "plugin.install":
+            {
+                Require(ApiPermissions.PluginsManage);
+                var info = await plugins.InstallAsync(p.RequiredString("source", 2000), ct).ConfigureAwait(false);
+                host.Write($"API: {_who!.Name} instaló el plugin {info.Id}");
+                return new JsonObject { ["plugin"] = info.ToJson() };
+            }
+
+            case "plugin.enable":
+                Require(ApiPermissions.PluginsManage);
+                return new JsonObject { ["plugin"] = (await plugins.EnableAsync(p.RequiredString("id", 40), ct).ConfigureAwait(false)).ToJson() };
+
+            case "plugin.disable":
+                Require(ApiPermissions.PluginsManage);
+                return new JsonObject { ["plugin"] = (await plugins.DisableAsync(p.RequiredString("id", 40), ct).ConfigureAwait(false)).ToJson() };
+
+            default: // plugin.uninstall
+                Require(ApiPermissions.PluginsManage);
+                await plugins.UninstallAsync(p.RequiredString("id", 40), ct).ConfigureAwait(false);
+                return new JsonObject();
+        }
+    }
+
+    // ---- IApiPeer: lo que MyMouse manda al servicio de un plugin ----
+
+    public async Task NotifyAsync(string method, JsonNode? parameters)
+    {
+        if (_close.IsCancellationRequested) return;
+        try
+        {
+            await channel.SendAsync(RpcCodec.Notification(method, parameters), _close.Token).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException)
+        {
+        }
+    }
+
+    public void Close()
+    {
+        try
+        {
+            _close.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
         }
     }
 
@@ -313,10 +449,21 @@ public sealed class ApiSession(ApiHost host, LineChannel channel, ClientProcess 
 
     private async Task<ClientIdentity> IdentifyAsync(string clientName, string? token, IReadOnlyList<string> requested, CancellationToken ct)
     {
+        if (transport == ApiTransport.WebSocket)
+        {
+            // Por el WebSocket solo entra el servicio de un plugin, con su token. Si no, se cierra la conexión (§2.3).
+            var service = token is null ? null : host.Tokens.Redeem(token);
+            if (service is { IsService: true }) return service;
+            _closeAfterReply = true;
+            throw ApiException.MyMouse(ApiErrorCodes.InvalidToken, "Only plugin services connect here, with the token MyMouse gave them");
+        }
+
         if (token is not null)
         {
-            return host.Tokens.Redeem(token)
-                ?? throw ApiException.MyMouse(ApiErrorCodes.InvalidToken, "The token is not valid (unknown, already used or expired)");
+            var who = host.Tokens.Redeem(token);
+            if (who is null || who.IsService)
+                throw ApiException.MyMouse(ApiErrorCodes.InvalidToken, "The token is not valid (unknown, already used or expired)");
+            return who;
         }
 
         if (process.ExePath is { } exe && host.IsUserCli(exe)) return ClientIdentity.User();

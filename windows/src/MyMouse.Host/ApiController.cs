@@ -19,6 +19,7 @@ internal sealed class ApiController
 {
     private readonly ApiHost _host;
     private readonly ApiPipeServer _server;
+    private readonly ApiWebSocketServer _webSocket;
 
     public ApiController(Dispatcher ui, Func<bool> isPaused, Func<ThemeChoice> theme, Action<string, string> notify,
         GestureService gestures, WidgetService widgets, PhoneHub phone, IActionExecutor executor, ObservingInjector injector)
@@ -28,15 +29,30 @@ internal sealed class ApiController
         Backend = new MyMouseApiBackend(shell, gestures, widgets, phone, executor, injector, new ApiEventHub());
         injector.SystemGestureSent += Backend.OnSystemGesture;
 
-        var approvals = new AppApprovals(Path.Combine(HostConfig.Directory, "apps.json"));
-        approvals.Problem += FileLog.Write;
-        _host = new ApiHost(Backend, Backend.Events, Tokens, approvals, new DialogApprover(ui))
+        Approvals = new AppApprovals(Path.Combine(HostConfig.Directory, "apps.json"));
+        Approvals.Problem += FileLog.Write;
+        _host = new ApiHost(Backend, Backend.Events, Tokens, Approvals, new DialogApprover(ui))
         {
             IsUserCli = IsUserCli,
         };
         _host.Log += FileLog.Write;
         PipeName = ApiPipe.DefaultName();
         _server = new ApiPipeServer(_host, PipeName);
+        // El WebSocket de los servicios de plugins (§2.3): se abre ya para saber el puerto antes de lanzarlos.
+        _webSocket = new ApiWebSocketServer(_host);
+        _webSocket.Start();
+    }
+
+    public AppApprovals Approvals { get; }
+
+    /// <summary>El puerto del WebSocket de los servicios de plugins.</summary>
+    public int WebSocketPort => _webSocket.Port;
+
+    /// <summary>Los plugins (v8.1): la API les pasa <c>toolbox.*</c> y <c>plugin.*</c>.</summary>
+    public IPluginBackend? Plugins
+    {
+        get => _host.Plugins;
+        set => _host.Plugins = value;
     }
 
     public MyMouseApiBackend Backend { get; }
@@ -71,7 +87,7 @@ internal sealed class ApiController
     public Task RunAsync(CancellationToken ct)
     {
         Backend.PublishStarted();
-        return _server.RunAsync(ct);
+        return Task.WhenAll(_server.RunAsync(ct), _webSocket.RunAsync(ct));
     }
 
     /// <summary>
@@ -97,7 +113,7 @@ internal sealed class ApiController
 
         private static bool Ask(AppApprovalRequest r)
         {
-            var permissions = r.Permissions.Select(Describe).ToList();
+            var permissions = r.Permissions.Select(PermissionText.Describe).ToList();
             var list = permissions.Count == 0 ? Loc.T("api_app_nothing") : string.Join("\n", permissions);
             var text = Loc.F("api_app_body", r.ClientName, r.Path, list, r.Name);
             var warning = r.Permissions.Contains(ApiPermissions.Input) ? Loc.T("api_app_input") : null;
@@ -106,19 +122,26 @@ internal sealed class ApiController
             return answer == 0;
         }
 
-        private static string Describe(string permission) => permission switch
-        {
-            ApiPermissions.Notify => Loc.T("api_perm_notify"),
-            ApiPermissions.Actions => Loc.T("api_perm_actions"),
-            ApiPermissions.Input => Loc.T("api_perm_input"),
-            ApiPermissions.Events => Loc.T("api_perm_events"),
-            ApiPermissions.Network => Loc.T("api_perm_network"),
-            ApiPermissions.AgentsHooks => Loc.T("api_perm_agents"),
-            _ when permission.StartsWith(ApiPermissions.FilesReadPrefix, StringComparison.Ordinal) =>
-                Loc.F("api_perm_files_read", permission[ApiPermissions.FilesReadPrefix.Length..]),
-            _ when permission.StartsWith(ApiPermissions.FilesWritePrefix, StringComparison.Ordinal) =>
-                Loc.F("api_perm_files_write", permission[ApiPermissions.FilesWritePrefix.Length..]),
-            _ => "• " + permission,
-        };
     }
+}
+
+/// <summary>Cada permiso en una línea para el usuario (§6): los que no hace cumplir MyMouse lo dicen.</summary>
+internal static class PermissionText
+{
+    public static string Describe(string permission) => permission switch
+    {
+        ApiPermissions.Notify => Loc.T("api_perm_notify"),
+        ApiPermissions.Toolbox => Loc.T("api_perm_toolbox"),
+        ApiPermissions.Pages => Loc.T("api_perm_pages"),
+        ApiPermissions.Actions => Loc.T("api_perm_actions"),
+        ApiPermissions.Input => Loc.T("api_perm_input"),
+        ApiPermissions.Events => Loc.T("api_perm_events"),
+        ApiPermissions.Network => Loc.T("api_perm_network"),
+        ApiPermissions.AgentsHooks => Loc.T("api_perm_agents"),
+        _ when permission.StartsWith(ApiPermissions.FilesReadPrefix, StringComparison.Ordinal) =>
+            Loc.F("api_perm_files_read", permission[ApiPermissions.FilesReadPrefix.Length..]),
+        _ when permission.StartsWith(ApiPermissions.FilesWritePrefix, StringComparison.Ordinal) =>
+            Loc.F("api_perm_files_write", permission[ApiPermissions.FilesWritePrefix.Length..]),
+        _ => "• " + permission,
+    };
 }

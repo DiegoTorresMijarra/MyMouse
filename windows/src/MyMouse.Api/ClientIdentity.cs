@@ -29,6 +29,9 @@ public sealed record ClientIdentity(ClientKind Kind, string Name, IReadOnlySet<s
     public string? ExePath { get; init; }
     public string? Sha256 { get; init; }
 
+    /// <summary>Es el servicio de un plugin (entra por el WebSocket, §2.3), no una orden suya.</summary>
+    public bool IsService { get; init; }
+
     private static readonly IReadOnlySet<string> None = new HashSet<string>();
 
     public static ClientIdentity User(string name = "mymouse") => new(ClientKind.User, name, None);
@@ -37,6 +40,10 @@ public sealed record ClientIdentity(ClientKind Kind, string Name, IReadOnlySet<s
 
     public static ClientIdentity Plugin(string pluginId, IEnumerable<string> manifestPermissions) =>
         new(ClientKind.Plugin, pluginId, new HashSet<string>(manifestPermissions, StringComparer.Ordinal)) { PluginId = pluginId };
+
+    /// <summary>El servicio de un plugin: el único que puede entrar por el WebSocket y recibir lo que MyMouse le manda.</summary>
+    public static ClientIdentity PluginService(string pluginId, IEnumerable<string> manifestPermissions) =>
+        Plugin(pluginId, manifestPermissions) with { IsService = true };
 
     public static ClientIdentity App(string name, string exePath, string sha256, IEnumerable<string> approved) =>
         new(ClientKind.App, name, new HashSet<string>(approved, StringComparer.Ordinal)) { ExePath = exePath, Sha256 = sha256 };

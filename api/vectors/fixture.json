@@ -31,6 +31,30 @@
   "userCli": "C:\\Program Files\\MyMouse\\mymouse.exe",
   "tokens": {
     "hook-token-1": { "kind": "hook", "name": "hook: mymouse.started" },
-    "plugin-token-1": { "kind": "plugin", "name": "hola", "permissions": ["notify", "toolbox"] }
-  }
+    "plugin-token-1": { "kind": "plugin", "name": "hola", "permissions": ["notify", "toolbox"] },
+    "service-token-1": { "kind": "service", "name": "hola", "permissions": ["notify", "toolbox", "actions"] }
+  },
+  "plugins": [
+    {
+      "id": "hola",
+      "name": "Hola",
+      "version": "1.0.0",
+      "author": "TheCoop",
+      "state": "running",
+      "enabled": true,
+      "permissions": ["notify", "toolbox", "actions"],
+      "folder": "C:\\Users\\ana\\AppData\\Local\\MyMouse\\plugins\\hola"
+    },
+    {
+      "id": "reloj",
+      "name": "Reloj",
+      "version": "0.2.0",
+      "author": "Ana",
+      "state": "disabled",
+      "enabled": false,
+      "permissions": ["toolbox", "network"],
+      "folder": "C:\\Users\\ana\\AppData\\Local\\MyMouse\\plugins\\reloj"
+    }
+  ],
+  "zips": { "C:\\Users\\ana\\Downloads\\reloj-0.2.0.zip": "reloj" }
 }

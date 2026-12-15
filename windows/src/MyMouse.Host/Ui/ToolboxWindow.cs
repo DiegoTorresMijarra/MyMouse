@@ -251,6 +251,7 @@ internal sealed class ToolboxWindow : FloatingWindow
         (Loc.F("tb_installed_version", _app.Updates.Manager.LocalText), null, () => { }),
         (Loc.T("tb_theme"), null, _app.ChooseTheme),
         (Loc.T("tb_customize"), null, _app.CustomizeCards),
+        (Loc.T("pl_open"), null, _app.OpenPlugins),
         (Loc.T("tb_open_logs"), null, _app.OpenLogs),
     ];
 
@@ -326,6 +327,12 @@ internal sealed class ToolboxWindow : FloatingWindow
         update.Resized = OnCardResized;
         _cards.Add(update);
 
+        // Las tarjetas de los plugins (toolbox.setCard) van al final y tampoco cuentan en el diseño.
+        var plugins = new PluginCardsCard(_app);
+        plugins.Refresh();
+        plugins.Resized = OnCardResized;
+        _cards.Add(plugins);
+
         if (_maximized)
         {
             // Dos columnas: Opciones y Música a la izquierda, Gestos a la derecha y Widgets debajo de la columna más baja.
@@ -340,6 +347,7 @@ internal sealed class ToolboxWindow : FloatingWindow
             foreach (var c in left) _left.Children.Add(built[c].View);
             foreach (var c in right) _right.Children.Add(built[c].View);
             _left.Children.Insert(0, update.View);
+            if (_app.Plugins.Cards.Count > 0) _right.Children.Add(plugins.View);
             TrimLastMargin(_left);
             TrimLastMargin(_right);
         }
@@ -347,6 +355,7 @@ internal sealed class ToolboxWindow : FloatingWindow
         {
             _stack.Children.Add(update.View);
             foreach (var kind in _app.Layout.Visible) _stack.Children.Add(built[kind].View);
+            if (_app.Plugins.Cards.Count > 0) _stack.Children.Add(plugins.View);
             TrimLastMargin(_stack);
         }
     }

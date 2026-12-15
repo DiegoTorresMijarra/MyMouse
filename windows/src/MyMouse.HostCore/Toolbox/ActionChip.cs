@@ -23,6 +23,7 @@ public static class ActionChip
         MyMouseAction { Command: MyMouseCommand.Lock } => Plain("Lock"),
         MyMouseAction { Command: MyMouseCommand.Keyboard } => Plain("Keyboard"),
         CommandAction c => new ActionChipInfo(Shorten("> " + TargetName(c.Command.Program), MaxLength), c.Command.Text),
+        PluginAction p => new ActionChipInfo(Shorten("◇ " + p.Plugin + "/" + p.Action, MaxLength), p.ApiId),
         _ => Plain(CoreLoc.T("no_action")),
     };
 

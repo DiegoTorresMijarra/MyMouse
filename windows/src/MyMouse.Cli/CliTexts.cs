@@ -26,6 +26,8 @@ internal sealed class CliTexts
 
     public string F(string key, params object?[] args) => string.Format(CultureInfo.InvariantCulture, _texts[key], args);
 
+    public bool Has(string key) => _texts.ContainsKey(key);
+
     /// <summary>Todas las claves, para comprobar que los dos idiomas tienen las mismas.</summary>
     internal static IEnumerable<(string Key, bool InSpanish, bool InEnglish)> Keys() =>
         Es.Keys.Union(En.Keys).Select(k => (k, Es.ContainsKey(k), En.ContainsKey(k)));
@@ -47,6 +49,10 @@ internal sealed class CliTexts
               mymouse api schema [--json]               Los métodos y eventos de la API
               mymouse app list [--json]                 Las apps que aprobaste
               mymouse app revoke <app>                  Quita una app aprobada, por nombre o ruta
+              mymouse plugin list [--json]              Los plugins instalados y su estado
+              mymouse plugin install <archivo.zip>      Instala o actualiza un plugin (queda desactivado)
+              mymouse plugin enable|disable <id>        Activa o desactiva un plugin
+              mymouse plugin uninstall <id>             Desinstala un plugin
               mymouse --version
 
             Sale con 0 si todo fue bien, 1 si MyMouse no está abierta, 2 si la orden no es válida y 3 si MyMouse respondió con un error.
@@ -89,6 +95,22 @@ internal sealed class CliTexts
         ["err_not_allowed"] = "MyMouse no lo permite: {0}",
         ["err_not_found_action"] = "No hay ninguna acción «{0}». Mira «mymouse action list».",
         ["err_not_found_app"] = "No hay ninguna app aprobada «{0}». Mira «mymouse app list».",
+        ["err_not_found_plugin"] = "No hay ningún plugin «{0}». Mira «mymouse plugin list».",
+        ["err_plugin_not_running"] = "El plugin «{0}» no está instalado o no está funcionando. Mira «mymouse plugin list».",
+        ["arg_plugin_id"] = "el id del plugin",
+        ["arg_zip"] = "el .zip del plugin",
+        ["plugin_source_later"] = "Instalar desde GitHub o con «link» llega más adelante en la v8.1. De momento, un .zip.",
+        ["no_plugins"] = "No hay plugins instalados.",
+        ["plugin_installed"] = "Instalado: {0} {1}. Actívalo con «mymouse plugin enable {2}».",
+        ["plugin_enabled"] = "Activado: {0} ({1}).",
+        ["plugin_disabled"] = "Desactivado: {0}.",
+        ["plugin_uninstalled"] = "Desinstalado: {0}. Su configuración se queda.",
+        ["state_disabled"] = "desactivado",
+        ["state_starting"] = "arrancando",
+        ["state_running"] = "funcionando",
+        ["state_stopped"] = "parado",
+        ["state_error"] = "con error",
+        ["state_invalid"] = "no válido",
         ["err_not_found"] = "No existe: {0}",
         ["err_phone_not_connected"] = "El móvil no está conectado.",
         ["err_paused"] = "MyMouse está en pausa.",
@@ -117,6 +139,10 @@ internal sealed class CliTexts
               mymouse api schema [--json]               The API methods and events
               mymouse app list [--json]                 The apps you approved
               mymouse app revoke <app>                  Removes an approved app, by name or path
+              mymouse plugin list [--json]              Installed plugins and their state
+              mymouse plugin install <file.zip>         Installs or updates a plugin (it stays disabled)
+              mymouse plugin enable|disable <id>        Enables or disables a plugin
+              mymouse plugin uninstall <id>             Uninstalls a plugin
               mymouse --version
 
             Exits with 0 if everything went well, 1 if MyMouse is not running, 2 if the command is not valid and 3 if MyMouse answered with an error.
@@ -159,6 +185,22 @@ internal sealed class CliTexts
         ["err_not_allowed"] = "MyMouse does not allow it: {0}",
         ["err_not_found_action"] = "There is no action \"{0}\". See \"mymouse action list\".",
         ["err_not_found_app"] = "There is no approved app \"{0}\". See \"mymouse app list\".",
+        ["err_not_found_plugin"] = "There is no plugin \"{0}\". See \"mymouse plugin list\".",
+        ["err_plugin_not_running"] = "The plugin \"{0}\" is not installed or not running. See \"mymouse plugin list\".",
+        ["arg_plugin_id"] = "the plugin id",
+        ["arg_zip"] = "the plugin .zip",
+        ["plugin_source_later"] = "Installing from GitHub or with \"link\" arrives later in v8.1. For now, a .zip.",
+        ["no_plugins"] = "There are no plugins installed.",
+        ["plugin_installed"] = "Installed: {0} {1}. Enable it with \"mymouse plugin enable {2}\".",
+        ["plugin_enabled"] = "Enabled: {0} ({1}).",
+        ["plugin_disabled"] = "Disabled: {0}.",
+        ["plugin_uninstalled"] = "Uninstalled: {0}. Its settings stay.",
+        ["state_disabled"] = "disabled",
+        ["state_starting"] = "starting",
+        ["state_running"] = "running",
+        ["state_stopped"] = "stopped",
+        ["state_error"] = "error",
+        ["state_invalid"] = "not valid",
         ["err_not_found"] = "Not found: {0}",
         ["err_phone_not_connected"] = "The phone is not connected.",
         ["err_paused"] = "MyMouse is paused.",

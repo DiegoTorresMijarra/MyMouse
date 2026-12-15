@@ -19,6 +19,7 @@ public sealed class CliTests : IAsyncLifetime
     private readonly FixtureBackend _backend = new(Fixture);
     private readonly ApiEventHub _events = new();
     private Task _serverTask = Task.CompletedTask;
+    private ApiHost _host = null!;
 
     public Task InitializeAsync()
     {
@@ -29,6 +30,8 @@ public sealed class CliTests : IAsyncLifetime
             IsUserCli = path => path == userCli,
             Time = time,
         };
+        host.Plugins = new FixturePlugins(Fixture, _backend);
+        _host = host;
         var server = new ApiPipeServer(host, _pipe) { Identify = _ => new ClientProcess(4321, userCli) };
         _serverTask = Task.Run(() => server.RunAsync(_server.Token));
         return Task.CompletedTask;
@@ -44,12 +47,12 @@ public sealed class CliTests : IAsyncLifetime
     private sealed record Run(int Exit, string Out, string Err);
 
     private async Task<Run> RunAsync(string[] args, string stdin = "", CliTexts? texts = null, CancellationToken ct = default,
-        StringWriter? output = null)
+        StringWriter? output = null, string? token = null)
     {
         output ??= new StringWriter();
         var error = new StringWriter();
         var app = new CliApp(output, error, new StringReader(stdin),
-            async c => await ApiPipe.ConnectAsync(_pipe, TimeSpan.FromSeconds(10), c), texts ?? CliTexts.Spanish, "8.0.0");
+            async c => await ApiPipe.ConnectAsync(_pipe, TimeSpan.FromSeconds(10), c), texts ?? CliTexts.Spanish, "8.0.0", token);
         var exit = await app.RunAsync(args, ct);
         return new Run(exit, output.ToString(), error.ToString());
     }
@@ -163,14 +166,67 @@ public sealed class CliTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Send_lee_el_json_y_esta_mymouse_aun_no_lo_conoce()
+    public async Task Send_lee_el_json_y_llega_al_plugin()
     {
+        var ok = await RunAsync(["send", "hola", "session", "-"], stdin: "{\"id\":1}");
+        Assert.Equal(CliExit.Ok, ok.Exit);
+        Assert.Equal(["send hola | mymouse | session | {\"id\":1}"], _backend.TakeCalls());
+
         var run = await RunAsync(["send", "aiverse", "session", "-"], stdin: "{\"id\":1}");
         Assert.Equal(CliExit.Failed, run.Exit);
-        Assert.Contains("plugin.send", run.Err);
+        Assert.Contains("«aiverse»", run.Err);
 
         var bad = await RunAsync(["send", "aiverse", "session", "{no"]);
         Assert.Equal(CliExit.Usage, bad.Exit);
+    }
+
+    [Fact]
+    public async Task Plugin_list_enable_disable_uninstall()
+    {
+        var list = await RunAsync(["plugin", "list"]);
+        Assert.Equal(CliExit.Ok, list.Exit);
+        Assert.Contains("hola", list.Out);
+        Assert.Contains("Reloj 0.2.0 · desactivado", list.Out);
+
+        var json = await RunAsync(["plugin", "list", "--json"]);
+        ApiSchema.AssertValid("plugin.list.result", JsonNode.Parse(json.Out), "mymouse plugin list --json");
+
+        var enable = await RunAsync(["plugin", "enable", "reloj"]);
+        Assert.Equal(CliExit.Ok, enable.Exit);
+        Assert.Contains("Activado: Reloj (funcionando).", enable.Out);
+        var disable = await RunAsync(["plugin", "disable", "hola"]);
+        Assert.Contains("Desactivado: Hola.", disable.Out);
+        var uninstall = await RunAsync(["plugin", "uninstall", "reloj"]);
+        Assert.Equal(CliExit.Ok, uninstall.Exit);
+        Assert.Equal(["enable reloj", "disable hola", "uninstall reloj"], _backend.TakeCalls());
+
+        var missing = await RunAsync(["plugin", "enable", "nada"]);
+        Assert.Equal(CliExit.Failed, missing.Exit);
+        Assert.Contains("No hay ningún plugin «nada»", missing.Err);
+    }
+
+    [Fact]
+    public async Task Plugin_install_manda_la_ruta_completa_del_zip()
+    {
+        var run = await RunAsync(["plugin", "install", "no-existe.zip"]);
+        Assert.Equal(CliExit.Failed, run.Exit);
+        Assert.Contains("Not a plugin .zip", run.Err);
+        Assert.Empty(_backend.TakeCalls());
+
+        var github = await RunAsync(["plugin", "install", "https://github.com/ana/reloj"]);
+        Assert.Equal(CliExit.Usage, github.Exit);
+        Assert.Contains("GitHub", github.Err);
+    }
+
+    [Fact]
+    public async Task Con_token_es_el_plugin_y_si_ya_se_uso_es_el_usuario()
+    {
+        var token = _host.Tokens.Issue(ClientIdentity.Plugin("hola", ["notify"]));
+        var first = await RunAsync(["notify", "Hola"], token: token);
+        Assert.Equal(CliExit.Ok, first.Exit);
+        var again = await RunAsync(["notify", "Otra vez"], token: token);
+        Assert.Equal(CliExit.Ok, again.Exit);
+        Assert.Equal(["notify hola |  | Hola", "notify mymouse |  | Otra vez"], _backend.TakeCalls());
     }
 
     [Fact]
@@ -206,7 +262,10 @@ public sealed class CliTests : IAsyncLifetime
     [InlineData("action", "delete", "x")]
     [InlineData("action", "run")]
     [InlineData("notify", "x", "--title")]
-    [InlineData("plugin", "list")]
+    [InlineData("plugin")]
+    [InlineData("plugin", "link", "x")]
+    [InlineData("plugin", "enable")]
+    [InlineData("plugin", "install", "ana/reloj")]
     [InlineData("mcp")]
     [InlineData]
     public async Task Las_ordenes_no_validas_salen_con_2_sin_conectar(params string[] args)

@@ -185,6 +185,11 @@ mymouse mcp
 > - `mymouse api schema` sin `--json` enseña la lista de métodos y eventos con su permiso; no necesita a MyMouse abierta.
 > - `mymouse send` ya existe, pero `plugin.send` llega en la v8.1: hasta entonces MyMouse responde que no conoce el método. `mymouse plugin` y `mymouse mcp` dicen en qué versión llegan y salen con 2.
 > - Es un ejecutable autocontenido y recortado: no necesita .NET instalado.
+>
+> **En la v8.1 (15-12-2026)** *(decisión)*:
+> - `mymouse plugin list | install <zip> | enable <id> | disable <id> | uninstall <id>` funcionan. `install` manda la ruta completa del `.zip`. Instalar desde GitHub y `plugin link` llegan con la tarea «Instalar plugins»: hasta entonces dicen que llegan más adelante y salen con 2.
+> - `mymouse send` funciona; si el plugin no existe o no está funcionando, sale con 3.
+> - Si existe `MYMOUSE_TOKEN` (lo lanzó MyMouse: un hook o una orden de un plugin), el CLI lo manda en `initialize` y cuenta como ese hook o plugin. Como el token es de un solo uso, si MyMouse responde `invalid_token` el CLI vuelve a conectarse sin token y cuenta como el usuario. No abre nada nuevo: cualquier programa del usuario ya puede lanzar el CLI (api/README.md §4).
 
 ## 5. Hooks
 *(Diego)* Los hay de dos tipos, y los dos reciben el mismo JSON.
@@ -277,11 +282,26 @@ Se mantiene lo del contrato provisional *(decisión)*:
 4. Si se cae, se reintenta una vez. Si vuelve a caer en menos de **1 minuto**, queda desactivado con un aviso.
 5. Salir con código 0 no cuenta como caída.
 
+> **Al implementarlo (15-12-2026)** quedó así *(decisión)*, y [`api/README.md`](../api/README.md) §12 lo recoge:
+> - **Dónde:** los plugins en `%LOCALAPPDATA%\MyMouse\plugins\<id>`, su configuración en `%APPDATA%\MyMouse\plugin-config\<id>` y su estado en `%LOCALAPPDATA%\MyMouse\plugin-state\<id>`. Qué está activado y qué permisos aceptó el usuario va en `%APPDATA%\MyMouse\plugins.json` (`{ "plugins": { "<id>": { "enabled", "approved": [...] } } }`).
+> - **Permisos:** al activar un plugin, MyMouse pregunta por sus permisos la primera vez y cuando aparece alguno nuevo. Una actualización que pide permisos nuevos lo deja desactivado hasta que se vuelvan a aceptar.
+> - **El servicio** recibe, además de `--port` y `--token`, `MYMOUSE_PORT`, `MYMOUSE_TOKEN`, `MYMOUSE_SOCKET`, `MYMOUSE_PLUGIN_ID`, `MYMOUSE_PLUGIN_DIR`, `MYMOUSE_PLUGIN_CONFIG_DIR`, `MYMOUSE_PLUGIN_STATE_DIR` y `MYMOUSE_LANG`. Su carpeta de trabajo es la del plugin. Entra con los permisos del manifiesto, nunca con `plugins.manage`. Su token no vale en la tubería.
+> - **Lo que le llega:** `plugin.action {id, from}` (`from`: `shape`, `panel`, `card`, `tray`, `api` o `test`), `plugin.open`, `plugin.message {from, topic, data}`, `theme.changed`, `lang.changed` y `plugin.stop`.
+> - **Pararlo:** si no llegó a conectarse, se mata enseguida; si está conectado, `plugin.stop` y 3 s. El log de cada plugin (sus últimas líneas de salida y lo que hace MyMouse) se ve en la página «Plugins».
+> - **Tarjeta:** `toolbox.setCard {text, buttons}` (texto hasta 120, hasta 3 botones de 24) y `toolbox.clearCard`. Las tarjetas van en la toolbox después de los atajos de la disposición, solo si hay alguna. **Un botón de la tarjeta le llega al servicio como `plugin.action` con `from: "card"`** y el id del botón.
+> - **Acciones:** salen en `action.list` como `plugin:<id>/<acción>` y en el editor como el tipo «Acción de plugin», que se puede poner en formas, reglas por app y botones del panel. En `gestures.json` es `{ "type": "plugin", "plugin": "<id>", "action": "<acción>" }`. Si el plugin está desactivado, la acción falla.
+> - **Órdenes y `events`:** se lanzan como los hooks (§5), con la carpeta del plugin y su token. En una orden, `mymouse` es el CLI de MyMouse; otro programa se busca en la carpeta del plugin (con o sin `.exe`) y después en el PATH. El límite de 10 cada 10 s también vale para ellas.
+> - **Bandeja:** los plugins activados con `tray: true` salen en el menú de la bandeja. Hasta que lleguen las páginas HTML, abrirlos manda `plugin.open`.
+> - **Página «Plugins»:** se abre desde la bandeja y desde los ajustes de la toolbox. Lista los plugins con su estado, sus permisos y su log, con activar, desactivar, abrir la carpeta y desinstalar; instala desde `.zip` con vista previa; y tiene las «Apps conectadas» (con quitar) y un enlace a «Eventos».
+> - El protocolo de plugins anterior (códec, canal y mensajes de `MyMouse.Plugins`) se quitó: el manifiesto usa ya `MyMouse.Api`.
+
 ### 7.4. Plugin de ejemplo «Hola»
 Viene con la v8.1 en `plugins/examples/hola/`, en C# y sin SDK, usando solo el protocolo. Tiene:
 - una orden («Saludar»), que llama a `mymouse notify`;
 - un servicio con una tarjeta en la toolbox y un botón;
 - una página `panel` que enseña un contador y lo devuelve al pulsarlo.
+
+> **Al implementarlo (15-12-2026):** el servicio pone una tarjeta «¡Hola! Llevas N.» con los botones «+1» y «A cero»; la acción «Contar uno más» (sin `command`) también suma. Abrirlo desde la bandeja y los mensajes de `mymouse send hola …` enseñan un aviso. «Saludar» y el evento `phone.connected` son órdenes con `mymouse notify`. La página `panel` es por ahora un marcador: la página con el contador llega con las páginas HTML. El CI lo publica como `MyMouse-Plugin-Hola-<versión>.zip`.
 
 ## 8. Páginas HTML
 *(Diego)* Un plugin trae páginas HTML, y MyMouse las enseña con su tema:
@@ -316,6 +336,8 @@ Se instalan en `%LOCALAPPDATA%\MyMouse\plugins\<id>\`. Su configuración y su es
 - plugins instalados, con su estado (activo, desactivado o con error), sus permisos, su log y los botones para activar, desactivar, ver la carpeta y desinstalar;
 - **Apps conectadas** (§2.4);
 - **Eventos** (§5).
+
+> **Al implementarlo (15-12-2026)** *(decisión)*: en la v8.1 de la plataforma se instala desde `.zip` (página «Plugins» y `mymouse plugin install`). El `.zip` trae el plugin en la raíz o en una sola carpeta; como mucho 5000 ficheros y 500 MB descomprimido, y ninguna ruta puede salirse de la carpeta. Si ya estaba instalado, se para, se sustituye y vuelve a arrancar si estaba activado y no pide permisos nuevos. Desinstalar borra su carpeta, pero no su configuración ni su estado. GitHub y `link` llegan con la tarea «Instalar plugins».
 
 ## 10. Servidor MCP
 *(Diego: dentro de la v8)*
@@ -395,3 +417,4 @@ Cada punto se comprueba antes de la tarea a la que afecta:
 - `plugins/PLUGINS.md` y `plugins/vectors.json` quedan **sustituidos** por `api/` (§3.5) en la tarea de la API.
 - De la biblioteca `MyMouse.Plugins` se reutilizan la lectura y la validación del manifiesto (reglas de `id`, nombres y rutas) y el tema. El códec y el canal se rehacen para JSON-RPC.
 - *(15-12-2026)* La API está en la biblioteca nueva `MyMouse.Api` (JSON-RPC, canal por líneas, permisos, tokens, aprobaciones y eventos), con su propio objeto de tema. El códec, el canal y los mensajes antiguos de `MyMouse.Plugins` se quitan en la v8.1, cuando el manifiesto pase a usar `MyMouse.Api`.
+- *(15-12-2026, v8.1)* Hecho: `MyMouse.Plugins` se queda solo con el manifiesto nuevo (§7.2) y su lectura. `plugins/PLUGINS.md` es ahora un puntero a `api/` y a esta spec, y `plugins/vectors.json` se quitó.

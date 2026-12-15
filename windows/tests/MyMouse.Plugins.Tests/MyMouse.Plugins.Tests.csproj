@@ -17,8 +17,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Los vectores de plugins/PLUGINS.md §6: cualquier implementación del contrato debe pasarlos. -->
-    <None Include="..\..\..\plugins\vectors.json" Link="vectors.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- El plugin de ejemplo «Hola» (plugins/examples/hola): su manifiesto tiene que ser válido. -->
+    <None Include="..\..\..\plugins\examples\hola\plugin.json" Link="examples\hola\plugin.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

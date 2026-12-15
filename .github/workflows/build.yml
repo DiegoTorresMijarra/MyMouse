@@ -108,6 +108,16 @@ jobs:
           dotnet publish src/MyMouse.Cli @common -o out/MyMouse/bin
           Get-ChildItem out/MyMouse -Filter *.pdb -Recurse | Remove-Item
           Compress-Archive -Path out/MyMouse/* -DestinationPath "$env:GITHUB_WORKSPACE/MyMouse-Windows-$name.zip"
+      # El plugin de ejemplo «Hola» (plugins/examples/hola), listo para «Plugins… → Instalar desde .zip» o «mymouse plugin install».
+      - name: Plugin de ejemplo
+        run: |
+          $name = "${{ needs.meta.outputs.version }}"
+          $hola = '../plugins/examples/hola'
+          dotnet publish "$hola/src" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o out/hola
+          Get-ChildItem out/hola -Filter *.pdb | Remove-Item
+          Copy-Item "$hola/plugin.json" out/hola
+          Copy-Item -Recurse "$hola/ui" out/hola
+          Compress-Archive -Path out/hola/* -DestinationPath "$env:GITHUB_WORKSPACE/MyMouse-Plugin-Hola-$name.zip"
       # adb para el instalador: solo adb.exe, AdbWinApi.dll, AdbWinUsbApi.dll y la licencia (NOTICE.txt) de las platform-tools de Google.
       - name: Descargar adb
         run: |
@@ -167,6 +177,7 @@ jobs:
           path: |
             MyMouse-Windows-*.zip
             MyMouse-Setup-*.exe
+            MyMouse-Plugin-Hola-*.zip
 
   release:
     if: needs.meta.outputs.tag != ''

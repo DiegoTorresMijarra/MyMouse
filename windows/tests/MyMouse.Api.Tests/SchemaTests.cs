@@ -49,7 +49,7 @@ public sealed class SchemaTests
             var reply = JsonNode.Parse((await session.HandleAsync(RpcCodec.Request(1, name, new JsonObject())))!)!;
             Assert.NotEqual(RpcErrorCodes.MethodNotFound, (int?)reply["error"]?["code"]);
         }
-        var unknown = JsonNode.Parse((await session.HandleAsync(RpcCodec.Request(1, "plugin.list", null)))!)!;
+        var unknown = JsonNode.Parse((await session.HandleAsync(RpcCodec.Request(1, "page.post", null)))!)!;
         Assert.Equal(RpcErrorCodes.MethodNotFound, (int)unknown["error"]!["code"]!);
     }
 
@@ -85,8 +85,9 @@ public sealed class SchemaTests
     internal static async Task<ApiSession> OpenUserSessionAsync(IMyMouseBackend? backend = null)
     {
         var fixture = JsonNode.Parse(File.ReadAllText(Path.Combine(ApiSchema.Directory, "vectors", "fixture.json")))!.AsObject();
-        var host = new ApiHost(backend ?? new FixtureBackend(fixture), new ApiEventHub(), new ApiTokens(), new AppApprovals(null),
-            new FakeApprover(new FixtureBackend(fixture), false)) { IsUserCli = _ => true };
+        var fixtureBackend = new FixtureBackend(fixture);
+        var host = new ApiHost(backend ?? fixtureBackend, new ApiEventHub(), new ApiTokens(), new AppApprovals(null),
+            new FakeApprover(fixtureBackend, false)) { IsUserCli = _ => true, Plugins = new FixturePlugins(fixture, fixtureBackend) };
         var session = new ApiSession(host, new LineChannel(new MemoryStream()), new ClientProcess(1, "mymouse.exe"));
         var init = new JsonObject
         {

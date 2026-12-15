@@ -1,3 +1,4 @@
+using System.Net.WebSockets;
 using System.Text.Json.Nodes;
 
 namespace MyMouse.Api.Tests;
@@ -60,9 +61,10 @@ internal sealed class VectorRun : IAsyncDisposable
     private readonly CancellationTokenSource _cts = new();
     private readonly Dictionary<string, (string Method, JsonNode? Params)> _pending = [];
     private Task _server = Task.CompletedTask;
-    private LineChannel _client = null!;
+    private IMessageChannel _client = null!;
 
     public FixtureBackend Backend { get; } = new(Fixture);
+    public FixturePlugins Plugins { get; private set; } = null!;
     public ApiEventHub Events { get; } = new();
 
     public static async Task<VectorRun> StartAsync(JsonObject c)
@@ -83,6 +85,7 @@ internal sealed class VectorRun : IAsyncDisposable
             {
                 "hook" => ClientIdentity.Hook(name),
                 "plugin" => ClientIdentity.Plugin(name, info["permissions"]!.AsArray().Select(p => (string)p!)),
+                "service" => ClientIdentity.PluginService(name, info["permissions"]!.AsArray().Select(p => (string)p!)),
                 var k => throw new InvalidOperationException(k),
             };
             tokens.Issue(who, token);
@@ -104,12 +107,25 @@ internal sealed class VectorRun : IAsyncDisposable
             IsUserCli = path => path == (string)Fixture["userCli"]!,
             HashFile = _ => (string)appInfo["sha256"]!,
             Time = time,
+            Plugins = Plugins = new FixturePlugins(Fixture, Backend),
         };
-        var pipeName = "mymouse-test-" + Guid.NewGuid().ToString("N");
-        var server = new ApiPipeServer(host, pipeName) { Identify = _ => new ClientProcess(1234, exe) };
-        _server = Task.Run(() => server.RunAsync(_cts.Token));
-        var pipe = await ApiPipe.ConnectAsync(pipeName, TimeSpan.FromSeconds(10));
-        _client = new LineChannel(pipe);
+        if ((string?)c["transport"] == "websocket")
+        {
+            var ws = new ApiWebSocketServer(host);
+            ws.Start();
+            _server = Task.Run(() => ws.RunAsync(_cts.Token));
+            var socket = new ClientWebSocket();
+            await socket.ConnectAsync(new Uri($"ws://127.0.0.1:{ws.Port}/"), CancellationToken.None);
+            _client = new WebSocketChannel(socket);
+        }
+        else
+        {
+            var pipeName = "mymouse-test-" + Guid.NewGuid().ToString("N");
+            var server = new ApiPipeServer(host, pipeName) { Identify = _ => new ClientProcess(1234, exe) };
+            _server = Task.Run(() => server.RunAsync(_cts.Token));
+            var pipe = await ApiPipe.ConnectAsync(pipeName, TimeSpan.FromSeconds(10));
+            _client = new LineChannel(pipe);
+        }
 
         if ((bool?)c["open"] == true)
         {
@@ -170,6 +186,16 @@ internal sealed class VectorRun : IAsyncDisposable
             {
                 var expected = calls.Select(x => (string)x!).ToList();
                 Assert.Equal(expected, Backend.TakeCalls());
+            }
+            else if (s["toService"] is JsonObject toService)
+            {
+                var peer = Plugins.Peer ?? throw new InvalidOperationException($"{where}: no hay servicio conectado");
+                await peer.NotifyAsync((string)toService["method"]!, toService["params"]?.DeepClone());
+            }
+            else if (s["closed"] is not null)
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                Assert.Null(await _client.ReceiveAsync(timeout.Token));
             }
             else if (s["publish"] is JsonObject publish)
             {
@@ -242,7 +268,7 @@ internal sealed class VectorRun : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        await _client.DisposeAsync();
+        await ((IAsyncDisposable)_client).DisposeAsync();
         await _cts.CancelAsync();
         await _server;
         _cts.Dispose();
@@ -310,6 +336,75 @@ internal sealed class FixtureBackend(JsonObject fixture) : IMyMouseBackend
     public void Text(string text) => Record("text " + text);
 
     public void Log(ClientIdentity who, string level, string text) => Record($"log {who.Name} | {level} | {text}");
+}
+
+/// <summary>
+/// Los plugins de fixture.json: <c>plugins</c> son los instalados y <c>zips</c> lo que instala cada .zip. Apunta las llamadas en el
+/// <see cref="FixtureBackend"/> y guarda el servicio conectado para los pasos <c>toService</c>.
+/// </summary>
+internal sealed class FixturePlugins(JsonObject fixture, FixtureBackend backend) : IPluginBackend
+{
+    public IApiPeer? Peer { get; private set; }
+
+    public void ServiceConnected(ClientIdentity plugin, IApiPeer peer)
+    {
+        Peer = peer;
+        backend.Record("service connected " + plugin.PluginId);
+    }
+
+    public void ServiceDisconnected(ClientIdentity plugin, IApiPeer peer)
+    {
+        if (ReferenceEquals(Peer, peer)) Peer = null;
+    }
+
+    public void SetCard(ClientIdentity plugin, ApiCard card) =>
+        backend.Record($"card {plugin.PluginId} | {card.Text} | {string.Join(", ", card.Buttons.Select(b => b.Id + ":" + b.Text))}");
+
+    public void ClearCard(ClientIdentity plugin) => backend.Record("clear card " + plugin.PluginId);
+
+    public void Send(ClientIdentity from, string plugin, string topic, JsonNode? data)
+    {
+        var info = List().FirstOrDefault(p => p.Id == plugin);
+        if (info is not { State: "running" }) throw ApiException.MyMouse(ApiErrorCodes.NotFound, $"Plugin '{plugin}' is not running");
+        backend.Record($"send {plugin} | {from.Name} | {topic} | {RpcCodec.Compact(data)}");
+    }
+
+    public IReadOnlyList<ApiPluginInfo> List() => [.. fixture["plugins"]!.AsArray().Select(p => Info(p!.AsObject()))];
+
+    public Task<ApiPluginInfo> InstallAsync(string source, CancellationToken ct)
+    {
+        if (fixture["zips"]![source] is not { } id) throw ApiException.MyMouse(ApiErrorCodes.Failed, "Not a plugin .zip");
+        backend.Record("install " + source);
+        return Task.FromResult(Find((string)id!) with { State = "disabled", Enabled = false });
+    }
+
+    public Task<ApiPluginInfo> EnableAsync(string id, CancellationToken ct)
+    {
+        var info = Find(id);
+        backend.Record("enable " + id);
+        return Task.FromResult(info with { State = "running", Enabled = true });
+    }
+
+    public Task<ApiPluginInfo> DisableAsync(string id, CancellationToken ct)
+    {
+        var info = Find(id);
+        backend.Record("disable " + id);
+        return Task.FromResult(info with { State = "disabled", Enabled = false });
+    }
+
+    public Task UninstallAsync(string id, CancellationToken ct)
+    {
+        Find(id);
+        backend.Record("uninstall " + id);
+        return Task.CompletedTask;
+    }
+
+    private ApiPluginInfo Find(string id) =>
+        List().FirstOrDefault(p => p.Id == id) ?? throw ApiException.MyMouse(ApiErrorCodes.NotFound, $"No plugin '{id}'");
+
+    private static ApiPluginInfo Info(JsonObject p) => new((string)p["id"]!, (string)p["name"]!, (string?)p["version"],
+        (string?)p["author"], (string)p["state"]!, (bool)p["enabled"]!, [.. p["permissions"]!.AsArray().Select(x => (string)x!)],
+        (string)p["folder"]!, (string?)p["error"]);
 }
 
 internal sealed class FakeApprover(FixtureBackend backend, bool answer) : IAppApprover

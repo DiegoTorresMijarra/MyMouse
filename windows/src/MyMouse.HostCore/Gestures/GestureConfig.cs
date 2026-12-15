@@ -77,6 +77,18 @@ public sealed record CommandAction(HookCommand Command) : GestureAction
     public override string DefaultHelp => $"Ejecutar {Toolbox.ActionChip.TargetName(Command.Program)}";
 }
 
+/// <summary>
+/// «Acción de plugin» (docs/spec-v8-plugins-aiverse.md §7): una acción que declara un plugin en su manifiesto. Si tiene <c>command</c>,
+/// MyMouse lo lanza como orden; si no, se la manda a su servicio como <c>plugin.action</c>.
+/// </summary>
+public sealed record PluginAction(string Plugin, string Action) : GestureAction
+{
+    public override string DefaultHelp => $"{Plugin}: {Action}";
+
+    /// <summary>El id de la API: <c>plugin:&lt;plugin&gt;/&lt;acción&gt;</c>.</summary>
+    public string ApiId => $"plugin:{Plugin}/{Action}";
+}
+
 /// <summary>Regla: forma (y opcionalmente app activa) → acción.</summary>
 public sealed record GestureBinding(string Gesture, GestureAction Action, string? Help, bool Pinned, string? App)
 {
@@ -278,8 +290,16 @@ public sealed class GestureConfig
             }
             case "command":
                 return new CommandAction(ParseCommand(a));
+            case "plugin":
+            {
+                var plugin = RequiredString(a, "plugin");
+                var action = RequiredString(a, "action");
+                if (!MyMouse.Plugins.ManifestReader.IsValidId(plugin) || !MyMouse.Plugins.ManifestReader.IsValidId(action))
+                    throw new FormatException($"Acción de plugin no válida: '{plugin}/{action}'");
+                return new PluginAction(plugin, action);
+            }
             default:
-                throw new FormatException($"Tipo de acción desconocido: '{type}' (válidos: keys, launch, text, media, mymouse, command)");
+                throw new FormatException($"Tipo de acción desconocido: '{type}' (válidos: keys, launch, text, media, mymouse, command, plugin)");
         }
     }
 
