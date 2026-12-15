@@ -50,4 +50,4 @@ El seguimiento está en Notion. Las cuatro tareas tienen documento en el repo.
 | **v8** | Plataforma de plugins y primer plugin: AiVerse ([spec](spec-v8-plugins-aiverse.md), revisada). El [contrato de plugins](../plugins/PLUGINS.md) está escrito pero en espera, mientras se [investigan](investigacion-plugins.md) otros protocolos, un CLI y hooks | COOP-26 |
 
 ## Ideas sin versión
-Scripts desde gestos · gestos del sistema (zoom, cambio de escritorio) · más distribuciones de teclado (UK, AZERTY, QWERTZ) · **Android a Android**: usar el móvil como trackpad y teclado de otro Android o tablet (pendiente de especificar cuando no haya desarrollos en marcha).
+Scripts desde gestos · gestos del sistema (zoom, cambio de escritorio) · más distribuciones de teclado (UK, AZERTY, QWERTZ) · **SDK oficial para plugins** (.NET, Node.js; la v8 va solo con el protocolo) · **Android a Android**: usar el móvil como trackpad y teclado de otro Android o tablet (pendiente de especificar cuando no haya desarrollos en marcha).
