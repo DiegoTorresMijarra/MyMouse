@@ -4,7 +4,9 @@
 >
 > Seguimiento: Notion (TheCoop), proyecto MyMouse, tarea COOP-23.
 >
-> Estado: **borrador para revisar** (15-12-2026). Las decisiones marcadas con *(decisión)* se tomaron sin Diego.
+> Estado: **revisada con Diego** (15-12-2026). Lo decidido por Diego se marca *(Diego)*; lo marcado con *(decisión)* se propuso sin él y queda como está mientras no diga lo contrario.
+>
+> Prueba **solo Diego** *(Diego)*.
 
 ## 0. Objetivo
 Desde la v7.0 todo está **sin probar en un móvil y un PC reales**: los textos y las variantes, la guía, la práctica, el aviso de la app de Windows... Esta tarea define una ronda de pruebas con una lista cerrada, cómo se apunta lo que salga y cómo se decide qué entra en la v7.8 y qué pasa a otra tarea.
@@ -14,7 +16,7 @@ Lo que **no** es: no define arreglos. Cada fallo o mejora aceptada se convierte 
 ## 1. Con qué se prueba
 | Pieza | Mínimo | Ideal |
 |---|---|---|
-| Móvil | El Xiaomi de siempre, con la variante `github` | Un segundo móvil con Android 16 (la app apunta a la API 36), y las dos variantes (`github` y `play`) |
+| Móvil | El Xiaomi de siempre, con la variante `github` | Un segundo móvil con Android 16 (la app apunta a la API 36), y las dos variantes (`github` y `play`). Diego buscará uno; si no lo encuentra, la API 36 se prueba en el test cerrado de Play |
 | PC | Windows 11 con MyMouse para Windows instalado desde el instalador de la release | Un segundo PC con Windows 10 |
 | Otros sistemas (para COOP-24 §4.3) | — | Cualquiera que haya a mano: macOS, Linux, Chromebook o iPad, solo por Bluetooth |
 
@@ -45,8 +47,8 @@ Cada línea se marca **OK**, **Fallo**, **Falta** (no está y se esperaba) o **N
 3. Tema sincronizado en los dos sentidos.
 4. Aviso de versión nueva en el PC y en el móvil (variante `github`).
 
-### 2.4. Uso de verdad
-Usar MyMouse **una semana** como ratón principal un rato cada día, en el modo que se prefiera *(decisión)*. Apuntar lo que moleste, lo que se eche en falta y lo que no se use nunca. Es la fuente de las mejoras.
+### 2.4. Uso en el día a día
+MyMouse es un **complemento** del ratón, no un sustituto *(Diego)*. Usarlo cuando encaje (presentaciones, desde el sofá, poner música, escribir algo rápido) en el modo que toque, y apuntar lo que moleste, lo que se eche en falta y lo que no se use nunca. Sirve para encontrar lo que no sale en una prueba suelta y sí al repetir: cortes de conexión, pasos que cansan, funciones que sobran. No tiene plazo: acaba cuando Diego decida que hay suficiente *(Diego)*.
 
 ## 3. Cómo se apunta
 - **Dónde:** en la propia tarea COOP-23 de Notion, en una tabla, porque el seguimiento vive allí *(decisión)*. El repositorio no guarda el feedback.
@@ -77,13 +79,8 @@ Usar MyMouse **una semana** como ratón principal un rato cada día, en el modo 
 Decide Diego. Lo que salga de §2.2.4, §2.2.5 y §2.2.7 se pasa además a COOP-24 (§3.2 y §4.3 de su spec).
 
 ## 5. Criterios de «hecho»
-1. Se ha hecho toda la lista de §2.1 a §2.3 con al menos un móvil en cada modo, y §2.4 durante una semana.
+1. Se ha hecho toda la lista de §2.1 a §2.3 con al menos un móvil en cada modo, y Diego da por terminado §2.4.
 2. Cada fila de la tabla tiene Tipo y Decisión.
 3. No queda ningún fallo que **bloquee** sin su tarea.
 4. Las tareas nuevas existen en Notion, enlazadas al proyecto MyMouse.
 5. La hoja de ruta y `probar.md` dicen qué versiones quedan probadas.
-
-## 6. Dudas abiertas
-1. ¿Prueban también Pablo y Dani, o solo Diego?
-2. ¿Hay algún móvil con Android 16 a mano, o se deja la prueba de la API 36 para el test cerrado de Play?
-3. ¿Una semana de uso es suficiente, o se espera a tener la v7.8 completa (con COOP-24)?
