@@ -4,7 +4,7 @@
 >
 > Seguimiento: Notion (TheCoop), proyecto MyMouse, tarea COOP-26.
 >
-> Estado: **borrador para revisar con Diego** (15-12-2026). Diego pidió darle una vuelta al contrato antes de seguir: mirar otros protocolos, una línea de comandos y hooks como los de otras aplicaciones. El contrato escrito queda en espera hasta cerrar esto.
+> Estado: **decidido con Diego** (15-12-2026, entrevista en §8). Diego pidió darle una vuelta al contrato antes de seguir: mirar otros protocolos, una línea de comandos y hooks como los de otras aplicaciones. Objetivo *(Diego)*: «ir a por todas desde el inicio» y dejar una buena base para que otras aplicaciones se integren con MyMouse. Lo que manda son las decisiones de §8; §2 a §5 son la propuesta previa y se dejan como contexto.
 
 ## 0. Qué se busca
 Decidir **cómo se extiende MyMouse para Windows** antes de rehacer la spec y las tareas de la v8. En concreto:
@@ -74,7 +74,22 @@ Para MyMouse, dos cosas: el **formato de un hook** (JSON por la entrada, código
 
 Para MyMouse: separar desde el principio los hooks que avisan de los que deciden. Casi todo lo de MyMouse sería de aviso.
 
-### 1.7. PowerToys (sin verificar)
+### 1.7. herdr
+Multiplexor de terminal para agentes de código, para Linux, macOS y Windows. Diego lo propuso como referencia.
+- **Un único punto de entrada:** un socket local con **JSON por líneas**. En Windows es una **tubería con nombre**, y en Linux y macOS un socket Unix. Lo usan el CLI, los plugins, los hooks de los agentes y cualquier herramienta, sin contraseña.
+- **El CLI es la API:** cada orden (`herdr workspace create`, `herdr pane read`…) envuelve un método del socket. Los métodos usan puntos (`pane.split`, `plugin.action.invoke`, `events.subscribe`). Una petición lleva `id`, `method` y `params`, y la respuesta trae `result` o `error {code, message}` con códigos de texto (`not_found`…). Hay suscripciones a eventos que dejan la conexión abierta, y si el suscriptor se queda atrás recibe `events_lost`.
+- **Esquema publicado:** `herdr api schema --json` saca un JSON Schema con las peticiones, las respuestas, los errores y los eventos.
+- **Plugins sin SDK:** «el CLI entero es la API de plugins». Un plugin es una carpeta con `herdr-plugin.toml`, con estos campos:
+  - `id`, `name`, `version`, `min_herdr_version` y `platforms`;
+  - **órdenes declaradas**: `[[startup]]`, `[[actions]]`, `[[events]]` (con `on = "worktree.created"`), `[[panes]]` y `[[link_handlers]]`, cada una como lista de argumentos y sin shell.
+
+  herdr las lanza con variables de entorno: `HERDR_SOCKET_PATH`, `HERDR_BIN_PATH`, `HERDR_PLUGIN_ID`, `HERDR_PLUGIN_CONFIG_DIR`, `HERDR_PLUGIN_STATE_DIR` y `HERDR_PLUGIN_EVENT_JSON`. Las órdenes vuelven a herdr llamando a su CLI.
+- **Instalación:** `herdr plugin install dueño/repo/carpeta` clona, enseña una vista previa de lo que ejecutará, compila con sus `[[build]]` y registra el plugin. Para desarrollar, `herdr plugin link <carpeta>`. Un plugin es código normal con los permisos del usuario, y herdr no lo aísla.
+- **Hooks de agentes:** `herdr integration install claude` escribe un script de hook en `~/.claude` y lo añade a `settings.json`. Ese hook informa al socket de herdr cuando empieza una sesión. `uninstall` lo quita. Hace lo mismo con Codex, Copilot y otros.
+
+Para MyMouse: es casi exactamente el modelo de «una API y tres formas de usarla». Además confirma que los hooks de AiVerse en los agentes pueden hablar con MyMouse por el mismo punto de entrada.
+
+### 1.8. PowerToys (sin verificar)
 No se pudo leer su documentación oficial desde aquí. Por lo que se sabe sin comprobar: PowerToys Run cargaba plugins .NET dentro del proceso, y la Paleta de comandos los hace fuera de proceso con COM/WinRT y paquetes MSIX. Si interesa, hay que leerlo en la fuente antes de usarlo como argumento.
 
 ## 2. Las decisiones
@@ -190,3 +205,28 @@ MyMouse pasa el JSON que recibe el hook al plugin AiVerse. Así AiVerse no neces
 - OBS WebSocket 5: https://github.com/obsproject/obs-websocket/blob/master/docs/generated/protocol.md (primera parte).
 - Flow Launcher: https://github.com/Flow-Launcher/docs (`plugin.json.md`, `json-rpc.md`, `develop-executable-plugins.md`, `plugins.md`).
 - git: https://github.com/git/git/blob/master/Documentation/githooks.adoc.
+- herdr: https://herdr.dev/docs/socket-api/, https://herdr.dev/docs/plugins/, https://herdr.dev/docs/integrations/ y el README de https://github.com/ogulcancelik/herdr.
+
+## 8. Decisiones (entrevista con Diego, 15-12-2026)
+Lo que manda para rehacer la spec de la v8. Todo *(Diego)*.
+
+| Tema | Decisión |
+|---|---|
+| Objetivo | Una base completa desde el principio, para que otras aplicaciones se integren con MyMouse. Modelo de referencia: Stream Deck, con ideas de herdr |
+| Formato | **JSON-RPC 2.0**, un mensaje por línea |
+| Plugins que arranca MyMouse | **WebSocket local**, como Stream Deck: MyMouse pasa el puerto y un token propio del plugin al arrancarlo |
+| CLI, hooks y apps externas | **Tubería con nombre del usuario**, como herdr |
+| SDK | **Ninguno**: solo el protocolo, su esquema, la guía y ejemplos |
+| Qué es un plugin | **Las dos cosas**: órdenes declaradas para acciones y eventos, que se lanzan cuando toca (como herdr), y un **servicio** opcional siempre en marcha (como Stream Deck, para AiVerse) |
+| Hooks | **Del usuario y de los plugins**: «Ejecutar comando» en formas, gestos, botones y eventos; y eventos declarados en el manifiesto. Los dos reciben el mismo JSON |
+| Instalación | **.zip y GitHub** (`mymouse plugin install dueño/repo`, con vista previa), más `mymouse plugin link <carpeta>` para desarrollar |
+| Alcance de la API | Puede **mover el ratón, pulsar teclas y lanzar cualquier acción** de MyMouse, **con permiso** |
+| Permisos | **MyMouse los hace cumplir** en cada método de su API (cada plugin se identifica por su token). Lo que el plugin haga fuera de MyMouse sigue siendo solo informativo |
+| Apps externas | **Se aprueba cada app** la primera vez que se conecta, con los permisos que pide; se recuerda por ejecutable y se puede quitar. El CLI `mymouse` y los hooks propios no preguntan |
+| Interfaz en el PC | **Páginas HTML del plugin** que MyMouse enseña en su ventana con el tema (como el property inspector de Stream Deck), las mismas que en el móvil; el plugin puede tener además su ventana |
+| MCP | **MyMouse como servidor MCP dentro de la v8**, con métodos de la misma API |
+| Fuente de verdad | **JSON Schema** de la API (también con `mymouse api schema --json`) más una guía con ejemplos; los tests comprueban el código contra el esquema |
+| Sistemas | **API neutral**: nada depende de Windows (en otros sistemas la tubería sería un socket Unix). Solo se implementa Windows |
+| Orden | **v8.0** API, tubería, CLI y hooks · **v8.1** plugins (servicio, órdenes, WebSocket, páginas HTML en el PC, instalación) · **v8.2** servidor MCP y AiVerse en Windows · **v8.3** páginas en el móvil y AiVerse en el móvil |
+
+Siguiente paso: rehacer `docs/spec-v8-plugins-aiverse.md` y las tareas de Notion con estas decisiones, y sustituir el contrato provisional `plugins/PLUGINS.md`.
