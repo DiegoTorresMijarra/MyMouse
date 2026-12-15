@@ -330,6 +330,38 @@
         "not_found"
       ]
     },
+    "page.post": {
+      "summary": "Manda un mensaje a las páginas abiertas del plugin (todas, o solo page), que lo reciben con mymouse.on(topic, fn). delivered dice a cuántas llegó: 0 si no hay ninguna abierta.",
+      "permission": "pages",
+      "who": "plugins",
+      "since": "8.1",
+      "params": {
+        "$ref": "#/$defs/page.post.params"
+      },
+      "result": {
+        "$ref": "#/$defs/page.post.result"
+      },
+      "errors": [
+        "not_allowed"
+      ]
+    },
+    "page.open": {
+      "summary": "Abre una página del plugin en el PC (una de pages con pc: true) o, si ya está abierta, la trae al frente.",
+      "permission": "pages",
+      "who": "plugins",
+      "since": "8.1",
+      "params": {
+        "$ref": "#/$defs/page.open.params"
+      },
+      "result": {
+        "$ref": "#/$defs/page.open.result"
+      },
+      "errors": [
+        "not_allowed",
+        "not_found",
+        "failed"
+      ]
+    },
     "plugin.list": {
       "summary": "Los plugins instalados, con su estado.",
       "permission": "plugins.manage",
@@ -435,7 +467,7 @@
         }
       },
       "plugin.open": {
-        "summary": "El usuario pulsó la entrada del plugin en la bandeja (y el plugin no tiene página panel).",
+        "summary": "El usuario pulsó la entrada del plugin en la bandeja y el plugin no tiene página panel para el PC.",
         "to": "servicio de plugin",
         "params": {
           "$ref": "#/$defs/Empty"
@@ -453,6 +485,13 @@
         "to": "servicio de plugin",
         "params": {
           "$ref": "#/$defs/notification.plugin.message.params"
+        }
+      },
+      "page.event": {
+        "summary": "Una página del plugin llamó a mymouse.send(topic, data). page es el nombre de la página en el manifiesto.",
+        "to": "servicio de plugin",
+        "params": {
+          "$ref": "#/$defs/notification.page.event.params"
         }
       },
       "theme.changed": {
@@ -1694,6 +1733,56 @@
     "plugin.send.result": {
       "$ref": "#/$defs/Empty"
     },
+    "page.post.params": {
+      "type": "object",
+      "properties": {
+        "page": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "maxLength": 40
+        },
+        "topic": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "data": {}
+      },
+      "required": [
+        "topic"
+      ],
+      "additionalProperties": true
+    },
+    "page.post.result": {
+      "type": "object",
+      "properties": {
+        "delivered": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "delivered"
+      ],
+      "additionalProperties": false
+    },
+    "page.open.params": {
+      "type": "object",
+      "properties": {
+        "page": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "page"
+      ],
+      "additionalProperties": true
+    },
+    "page.open.result": {
+      "$ref": "#/$defs/Empty"
+    },
     "plugin.list.params": {
       "$ref": "#/$defs/NoParams"
     },
@@ -1840,6 +1929,25 @@
       },
       "required": [
         "from",
+        "topic"
+      ],
+      "additionalProperties": false
+    },
+    "notification.page.event.params": {
+      "type": "object",
+      "properties": {
+        "page": {
+          "type": "string",
+          "minLength": 1
+        },
+        "topic": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {}
+      },
+      "required": [
+        "page",
         "topic"
       ],
       "additionalProperties": false

@@ -26,7 +26,7 @@ public sealed class ApiHost(IMyMouseBackend backend, ApiEventHub events, ApiToke
 
     public TimeProvider Time { get; init; } = TimeProvider.System;
 
-    /// <summary>Los plugins (v8.1). Sin ellos, <c>toolbox.*</c> y <c>plugin.*</c> responden <c>-32601</c>.</summary>
+    /// <summary>Los plugins (v8.1). Sin ellos, <c>toolbox.*</c>, <c>plugin.*</c> y <c>page.*</c> responden <c>-32601</c>.</summary>
     public IPluginBackend? Plugins { get; set; }
 
     /// <summary>Líneas para el log de MyMouse (en español, como el resto del log).</summary>
@@ -308,6 +308,8 @@ public sealed class ApiSession(ApiHost host, IMessageChannel channel, ClientProc
             case "plugin.enable":
             case "plugin.disable":
             case "plugin.uninstall":
+            case "page.post":
+            case "page.open":
                 if (host.Plugins is not { } plugins) throw MethodNotFound(request.Method);
                 return await DispatchPluginAsync(plugins, request.Method, p, ct).ConfigureAwait(false);
 
@@ -357,6 +359,20 @@ public sealed class ApiSession(ApiHost host, IMessageChannel channel, ClientProc
                 plugins.Send(_who!, target, topic, p.Node["data"]?.DeepClone());
                 return new JsonObject();
             }
+
+            case "page.post":
+            {
+                Require(ApiPermissions.Pages);
+                var page = p.OptionalString("page", 40);
+                var topic = p.RequiredString("topic", ApiProtocol.MaxTopicLength);
+                var delivered = plugins.PostToPage(_who!, page, topic, p.Node["data"]?.DeepClone());
+                return new JsonObject { ["delivered"] = delivered };
+            }
+
+            case "page.open":
+                Require(ApiPermissions.Pages);
+                plugins.OpenPage(_who!, p.RequiredString("page", 40));
+                return new JsonObject();
 
             case "plugin.list":
                 Require(ApiPermissions.PluginsManage);

@@ -32,7 +32,7 @@
   "tokens": {
     "hook-token-1": { "kind": "hook", "name": "hook: mymouse.started" },
     "plugin-token-1": { "kind": "plugin", "name": "hola", "permissions": ["notify", "toolbox"] },
-    "service-token-1": { "kind": "service", "name": "hola", "permissions": ["notify", "toolbox", "actions"] }
+    "service-token-1": { "kind": "service", "name": "hola", "permissions": ["notify", "toolbox", "actions", "pages"] }
   },
   "plugins": [
     {

@@ -76,6 +76,15 @@ public interface IPluginBackend
     /// <summary>Manda <c>plugin.message {from, topic, data}</c> al servicio de <paramref name="plugin"/>. <c>not_found</c> si no está activo.</summary>
     void Send(ClientIdentity from, string plugin, string topic, JsonNode? data);
 
+    /// <summary>
+    /// <c>page.post</c>: manda <paramref name="topic"/> y <paramref name="data"/> a las páginas abiertas del plugin (todas, o solo
+    /// <paramref name="page"/>), que lo reciben con <c>mymouse.on</c>. Devuelve a cuántas llegó; 0 si no hay ninguna abierta.
+    /// </summary>
+    int PostToPage(ClientIdentity plugin, string? page, string topic, JsonNode? data);
+
+    /// <summary><c>page.open</c>: abre una página del plugin en el PC. <c>not_found</c> si no tiene esa página para el PC.</summary>
+    void OpenPage(ClientIdentity plugin, string page);
+
     IReadOnlyList<ApiPluginInfo> List();
 
     /// <summary>Instala desde <paramref name="source"/> (la ruta de un .zip). Queda desactivado.</summary>

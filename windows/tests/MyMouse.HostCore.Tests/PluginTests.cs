@@ -543,6 +543,106 @@ public sealed class PluginTests : IDisposable
         public void Execute(GestureAction action) => throw new InvalidOperationException("no debería llegar aquí");
     }
 
+    // ---- Páginas (§8) ----
+
+    private static string WithPages(string manifest) => manifest
+        .Replace("\"permissions\": [\"notify\", \"toolbox\"]", "\"permissions\": [\"notify\", \"toolbox\", \"pages\"]")
+        .Replace("\"tray\": true,", """
+            "tray": true,
+            "pages": {
+              "panel": { "path": "ui/index.html", "pc": true, "phone": true },
+              "settings": { "path": "ui/settings.html", "pc": true },
+              "movil": { "path": "ui/movil.html", "phone": true }
+            },
+            """);
+
+    private async Task<(PluginManager Manager, FakePages Pages)> WithPagesAsync()
+    {
+        var m = NewManager();
+        var pages = new FakePages();
+        m.Pages = pages;
+        m.Load();
+        await m.InstallAsync(Zip(WithPages(Hola)), default);
+        await m.EnableAsync("hola", default);
+        return (m, pages);
+    }
+
+    [Fact]
+    public async Task The_tray_opens_the_panel_page_if_there_is_one()
+    {
+        var (m, pages) = await WithPagesAsync();
+        var peer = new FakePeer();
+        m.ServiceConnected(Service(), peer);
+        Assert.True(m.OpenFromTray("hola"));
+        var page = Assert.Single(pages.Opened);
+        Assert.Equal(("hola", "Hola", "panel", "ui/index.html"), (page.PluginId, page.PluginName, page.Page, page.Path));
+        Assert.Equal(_paths.Folder("hola"), page.Folder);
+        Assert.Empty(peer.Sent); // ya no manda plugin.open
+
+        // Sin ventanas de páginas (otra plataforma), la bandeja sigue mandando plugin.open.
+        m.Pages = null;
+        Assert.True(m.OpenFromTray("hola"));
+        Assert.Equal("plugin.open", peer.Sent.Single().Method);
+    }
+
+    [Fact]
+    public async Task Pages_open_only_for_the_pc_and_while_enabled()
+    {
+        var (m, pages) = await WithPagesAsync();
+        m.OpenPage("hola", "settings");
+        Assert.Equal("settings", Assert.Single(pages.Opened).Page);
+        Assert.NotNull(m.PageOf("hola", "panel"));
+        Assert.Null(m.PageOf("hola", "movil"));
+        Assert.Equal(ApiErrorCodes.NotFound, Assert.Throws<ApiException>(() => m.OpenPage("hola", "movil")).DataCode);
+        Assert.Equal(ApiErrorCodes.NotFound, Assert.Throws<ApiException>(() => m.OpenPage("hola", "nada")).DataCode);
+        Assert.Equal(ApiErrorCodes.NotFound, Assert.Throws<ApiException>(() => m.OpenPage("reloj", "panel")).DataCode);
+
+        await m.DisableAsync("hola", default);
+        Assert.Null(m.PageOf("hola", "panel"));
+        Assert.Equal(ApiErrorCodes.NotFound, Assert.Throws<ApiException>(() => m.OpenPage("hola", "panel")).DataCode);
+
+        m.Pages = null;
+        Assert.Equal(ApiErrorCodes.Failed, Assert.Throws<ApiException>(() => m.OpenPage("hola", "panel")).DataCode);
+    }
+
+    [Fact]
+    public async Task The_service_opens_and_posts_to_its_own_pages()
+    {
+        var (m, pages) = await WithPagesAsync();
+        IPluginBackend api = m;
+        var service = ClientIdentity.PluginService("hola", ["pages"]);
+        Assert.Equal(0, api.PostToPage(service, null, "count", 1));
+        api.OpenPage(service, "panel");
+        Assert.Equal(1, api.PostToPage(service, null, "count", 2));
+        Assert.Equal(0, api.PostToPage(service, "settings", "count", 3));
+        Assert.Equal(("hola", (string?)"settings", "count", "3"), pages.Posted[^1]);
+        Assert.Equal(ApiErrorCodes.NotAllowed, Assert.Throws<ApiException>(() => api.PostToPage(ClientIdentity.User(), null, "x", null)).DataCode);
+    }
+
+    [Fact]
+    public async Task What_a_page_sends_reaches_its_service_as_page_event()
+    {
+        var (m, _) = await WithPagesAsync();
+        m.PageEvent("hola", "panel", new PageMessage("plus", null)); // sin servicio, se pierde
+        var peer = new FakePeer();
+        m.ServiceConnected(Service(), peer);
+        m.PageEvent("hola", "panel", new PageMessage("plus", new JsonObject { ["n"] = 1 }));
+        m.PageEvent("hola", "settings", new PageMessage("ready", null));
+        Assert.Equal(["page.event", "page.event"], peer.Sent.Select(s => s.Method));
+        Assert.Equal("""{"page":"panel","topic":"plus","data":{"n":1}}""", peer.Sent[0].Params!.ToJsonString());
+        Assert.Equal("""{"page":"settings","topic":"ready"}""", peer.Sent[1].Params!.ToJsonString());
+    }
+
+    [Fact]
+    public async Task Disabling_updating_or_uninstalling_closes_its_pages()
+    {
+        var (m, pages) = await WithPagesAsync();
+        await m.InstallAsync(Zip(WithPages(Hola)), default);
+        await m.DisableAsync("hola", default);
+        await m.UninstallAsync("hola", default);
+        Assert.Equal(["hola", "hola", "hola"], pages.Closed);
+    }
+
     private static async Task WaitUntil(Func<bool> condition)
     {
         for (var i = 0; i < 200 && !condition(); i++) await Task.Delay(10);

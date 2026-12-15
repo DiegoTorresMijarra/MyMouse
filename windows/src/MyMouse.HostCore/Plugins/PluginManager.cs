@@ -88,6 +88,9 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
     /// <summary>Un aviso para el usuario: el nombre del plugin y el texto (p. ej. que se desactivó por caerse).</summary>
     public event Action<string, string>? Warning;
 
+    /// <summary>Las ventanas de las páginas (§8). Las pone MyMouse para Windows; sin ellas no se abren páginas.</summary>
+    public IPluginPages? Pages { get; set; }
+
     // ---- Lo que ve la interfaz ----
 
     public IReadOnlyList<PluginView> Plugins
@@ -266,6 +269,7 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
             entry.Error = null;
             SaveSettings();
         }
+        Pages?.CloseAll(id);
         await StopAsync(entry).ConfigureAwait(false);
         lock (_gate)
         {
@@ -285,6 +289,7 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
             entry = Find(id);
             entry.Enabled = false;
         }
+        Pages?.CloseAll(id);
         await StopAsync(entry).ConfigureAwait(false);
         try
         {
@@ -330,7 +335,11 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
         Entry? old;
         lock (_gate) old = _plugins.GetValueOrDefault(id);
         var wasEnabled = old?.Enabled == true;
-        if (old is not null) await StopAsync(old).ConfigureAwait(false);
+        if (old is not null)
+        {
+            Pages?.CloseAll(id);
+            await StopAsync(old).ConfigureAwait(false);
+        }
 
         var target = _paths.Folder(id);
         var temp = Path.Combine(_paths.Root, $".{id}.new-{Guid.NewGuid():N}");
@@ -668,15 +677,66 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
         if (peer is not null) _ = peer.NotifyAsync("plugin.action", new JsonObject { ["id"] = buttonId, ["from"] = "card" });
     }
 
-    /// <summary>Su entrada de la bandeja: <c>plugin.open</c> a su servicio (con las páginas, abrirá su página <c>panel</c>).</summary>
+    /// <summary>
+    /// Su entrada de la bandeja: abre su página <c>panel</c> si tiene una para el PC y, si no, manda <c>plugin.open</c> a su servicio.
+    /// False si no hay ni página ni servicio.
+    /// </summary>
     public bool OpenFromTray(string pluginId)
     {
+        if (Pages is not null && PageOf(pluginId, PanelPage) is { } panel)
+        {
+            Pages.Open(panel);
+            return true;
+        }
         IApiPeer? peer;
         lock (_gate) peer = _plugins.GetValueOrDefault(pluginId)?.Peer;
         if (peer is null) return false;
         _ = peer.NotifyAsync("plugin.open", new JsonObject());
         return true;
     }
+
+    // ---- Páginas (§8) ----
+
+    public const string PanelPage = "panel";
+    public const string SettingsPage = "settings";
+
+    /// <summary>La página <paramref name="page"/> del plugin para el PC, si está activado y la tiene; si no, null.</summary>
+    public PluginPageRequest? PageOf(string pluginId, string page)
+    {
+        lock (_gate)
+        {
+            if (!_plugins.TryGetValue(pluginId, out var e) || !e.Enabled || e.Manifest?.Page(page) is not { Pc: true } p) return null;
+            return new PluginPageRequest(e.Id, NameOf(e), p.Name, e.Folder, p.Path);
+        }
+    }
+
+    /// <summary>Abre una página del plugin en el PC (desde su tarjeta, la página «Plugins» o <c>page.open</c>).</summary>
+    public void OpenPage(string pluginId, string page)
+    {
+        if (Pages is null) throw ApiException.MyMouse(ApiErrorCodes.Failed, "This MyMouse cannot show plugin pages");
+        var request = PageOf(pluginId, page)
+            ?? throw ApiException.MyMouse(ApiErrorCodes.NotFound, $"Plugin '{pluginId}' has no page '{page}' for the PC");
+        Pages.Open(request);
+    }
+
+    void IPluginBackend.OpenPage(ClientIdentity plugin, string page) => OpenPage(OwnId(plugin), page);
+
+    public int PostToPage(ClientIdentity plugin, string? page, string topic, JsonNode? data) =>
+        Pages?.Post(OwnId(plugin), page, topic, data) ?? 0;
+
+    /// <summary>Lo que manda una página con <c>mymouse.send</c>: le llega a su servicio como <c>page.event {page, topic, data}</c>.</summary>
+    public void PageEvent(string pluginId, string page, PageMessage message)
+    {
+        IApiPeer? peer;
+        lock (_gate) peer = _plugins.GetValueOrDefault(pluginId) is { Enabled: true } e ? e.Peer : null;
+        if (peer is null) return;
+        var o = new JsonObject { ["page"] = page, ["topic"] = message.Topic };
+        if (message.Data is not null) o["data"] = message.Data.DeepClone();
+        _ = peer.NotifyAsync("page.event", o);
+    }
+
+    private static string OwnId(ClientIdentity plugin) =>
+        plugin.PluginId ?? throw ApiException.MyMouse(ApiErrorCodes.NotAllowed, "Only plugins have pages");
 
     // ---- Órdenes y eventos ----
 

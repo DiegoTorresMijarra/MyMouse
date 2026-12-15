@@ -369,6 +369,19 @@ internal sealed class FixturePlugins(JsonObject fixture, FixtureBackend backend)
         backend.Record($"send {plugin} | {from.Name} | {topic} | {RpcCodec.Compact(data)}");
     }
 
+    /// <summary>«hola» tiene abierta su página panel; ninguna otra.</summary>
+    public int PostToPage(ClientIdentity plugin, string? page, string topic, JsonNode? data)
+    {
+        backend.Record($"page post {plugin.PluginId} | {page ?? "*"} | {topic} | {RpcCodec.Compact(data)}");
+        return plugin.PluginId == "hola" && page is null or "panel" ? 1 : 0;
+    }
+
+    public void OpenPage(ClientIdentity plugin, string page)
+    {
+        if (plugin.PluginId != "hola" || page != "panel") throw ApiException.MyMouse(ApiErrorCodes.NotFound, $"No page '{page}'");
+        backend.Record($"page open {plugin.PluginId} {page}");
+    }
+
     public IReadOnlyList<ApiPluginInfo> List() => [.. fixture["plugins"]!.AsArray().Select(p => Info(p!.AsObject()))];
 
     public Task<ApiPluginInfo> InstallAsync(string source, CancellationToken ct)

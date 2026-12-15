@@ -7,11 +7,14 @@ Un plugin completo y pequeño para ver cómo funcionan los plugins de MyMouse pa
   (`--port`, `--token`), pone una tarjeta con un contador en la caja de herramientas y la actualiza con lo que le llega:
   - la acción `contar` (desde una forma, el panel o `mymouse action run plugin:hola/contar`) y el botón `+1` suman uno;
   - el botón «A cero» lo pone a cero;
-  - abrirlo desde la bandeja enseña un aviso con la cuenta;
+  - su página (abajo) suma y pone a cero con sus botones, y recibe la cuenta cada vez que cambia;
   - `mymouse send hola <tema>` enseña un aviso con quién lo manda y el tema.
 - La acción `saludar` no pasa por el servicio: es una orden (`mymouse notify …`) que MyMouse lanza con el token del plugin.
 - El evento `phone.connected` lanza otra orden.
-- `ui/index.html`: la página del panel, para cuando lleguen las páginas HTML.
+- `ui/index.html`: la página `panel`. MyMouse la abre en una ventana (WebView2) desde la bandeja, desde el botón «Abrir» de la
+  tarjeta y desde la página «Plugins». Usa `window.mymouse` (`api/README.md` §13): al cargar manda `ready`, el servicio le
+  contesta con `page.post` (`count`), y sus botones le llegan al servicio como `page.event` (`plus` y `reset`). Los colores
+  salen del tema de MyMouse con las variables CSS `--mm-*`.
 
 No usa ningún SDK: solo `ClientWebSocket` y `System.Text.Json`. Cualquier lenguaje con WebSocket y JSON sirve.
 

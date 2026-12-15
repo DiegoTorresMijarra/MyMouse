@@ -5,6 +5,8 @@
 > Estado: **v8.0, implementada en MyMouse para Windows, con el CLI `mymouse`; pendiente de probar en Windows** (la tubería y su identidad solo se prueban en el CI de Windows). Spec: [docs/spec-v8-plugins-aiverse.md](../docs/spec-v8-plugins-aiverse.md) §2–§3.
 >
 > **v8.1 (COOP-28), implementada y pendiente de probar en Windows:** el WebSocket de los servicios de plugins, la tarjeta, los mensajes entre plugins y la gestión de plugins (§12), y `mymouse plugin` en el CLI.
+>
+> **v8.1, páginas HTML en el PC, implementadas y pendientes de probar en Windows:** `page.post`, `page.open`, `page.event` y `window.mymouse` (§13).
 
 Con esta API otra aplicación, un script o un hook pueden hablar con la MyMouse que está abierta: preguntarle el estado, mandar avisos, lanzar acciones, mover el ratón y enterarse de lo que pasa (formas, gestos, botones del panel, el móvil).
 
@@ -86,6 +88,7 @@ Los permisos desconocidos se ignoran: los traerá una versión más nueva de la 
 | `app.list` | `plugins.manage` | → `{apps:[{name, path, sha256, permissions, approvedAt}]}` |
 | `app.revoke` | `plugins.manage` | `{app}` (ruta o nombre) → `{removed}` |
 | `toolbox.setCard` · `toolbox.clearCard` | `toolbox` | Solo el servicio de un plugin (§12) |
+| `page.post` · `page.open` | `pages` | Solo los plugins: sus páginas HTML (§13) |
 | `plugin.send` | `actions` | `{plugin, topic, data?}` → `{}`: le llega al servicio del plugin como `plugin.message` |
 | `plugin.list` · `plugin.install` · `plugin.enable` · `plugin.disable` · `plugin.uninstall` | `plugins.manage` | La gestión de plugins (§12) |
 
@@ -246,6 +249,7 @@ Lo que puede llamar, además de lo de §6:
 |---|---|---|
 | `toolbox.setCard` | `toolbox` | `{text, buttons?:[{id, text}]}` → `{}`. Texto hasta 120 caracteres; hasta 3 botones de 24 |
 | `toolbox.clearCard` | `toolbox` | → `{}` |
+| `page.post` · `page.open` | `pages` | Sus páginas HTML (§13) |
 
 Lo que MyMouse le manda (notificaciones):
 
@@ -254,6 +258,7 @@ Lo que MyMouse le manda (notificaciones):
 | `plugin.action` | `{id, from: shape·panel·card·tray·api·test}` | Una acción suya sin `command`, o un botón de su tarjeta (`id` es el del botón) |
 | `plugin.open` | `{}` | Lo abren desde la bandeja y no tiene página `panel` |
 | `plugin.message` | `{from, topic, data?}` | Alguien llamó a `plugin.send` (por ejemplo `mymouse send`) |
+| `page.event` | `{page, topic, data?}` | Una de sus páginas llamó a `mymouse.send(topic, data)` (§13) |
 | `theme.changed` · `lang.changed` | `{theme}` · `{lang}` | Cambia el tema o el idioma |
 | `plugin.stop` | `{}` | Se va a parar: tiene 3 s para salir |
 
@@ -269,3 +274,48 @@ Lo que MyMouse le manda (notificaciones):
 | `plugin.uninstall` | `{id}` → `{}`. Lo para y borra su carpeta |
 
 El ejemplo completo es [`plugins/examples/hola`](../plugins/examples/hola/).
+
+## 13. Páginas HTML (v8.1)
+Un plugin con el permiso `pages` declara sus páginas en `pages` ([spec §8](../docs/spec-v8-plugins-aiverse.md)). En el PC, las que tienen `pc: true` se abren en una ventana de MyMouse con WebView2:
+- **`panel`** se abre desde la bandeja (si el plugin tiene `tray: true`), desde el botón «Abrir» de su tarjeta y desde la página «Plugins».
+- **`settings`** se abre desde el botón «Ajustes» de la página «Plugins».
+- Cualquiera, desde su servicio con `page.open`.
+
+Solo se abren con el plugin activado, y se cierran al desactivarlo, actualizarlo o desinstalarlo.
+
+**Lo que puede cargar.** La página se sirve desde `https://<id>.plugin.mymouse/<ruta>`, una dirección que no sale a la red: MyMouse la contesta con los ficheros de la carpeta del plugin. Todo lo demás se bloquea:
+- no se carga nada de fuera (ni scripts, ni imágenes, ni `fetch`), ni hay marcos, descargas, cámara o micrófono;
+- cada fichero lleva la política de contenido `default-src 'self'` (con los scripts y estilos en línea de la propia página permitidos);
+- un enlace a una web (`http`/`https`) se abre en el navegador.
+
+**`window.mymouse`.** MyMouse lo pone antes de que cargue la página:
+
+| | Qué es |
+|---|---|
+| `mymouse.plugin` · `mymouse.page` | El id del plugin y el nombre de la página (`panel`, `settings`…) |
+| `mymouse.theme` | El tema, como en `theme.get`: `{id, background:[…], surface, accent, text, dim, stars}` |
+| `mymouse.lang` | `es` o `en` |
+| `mymouse.on(topic, fn)` | Llama a `fn(data)` cuando el servicio manda ese `topic` con `page.post`. Devuelve una función para dejar de escuchar |
+| `mymouse.send(topic, data?)` | Le llega al servicio como `page.event {page, topic, data}`. Si el servicio no está conectado, se pierde |
+| Eventos `themechange` · `langchange` | `mymouse.addEventListener('themechange', e => …)`; `e.detail` es el tema o el idioma nuevos |
+
+El tema también está en variables CSS en `<html>`: `--mm-bg`, `--mm-bg-2`, `--mm-bg-3`, `--mm-background` (el degradado), `--mm-surface`, `--mm-accent`, `--mm-text` y `--mm-dim`. Cambian solas con el tema.
+
+**Desde el servicio:**
+
+| Método | Parámetros → resultado |
+|---|---|
+| `page.post` | `{page?, topic, data?}` → `{delivered}`: a sus páginas abiertas (todas, o solo `page`). `delivered` es a cuántas llegó; 0 si no hay ninguna |
+| `page.open` | `{page}` → `{}`. `not_found` si no tiene esa página para el PC o el plugin está desactivado |
+
+Un mensaje de la página pesa como mucho 64 KB y su `topic`, como en `plugin.send`, hasta 64 caracteres. Una convención útil, la que sigue «Hola»: la página manda `ready` al cargar y el servicio le contesta con su estado.
+
+```html
+<script>
+  mymouse.on('count', n => document.getElementById('count').textContent = n);
+  document.getElementById('plus').onclick = () => mymouse.send('plus');
+  mymouse.send('ready');
+</script>
+```
+
+Si falta el runtime de WebView2 (viene con Windows 11 y con Windows 10 al día), MyMouse avisa con un enlace para descargarlo y la página no se abre.

@@ -208,6 +208,9 @@ internal sealed class HostApp : IDisposable
             StateChanged?.Invoke();
         });
         Plugins.Warning += (plugin, text) => Post(() => Notify(plugin, text, OpenPlugins));
+        // Sus páginas HTML en el PC (§8), con WebView2.
+        Plugins.Pages = new PluginPagesHost(_ui, Plugins, _api.Backend.Events, _api.Backend.GetTheme, () => ApiController.Lang,
+            (title, text, click) => Post(() => Notify(title, text, click)));
         _api.Plugins = Plugins;
         _api.Backend.Plugins = Plugins;
         _hookingExecutor.Plugins = Plugins;

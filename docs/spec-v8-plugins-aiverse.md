@@ -302,6 +302,8 @@ Viene con la v8.1 en `plugins/examples/hola/`, en C# y sin SDK, usando solo el p
 - una página `panel` que enseña un contador y lo devuelve al pulsarlo.
 
 > **Al implementarlo (15-12-2026):** el servicio pone una tarjeta «¡Hola! Llevas N.» con los botones «+1» y «A cero»; la acción «Contar uno más» (sin `command`) también suma. Abrirlo desde la bandeja y los mensajes de `mymouse send hola …` enseñan un aviso. «Saludar» y el evento `phone.connected` son órdenes con `mymouse notify`. La página `panel` es por ahora un marcador: la página con el contador llega con las páginas HTML. El CI lo publica como `MyMouse-Plugin-Hola-<versión>.zip`.
+>
+> **Con las páginas HTML (15-12-2026):** la página `panel` enseña la cuenta con los botones «+1» y «A cero», que le llegan al servicio como `page.event`. Al cargar manda `ready` y el servicio le contesta con la cuenta (`page.post`); cada cambio va a la tarjeta y a la página. Abrirlo desde la bandeja abre la página.
 
 ## 8. Páginas HTML
 *(Diego)* Un plugin trae páginas HTML, y MyMouse las enseña con su tema:
@@ -316,6 +318,13 @@ Las páginas usan siempre la misma pequeña API de JavaScript, que MyMouse inyec
 Por debajo, en el PC va por el puente de mensajes de WebView2 y en el móvil por un WebSocket. La página no lo nota.
 
 Las páginas no tienen acceso al disco ni a la API completa: solo hablan con su propio servicio. Se cargan solo de la carpeta del plugin, con una política de contenido que impide cargar scripts de fuera *(decisión)*.
+
+> **Al implementarlo en el PC (15-12-2026)** quedó así *(decisión)*, y [`api/README.md`](../api/README.md) §13 lo recoge:
+> - **Desde el servicio:** `page.post {page?, topic, data?}` → `{delivered}` manda a las páginas abiertas (todas o una) y `page.open {page}` abre una. Lo que manda la página le llega como la notificación `page.event {page, topic, data}`. Las dos llamadas piden el permiso `pages` y solo valen para plugins.
+> - **`window.mymouse`** tiene además `plugin`, `page` y el evento `langchange`; `on(topic, fn)` devuelve una función para dejar de escuchar. El tema también va en variables CSS (`--mm-bg`, `--mm-surface`, `--mm-accent`, `--mm-text`, `--mm-dim`…), que cambian solas.
+> - **Dónde se abren:** `panel` desde la bandeja (en vez de `plugin.open`, que queda para los plugins sin página), desde un botón «Abrir» en su tarjeta y en la página «Plugins»; `settings` desde «Ajustes» en la página «Plugins». Solo con el plugin activado; se cierran al desactivarlo, actualizarlo o desinstalarlo. Una ventana por página: si ya está abierta, se trae al frente.
+> - **Seguridad:** cada plugin tiene su origen, `https://<id>.plugin.mymouse/`, que MyMouse contesta con los ficheros de su carpeta (nada fuera de ella ni ocultos). Cualquier otra petición se bloquea; además cada fichero lleva la política `default-src 'self'`, que permite los scripts y estilos en línea de la propia página pero no los de fuera, ni marcos, ni formularios. Sin descargas, cámara, micrófono ni objetos del host. Los enlaces a webs se abren en el navegador. Un mensaje de la página pesa como mucho 64 KB.
+> - **WebView2:** sus datos van en `%LOCALAPPDATA%\MyMouse\WebView2` (nunca junto al `.exe`). Si falta el runtime, MyMouse avisa con el enlace de descarga (§14.5).
 
 ## 9. Instalar y gestionar
 *(Diego)* Tres caminos, desde la página «Plugins» y desde el CLI:
@@ -409,7 +418,7 @@ Cada punto se comprueba antes de la tarea a la que afecta:
 2. **Hooks de cada agente** (Claude Code, Codex CLI y Gemini CLI): cuáles hay, qué datos dan y cómo se instalan. Antes de AiVerse. Los de Claude Code ya están leídos (investigación, §1.5).
 3. **Cuota del plan** de cada agente: de dónde sale. Antes de la vista Totales.
 4. **herdr**: qué eventos da su socket para el estado de los agentes. Antes de la fuente herdr. El socket API ya está leído (investigación, §1.7).
-5. **WebView2**: que el runtime esté en Windows 10 y 11 sin instalar nada, y cómo se distribuye si falta. Antes de las páginas en el PC.
+5. **WebView2**: que el runtime esté en Windows 10 y 11 sin instalar nada, y cómo se distribuye si falta. Antes de las páginas en el PC. *(15-12-2026, documentación de Microsoft: el runtime Evergreen viene con Windows 11 y Microsoft lo instaló en los Windows 10 que pueden tenerlo; recomienda cubrir los pocos que no lo tienen. MyMouse lo comprueba al abrir una página y, si falta, avisa con el enlace a la descarga oficial. El instalador de MyMouse no lo incluye.)*
 6. **Identidad en la tubería**: `GetNamedPipeClientProcessId` y la ACL por SID, probadas en Windows. Antes de la API. *(15-12-2026: la tubería se crea con `PipeOptions.CurrentUserOnly`, que pone la ACL del usuario actual. Un test que solo comprueba algo en Windows mira que `GetNamedPipeClientProcessId` dé el proceso y el ejecutable del cliente; corre en el CI de Windows. Falta probarlo con la app abierta.)*
 7. **Firma de código**: el certificado de TheCoop *(Diego)*. Mientras no esté, todo sale como «Autor sin verificar».
 

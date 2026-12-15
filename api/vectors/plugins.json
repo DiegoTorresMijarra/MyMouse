@@ -128,6 +128,48 @@
         {"send": {"jsonrpc": "2.0", "id": 7, "method": "plugin.install", "params": {"source": "C:\\Users\\ana\\Downloads\\foto.zip"}}},
         {"expect": {"jsonrpc": "2.0", "id": 7, "error": {"code": -32000, "data": {"code": "failed"}}}}
       ]
+    },
+    {
+      "name": "Las páginas del plugin: page.post, page.open y page.event",
+      "client": "unknown",
+      "transport": "websocket",
+      "steps": [
+        {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"api": 1, "client": {"name": "hola"}, "token": "service-token-1", "permissions": ["toolbox", "pages"]}}},
+        {"expect": {"jsonrpc": "2.0", "id": 1, "result": {"api": 1, "mymouse": {"version": "8.0.0"}, "lang": "es", "theme": {"id": "universe", "background": ["#0B0D2E", "#1B1446", "#2A0F3D"], "surface": "#22233F", "accent": "#7C8CFF", "text": "#F4F5FA", "dim": "#B9BDD0", "stars": true}, "granted": ["pages", "toolbox"]}}},
+        {"send": {"jsonrpc": "2.0", "method": "initialized"}},
+        {"send": {"jsonrpc": "2.0", "id": "p", "method": "ping"}},
+        {"expect": {"jsonrpc": "2.0", "id": "p", "result": "pong"}},
+        {"calls": ["service connected hola"]},
+        {"send": {"jsonrpc": "2.0", "id": 2, "method": "page.open", "params": {"page": "panel"}}},
+        {"expect": {"jsonrpc": "2.0", "id": 2, "result": {}}},
+        {"calls": ["page open hola panel"]},
+        {"send": {"jsonrpc": "2.0", "id": 3, "method": "page.post", "params": {"topic": "count", "data": {"n": 3}}}},
+        {"expect": {"jsonrpc": "2.0", "id": 3, "result": {"delivered": 1}}},
+        {"calls": ["page post hola | * | count | {\"n\":3}"]},
+        {"send": {"jsonrpc": "2.0", "id": 4, "method": "page.post", "params": {"page": "settings", "topic": "count"}}},
+        {"expect": {"jsonrpc": "2.0", "id": 4, "result": {"delivered": 0}}},
+        {"calls": ["page post hola | settings | count | null"]},
+        {"send": {"jsonrpc": "2.0", "id": 5, "method": "page.open", "params": {"page": "nada"}}},
+        {"expect": {"jsonrpc": "2.0", "id": 5, "error": {"code": -32000, "data": {"code": "not_found"}}}},
+        {"send": {"jsonrpc": "2.0", "id": 6, "method": "page.post", "params": {"data": 1}}},
+        {"expect": {"jsonrpc": "2.0", "id": 6, "error": {"code": -32602}}},
+        {"toService": {"method": "page.event", "params": {"page": "panel", "topic": "plus", "data": null}}},
+        {"expect": {"jsonrpc": "2.0", "method": "page.event", "params": {"page": "panel", "topic": "plus", "data": null}}}
+      ]
+    },
+    {
+      "name": "Sin el permiso pages no hay páginas",
+      "client": "unknown",
+      "transport": "websocket",
+      "steps": [
+        {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"api": 1, "client": {"name": "hola"}, "token": "service-token-1", "permissions": ["toolbox"]}}},
+        {"expect": {"jsonrpc": "2.0", "id": 1, "result": {"api": 1, "mymouse": {"version": "8.0.0"}, "lang": "es", "theme": {"id": "universe", "background": ["#0B0D2E", "#1B1446", "#2A0F3D"], "surface": "#22233F", "accent": "#7C8CFF", "text": "#F4F5FA", "dim": "#B9BDD0", "stars": true}, "granted": ["toolbox"]}}},
+        {"send": {"jsonrpc": "2.0", "method": "initialized"}},
+        {"send": {"jsonrpc": "2.0", "id": 2, "method": "page.post", "params": {"topic": "count"}}},
+        {"expect": {"jsonrpc": "2.0", "id": 2, "error": {"code": -32000, "data": {"code": "not_allowed"}}}},
+        {"send": {"jsonrpc": "2.0", "id": 3, "method": "page.open", "params": {"page": "panel"}}},
+        {"expect": {"jsonrpc": "2.0", "id": 3, "error": {"code": -32000, "data": {"code": "not_allowed"}}}}
+      ]
     }
   ]
 }

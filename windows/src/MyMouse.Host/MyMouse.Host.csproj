@@ -37,5 +37,7 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="NAudio.Wasapi" Version="3.3.0" />
+    <!-- Las páginas HTML de los plugins (docs/spec-v8-plugins-aiverse.md §8). Usa el runtime de WebView2 de Windows (Evergreen). -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
   </ItemGroup>
 </Project>

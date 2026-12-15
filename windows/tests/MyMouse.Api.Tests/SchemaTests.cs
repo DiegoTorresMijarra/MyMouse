@@ -49,7 +49,7 @@ public sealed class SchemaTests
             var reply = JsonNode.Parse((await session.HandleAsync(RpcCodec.Request(1, name, new JsonObject())))!)!;
             Assert.NotEqual(RpcErrorCodes.MethodNotFound, (int?)reply["error"]?["code"]);
         }
-        var unknown = JsonNode.Parse((await session.HandleAsync(RpcCodec.Request(1, "page.post", null)))!)!;
+        var unknown = JsonNode.Parse((await session.HandleAsync(RpcCodec.Request(1, "page.nada", null)))!)!;
         Assert.Equal(RpcErrorCodes.MethodNotFound, (int)unknown["error"]!["code"]!);
     }
 

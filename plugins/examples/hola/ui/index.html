@@ -2,11 +2,68 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Hola</title>
+  <!--
+    La página «panel» de Hola (docs/spec-v8-plugins-aiverse.md §8). MyMouse la abre desde la bandeja y desde la tarjeta, y le pone
+    window.mymouse antes de cargarla: el tema (también como variables CSS: --mm-bg, --mm-surface, --mm-accent, --mm-text, --mm-dim),
+    el idioma, mymouse.on(topic, fn) para lo que manda el servicio con page.post y mymouse.send(topic, data), que le llega al
+    servicio como page.event. Solo puede cargar ficheros de la carpeta del plugin.
+  -->
+  <style>
+    html, body { height: 100%; margin: 0; }
+    body {
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+      background: var(--mm-background, #0B0D2E); color: var(--mm-text, #F4F5FA);
+      font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+    }
+    .card { background: var(--mm-surface, #22233F); border-radius: 16px; padding: 28px 36px; text-align: center; min-width: 220px; }
+    h1 { margin: 0 0 4px; font-size: 20px; font-weight: 600; }
+    p { margin: 0; color: var(--mm-dim, #B9BDD0); }
+    .count { font-size: 64px; font-weight: 700; color: var(--mm-accent, #7C8CFF); margin: 12px 0; font-variant-numeric: tabular-nums; }
+    .buttons { display: flex; gap: 8px; justify-content: center; }
+    button {
+      font: inherit; border: 0; border-radius: 8px; padding: 8px 18px; cursor: pointer;
+      background: var(--mm-accent, #7C8CFF); color: var(--mm-bg, #0B0D2E); font-weight: 600;
+    }
+    button.flat { background: transparent; color: var(--mm-text, #F4F5FA); outline: 1px solid var(--mm-dim, #B9BDD0); }
+  </style>
 </head>
 <body>
-  <!-- La página «panel» del plugin de ejemplo. MyMouse la enseñará cuando lleguen las páginas HTML (v8.1, WebView2 en el PC). -->
-  <h1>¡Hola!</h1>
-  <p>Esta es la página del plugin de ejemplo.</p>
+  <div class="card">
+    <h1 id="title">¡Hola!</h1>
+    <p id="note">Llevas</p>
+    <div class="count" id="count">–</div>
+    <div class="buttons">
+      <button id="plus">+1</button>
+      <button id="reset" class="flat">A cero</button>
+    </div>
+  </div>
+  <script>
+    const texts = {
+      es: { title: '¡Hola!', note: 'Llevas', reset: 'A cero' },
+      en: { title: 'Hello!', note: 'You are at', reset: 'Reset' },
+    };
+    const $ = (id) => document.getElementById(id);
+
+    function translate() {
+      const t = texts[mymouse.lang] || texts.en;
+      document.documentElement.lang = mymouse.lang;
+      $('title').textContent = t.title;
+      $('note').textContent = t.note;
+      $('reset').textContent = t.reset;
+    }
+
+    // Lo que manda el servicio con page.post {topic: "count", data: n}.
+    mymouse.on('count', (n) => { $('count').textContent = n; });
+    mymouse.addEventListener('langchange', translate);
+
+    // Los botones le llegan al servicio como page.event {page: "panel", topic: "plus" | "reset"}.
+    $('plus').addEventListener('click', () => mymouse.send('plus'));
+    $('reset').addEventListener('click', () => mymouse.send('reset'));
+
+    translate();
+    mymouse.send('ready'); // para que el servicio mande la cuenta
+  </script>
 </body>
 </html>

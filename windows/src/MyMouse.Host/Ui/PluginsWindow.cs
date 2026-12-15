@@ -148,6 +148,10 @@ internal sealed class PluginsWindow : Window
             if (info.Enabled) Add(Loc.T("pl_disable"), () => _ = RunAsync(() => _app.Plugins.DisableAsync(info.Id, default)));
             else Add(Loc.T("pl_enable"), () => _ = RunAsync(() => _app.Plugins.EnableAsync(info.Id, default)), accent: true);
         }
+        if (_app.Plugins.PageOf(info.Id, PluginManager.PanelPage) is not null)
+            Add(Loc.T("pl_open_page"), () => _app.Plugins.OpenPage(info.Id, PluginManager.PanelPage));
+        if (_app.Plugins.PageOf(info.Id, PluginManager.SettingsPage) is not null)
+            Add(Loc.T("pl_settings"), () => _app.Plugins.OpenPage(info.Id, PluginManager.SettingsPage));
         Add(Loc.T("pl_log"), () => ShowLog(info));
         Add(Loc.T("pl_folder"), () => OpenFolder(info.Folder));
         Add(Loc.T("pl_uninstall"), () =>
@@ -310,10 +314,12 @@ internal sealed class PluginCardsCard : IToolboxCard
 
     public Action? Resized { get; set; }
 
+    private bool HasPanel(string id) => _app.Plugins.PageOf(id, PluginManager.PanelPage) is not null;
+
     public bool Refresh()
     {
         var cards = _app.Plugins.Cards;
-        var signature = string.Join("|", cards.Select(c => $"{c.Id}:{c.Name}:{c.Card.Text}:{string.Join(",", c.Card.Buttons.Select(b => b.Id + "=" + b.Text))}"));
+        var signature = string.Join("|", cards.Select(c => $"{c.Id}:{c.Name}:{c.Card.Text}:{HasPanel(c.Id)}:{string.Join(",", c.Card.Buttons.Select(b => b.Id + "=" + b.Text))}"));
         if (signature == _signature) return false;
         _signature = signature;
         _view.Children.Clear();
@@ -326,9 +332,19 @@ internal sealed class PluginCardsCard : IToolboxCard
             text.TextTrimming = TextTrimming.None;
             text.Margin = new Thickness(0, 6, 0, 0);
             stack.Children.Add(text);
-            if (card.Buttons.Count > 0)
+            // Su página panel (§8) se abre también desde la tarjeta.
+            var panel = HasPanel(id);
+            if (card.Buttons.Count > 0 || panel)
             {
                 var row = new WrapPanel { Margin = new Thickness(-4, 8, 0, 0) };
+                if (panel)
+                {
+                    var open = Theme.FlatButton(Loc.T("pl_open_page"), Theme.Hover);
+                    open.Margin = new Thickness(4, 0, 0, 0);
+                    var pluginId = id;
+                    open.Click += (_, _) => _app.Plugins.OpenPage(pluginId, PluginManager.PanelPage);
+                    row.Children.Add(open);
+                }
                 foreach (var b in card.Buttons)
                 {
                     var button = Theme.FlatButton(b.Text, Theme.Hover);
