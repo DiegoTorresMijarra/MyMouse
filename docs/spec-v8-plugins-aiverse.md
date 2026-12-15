@@ -40,6 +40,8 @@ Lo que **no** puede un plugin en la v8: mover el ratón ni pulsar teclas a trav�
 Irá en un documento propio, `plugins/PLUGINS.md`, que será la **fuente de verdad** como lo es `PROTOCOL.md`, con vectores de ejemplo y tests en los dos lados. Aquí va el borrador.
 
 > Hecho (15-12-2026): [`plugins/PLUGINS.md`](../plugins/PLUGINS.md), con sus vectores y la biblioteca `MyMouse.Plugins`, pendiente de revisar con Diego. Donde no coincida con este borrador, manda `PLUGINS.md` (sus cambios están en su §7).
+>
+> En espera (15-12-2026): antes de revisarlo se estudian otros protocolos, un CLI y hooks en [investigacion-plugins.md](investigacion-plugins.md). Esta spec y sus tareas se rehacen cuando se cierre.
 
 ### 3.1. Manifiesto (`plugin.json`)
 ```json

@@ -47,7 +47,7 @@ El seguimiento está en Notion. Las cuatro tareas tienen documento en el repo.
 | **v7.8** | Ronda de pruebas reales y feedback ([spec](spec-v7.8-feedback-pruebas.md), revisada) | COOP-23 |
 | **v7.8** | Mejorar los modos Bluetooth y ADB y su oferta de funciones ([spec](spec-v7.8-paridad-bt-usb.md): 4 huecos definidos, publicados en la v7.9 y pendientes de probar en un móvil real; el resto por definir o investigar) | COOP-24 |
 | **v7.8** | Aviso de que existe la app de escritorio para Windows ([spec](spec-v7.8-aviso-app-windows.md)). Hecho, publicado en la v7.8 y pendiente de probar en un móvil real | COOP-25 |
-| **v8** | Plataforma de plugins y primer plugin: AiVerse ([spec](spec-v8-plugins-aiverse.md), revisada). Primera tarea hecha: el [contrato de plugins](../plugins/PLUGINS.md), pendiente de revisar | COOP-26 |
+| **v8** | Plataforma de plugins y primer plugin: AiVerse ([spec](spec-v8-plugins-aiverse.md), revisada). El [contrato de plugins](../plugins/PLUGINS.md) está escrito pero en espera, mientras se [investigan](investigacion-plugins.md) otros protocolos, un CLI y hooks | COOP-26 |
 
 ## Ideas sin versión
 Scripts desde gestos · gestos del sistema (zoom, cambio de escritorio) · más distribuciones de teclado (UK, AZERTY, QWERTZ) · **Android a Android**: usar el móvil como trackpad y teclado de otro Android o tablet (pendiente de especificar cuando no haya desarrollos en marcha).
