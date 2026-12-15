@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- El contrato de plugins (plugins/PLUGINS.md): manifiesto, mensajes y canal. Lo usan MyMouse para Windows y los plugins hechos en .NET. Lógica pura, sin WPF. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+</Project>

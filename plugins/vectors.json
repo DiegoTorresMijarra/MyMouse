@@ -1,0 +1,117 @@
+{
+  "_": "Vectores del contrato de plugins (plugins/PLUGINS.md §6). 'canonical': la línea exacta que escribe MyMouse, y la que debe leer cualquier implementación. 'accepted': líneas no canónicas que deben leerse igual que su 'same_as'. 'rejected': líneas que deben dar el error 'code'. 'manifests': plugin.json con los campos que deben fallar ('errors' vacío = válido).",
+  "canonical": [
+    { "name": "hello", "line": "{\"type\":\"hello\",\"api\":1}" },
+    { "name": "welcome", "line": "{\"type\":\"welcome\",\"api\":1,\"lang\":\"es\",\"theme\":{\"id\":\"universe\",\"background\":[\"#0B1026\",\"#1B1F4B\",\"#2A1B3D\"],\"surface\":\"#262A42\",\"accent\":\"#7AA2F7\",\"text\":\"#F4F5FA\",\"dim\":\"#B9BDD0\",\"stars\":true},\"host\":\"8.0\"}" },
+    { "name": "theme", "line": "{\"type\":\"theme\",\"theme\":{\"id\":\"graphite\",\"background\":[\"#1C1C1E\"],\"surface\":\"#2E2E31\",\"accent\":\"#F5B94A\",\"text\":\"#F4F5FA\",\"dim\":\"#B9BDD0\",\"stars\":false}}" },
+    { "name": "lang", "line": "{\"type\":\"lang\",\"lang\":\"en\"}" },
+    { "name": "open", "line": "{\"type\":\"open\"}" },
+    { "name": "action-binding", "line": "{\"type\":\"action\",\"id\":\"open\",\"from\":\"binding\"}" },
+    { "name": "action-card", "line": "{\"type\":\"action\",\"id\":\"open\",\"from\":\"card\"}" },
+    { "name": "card", "line": "{\"type\":\"card\",\"text\":\"2 sesiones trabajando · 1 te espera\",\"buttons\":[{\"id\":\"open\",\"text\":\"Abrir\"}]}" },
+    { "name": "card-clear", "line": "{\"type\":\"card\",\"text\":\"\",\"buttons\":[]}" },
+    { "name": "phone", "line": "{\"type\":\"phone\",\"topic\":\"sessions\",\"data\":{\"working\":2,\"waiting\":[\"api\"]}}" },
+    { "name": "phone-null", "line": "{\"type\":\"phone\",\"topic\":\"sessions\",\"data\":null}" },
+    { "name": "phone-event", "line": "{\"type\":\"phone.event\",\"topic\":\"session.open\",\"data\":{\"id\":\"s1\"}}" },
+    { "name": "notify", "line": "{\"type\":\"notify\",\"text\":\"«api» te espera\"}" },
+    { "name": "log", "line": "{\"type\":\"log\",\"level\":\"warn\",\"text\":\"No entiendo una línea del registro\"}" },
+    { "name": "error", "line": "{\"type\":\"error\",\"code\":\"not_allowed\",\"text\":\"notify necesita el permiso notify\"}" },
+    { "name": "stop", "line": "{\"type\":\"stop\"}" }
+  ],
+  "accepted": [
+    { "name": "campos en otro orden y espacios", "line": "{ \"api\": 1, \"type\": \"hello\" }", "same_as": "hello" },
+    { "name": "campos de más", "line": "{\"type\":\"open\",\"extra\":true}", "same_as": "open" },
+    { "name": "card sin buttons", "line": "{\"type\":\"card\",\"text\":\"\"}", "same_as": "card-clear" },
+    { "name": "datos con espacios", "line": "{\"type\":\"phone\",\"topic\":\"sessions\",\"data\":{ \"working\": 2, \"waiting\": [ \"api\" ] }}", "same_as": "phone" },
+    { "name": "texto con escapes", "line": "{\"type\":\"notify\",\"text\":\"\\u00ABapi\\u00BB te espera\"}", "same_as": "notify" }
+  ],
+  "unknown": [
+    { "name": "tipo nuevo", "line": "{\"type\":\"future.thing\",\"x\":1}", "type": "future.thing" }
+  ],
+  "rejected": [
+    { "name": "no es JSON", "line": "hello", "code": "bad_message" },
+    { "name": "no es un objeto", "line": "[1]", "code": "bad_message" },
+    { "name": "sin type", "line": "{\"api\":1}", "code": "bad_message" },
+    { "name": "api no entera", "line": "{\"type\":\"hello\",\"api\":\"1\"}", "code": "bad_message" },
+    { "name": "idioma desconocido", "line": "{\"type\":\"lang\",\"lang\":\"fr\"}", "code": "bad_message" },
+    { "name": "from desconocido", "line": "{\"type\":\"action\",\"id\":\"open\",\"from\":\"tray\"}", "code": "bad_message" },
+    { "name": "id de acción no válido", "line": "{\"type\":\"action\",\"id\":\"Open\",\"from\":\"card\"}", "code": "bad_message" },
+    { "name": "cuatro botones", "line": "{\"type\":\"card\",\"text\":\"x\",\"buttons\":[{\"id\":\"a\",\"text\":\"A\"},{\"id\":\"b\",\"text\":\"B\"},{\"id\":\"c\",\"text\":\"C\"},{\"id\":\"d\",\"text\":\"D\"}]}", "code": "bad_message" },
+    { "name": "botón repetido", "line": "{\"type\":\"card\",\"text\":\"x\",\"buttons\":[{\"id\":\"a\",\"text\":\"A\"},{\"id\":\"a\",\"text\":\"B\"}]}", "code": "bad_message" },
+    { "name": "phone sin data", "line": "{\"type\":\"phone\",\"topic\":\"sessions\"}", "code": "bad_message" },
+    { "name": "topic con mayúsculas", "line": "{\"type\":\"phone\",\"topic\":\"Sessions\",\"data\":1}", "code": "bad_message" },
+    { "name": "aviso vacío", "line": "{\"type\":\"notify\",\"text\":\"\"}", "code": "bad_message" },
+    { "name": "nivel de log desconocido", "line": "{\"type\":\"log\",\"level\":\"debug\",\"text\":\"x\"}", "code": "bad_message" },
+    { "name": "color en minúsculas", "line": "{\"type\":\"theme\",\"theme\":{\"id\":\"x\",\"background\":[\"#000000\"],\"surface\":\"#262a42\",\"accent\":\"#7AA2F7\",\"text\":\"#F4F5FA\",\"dim\":\"#B9BDD0\",\"stars\":true}}", "code": "bad_message" }
+  ],
+  "manifests": [
+    {
+      "name": "aiverse",
+      "errors": [],
+      "manifest": {
+        "id": "aiverse",
+        "name": { "es": "AiVerse", "en": "AiVerse" },
+        "version": "1.0.0",
+        "api": 1,
+        "author": "TheCoop",
+        "entry": "AiVerse.exe",
+        "permissions": ["agents.hooks", "files.read:%USERPROFILE%\\.claude", "notify", "phone.views"],
+        "tray": true,
+        "toolbox": true,
+        "actions": [{ "id": "open", "name": { "es": "Abrir AiVerse", "en": "Open AiVerse" } }],
+        "phone": { "views": "phone/index.html" }
+      }
+    },
+    {
+      "name": "mínimo",
+      "errors": [],
+      "manifest": { "id": "hola", "name": { "en": "Hello" }, "version": "0.1.0", "api": 1, "author": "Ana", "entry": "bin/Hola.exe" }
+    },
+    {
+      "name": "api futura",
+      "errors": ["api_unknown"],
+      "manifest": { "id": "hola", "name": { "en": "Hello" }, "version": "0.1.0", "api": 2, "author": "Ana", "entry": "Hola.exe" }
+    },
+    {
+      "name": "id no válido",
+      "errors": ["id"],
+      "manifest": { "id": "Hola_Mundo", "name": { "en": "Hello" }, "version": "0.1.0", "api": 1, "author": "Ana", "entry": "Hola.exe" }
+    },
+    {
+      "name": "entry fuera de la carpeta",
+      "errors": ["entry"],
+      "manifest": { "id": "hola", "name": { "en": "Hello" }, "version": "0.1.0", "api": 1, "author": "Ana", "entry": "..\\..\\Windows\\notepad.exe" }
+    },
+    {
+      "name": "entry con ruta absoluta",
+      "errors": ["entry"],
+      "manifest": { "id": "hola", "name": { "en": "Hello" }, "version": "0.1.0", "api": 1, "author": "Ana", "entry": "C:\\Tools\\hola.exe" }
+    },
+    {
+      "name": "entry que no es exe",
+      "errors": ["entry"],
+      "manifest": { "id": "hola", "name": { "en": "Hello" }, "version": "0.1.0", "api": 1, "author": "Ana", "entry": "hola.ps1" }
+    },
+    {
+      "name": "permiso desconocido",
+      "errors": ["permissions"],
+      "manifest": { "id": "hola", "name": { "en": "Hello" }, "version": "0.1.0", "api": 1, "author": "Ana", "entry": "Hola.exe", "permissions": ["mouse.move"] }
+    },
+    {
+      "name": "pantallas sin permiso",
+      "errors": ["phone"],
+      "manifest": { "id": "hola", "name": { "en": "Hello" }, "version": "0.1.0", "api": 1, "author": "Ana", "entry": "Hola.exe", "phone": { "views": "index.html" } }
+    },
+    {
+      "name": "acciones repetidas",
+      "errors": ["actions"],
+      "manifest": { "id": "hola", "name": { "en": "Hello" }, "version": "0.1.0", "api": 1, "author": "Ana", "entry": "Hola.exe",
+        "actions": [{ "id": "a", "name": { "en": "A" } }, { "id": "a", "name": { "en": "B" } }] }
+    },
+    {
+      "name": "nombre sin es ni en, versión corta y sin autor",
+      "errors": ["name", "version", "author"],
+      "manifest": { "id": "hola", "name": { "fr": "Bonjour" }, "version": "1.0", "api": 1, "entry": "Hola.exe" }
+    }
+  ]
+}
