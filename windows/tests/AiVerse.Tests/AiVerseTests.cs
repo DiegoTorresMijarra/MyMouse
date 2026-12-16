@@ -323,4 +323,106 @@ public sealed class AiVerseTests : IDisposable
         // Lo que no es JSON pasa igual, y no se guarda nada.
         Assert.Equal("no es json ñ", await RunWrapperAsync("no es json ñ"));
     }
+
+    // La respuesta de «herdr api snapshot» tal como la da herdr 0.9.4 (protocolo 22).
+    private static JsonObject HerdrSnapshot(params JsonObject[] agents) => Herdr.Snapshot(new JsonObject
+    {
+        ["id"] = "cli:api:snapshot",
+        ["result"] = new JsonObject
+        {
+            ["type"] = "session_snapshot",
+            ["snapshot"] = new JsonObject { ["version"] = "0.9.4", ["protocol"] = 22, ["agents"] = new JsonArray([.. agents]) },
+        },
+    })!;
+
+    private static JsonObject HerdrPane(string pane, string? agent, string status, string? session = null) => new()
+    {
+        ["pane_id"] = pane,
+        ["terminal_id"] = "t" + pane,
+        ["workspace_id"] = "w1",
+        ["tab_id"] = "tab1",
+        ["focused"] = false,
+        ["revision"] = 1,
+        ["agent"] = agent,
+        ["agent_status"] = status,
+        ["cwd"] = @"C:\dev\otro",
+        ["agent_session"] = session is null ? null : new JsonObject { ["source"] = "hook", ["agent"] = agent, ["kind"] = "id", ["value"] = session },
+        ["state_labels"] = new JsonObject { ["phase"] = "tests" },
+    };
+
+    [Fact]
+    public void Herdr_agents_are_read_from_its_snapshot()
+    {
+        Assert.Null(Herdr.Snapshot(JsonNode.Parse("""{"id":"cli:api:snapshot","error":{"code":"server_not_running","message":"…"}}""")!.AsObject()));
+        var snapshot = HerdrSnapshot(
+            HerdrPane("p1", "codex", "blocked"),
+            HerdrPane("p2", "claude", "working", session: "s1"),
+            HerdrPane("p3", null, "unknown")); // un panel con una consola, sin agente
+        var agents = Herdr.Agents(snapshot);
+        Assert.Equal(2, agents.Count);
+        Assert.Equal(new HerdrAgent("p1", "codex", "codex", null, SessionState.Waiting, null, @"C:\dev\otro", "tests"), agents[0]);
+        Assert.Equal("s1", agents[1].SessionId);
+    }
+
+    [Fact]
+    public void Herdr_adds_its_own_agents_and_only_marks_the_claude_ones()
+    {
+        var sessions = new Sessions();
+        sessions.Apply(Hook("UserPromptSubmit"), Now);
+        var agents = Herdr.Agents(HerdrSnapshot(
+            HerdrPane("p1", "codex", "working"),
+            HerdrPane("p2", "claude", "idle", session: "s1"),
+            HerdrPane("p3", "claude", "idle", session: "s9")));
+        Assert.Empty(sessions.SyncHerdr(agents, Now));
+        Assert.Equal(2, sessions.All.Count); // s9 llegará por el registro: no se duplica
+        var claude = sessions.All.Single(s => s.Id == "s1");
+        Assert.True(claude.InHerdr);
+        Assert.Equal(SessionState.Working, claude.State); // manda el hook
+        var codex = sessions.All.Single(s => s.Id == Sessions.HerdrPrefix + "p1");
+        Assert.Equal(("codex", SessionState.Working), (codex.Agent, codex.State));
+
+        var blocked = agents.Select(a => a.PaneId == "p1" ? a with { State = SessionState.Waiting } : a).ToList();
+        Assert.Same(codex, Assert.Single(sessions.SyncHerdr(blocked, Now)));
+
+        Assert.Empty(sessions.SyncHerdr([], Now)); // herdr se para: sus agentes se van y la de Claude sigue
+        Assert.Equal("s1", Assert.Single(sessions.All).Id);
+        Assert.False(claude.InHerdr);
+    }
+
+    // Un error de sintaxis en la página la deja en blanco sin avisar: se comprueba con Node, si está (en el CI sí).
+    [Fact]
+    public async Task The_page_script_parses()
+    {
+        var node = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator)
+            .Select(d => Path.Combine(d, OperatingSystem.IsWindows() ? "node.exe" : "node")).FirstOrDefault(File.Exists);
+        if (node is null) return;
+        var html = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "aiverse", "ui", "index.html"));
+        var start = html.IndexOf("<script>", StringComparison.Ordinal) + "<script>".Length;
+        var script = Path.Combine(_dir, "page.js");
+        File.WriteAllText(script, html[start..html.LastIndexOf("</script>", StringComparison.Ordinal)]);
+        var check = new System.Diagnostics.ProcessStartInfo(node) { RedirectStandardError = true };
+        check.ArgumentList.Add("--check");
+        check.ArgumentList.Add(script);
+        using var process = System.Diagnostics.Process.Start(check)!;
+        var errors = await process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.True(process.ExitCode == 0, errors);
+    }
+
+    [Fact]
+    public void The_wrapper_runs_from_a_copy_so_the_plugin_folder_stays_free()
+    {
+        var exe = Path.Combine(_dir, "plugin", "AiVerse.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(exe)!);
+        File.WriteAllText(exe, "v1");
+        var bin = Path.Combine(_dir, "state", "bin");
+        var copy = StatusLine.Deploy(exe, bin);
+        Assert.Equal(Path.Combine(bin, "AiVerse.exe"), copy);
+        Assert.Equal("v1", File.ReadAllText(copy));
+
+        File.WriteAllText(exe, "v2 nueva");
+        using (File.Open(copy, FileMode.Open, FileAccess.Read, FileShare.Read)) // una línea de estado la está usando
+            Assert.Equal(copy, StatusLine.Deploy(exe, bin));
+        Assert.Equal("v2 nueva", File.ReadAllText(StatusLine.Deploy(exe, bin))); // ya libre, se pone al día
+    }
 }

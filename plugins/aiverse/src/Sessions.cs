@@ -13,7 +13,7 @@ public enum SessionState
 public sealed class Session
 {
     public required string Id { get; init; }
-    public string Agent { get; init; } = "claude";
+    public string Agent { get; set; } = "claude";
     public string? Cwd { get; set; }
     public string? Name { get; set; }
     public SessionState State { get; set; }
@@ -25,6 +25,8 @@ public sealed class Session
     /// <summary>Se ha visto en el registro de sesiones de Claude Code: cuando desaparece de él, está cerrada.</summary>
     public bool Registered { get; set; }
     public Dictionary<string, string> Subagents { get; } = [];
+    /// <summary>Está en un panel de herdr.</summary>
+    public bool InHerdr { get; set; }
 }
 
 /// <summary>Una sesión viva según <c>~/.claude/sessions</c>.</summary>
@@ -131,6 +133,46 @@ public sealed class Sessions
             Set(session, value, value == SessionState.Idle ? null : session.Detail, at);
             if (!isNew && before != SessionState.Waiting && value == SessionState.Waiting) waiting.Add(session);
         }
+        return waiting;
+    }
+
+    /// <summary>Las sesiones que solo se conocen por herdr llevan este prefijo y el id de su panel.</summary>
+    public const string HerdrPrefix = "herdr:";
+
+    /// <summary>
+    /// Pone al día las sesiones con lo que ve herdr. Una sesión de Claude Code que ya se conoce solo se marca: su estado sigue saliendo
+    /// de los hooks, que son más finos. Los demás agentes salen como sesiones propias, que se van al cerrarse su panel (o con una lista
+    /// vacía, si herdr se para o se apaga). Devuelve las que acaban de ponerse a esperar.
+    /// </summary>
+    public List<Session> SyncHerdr(IReadOnlyList<HerdrAgent> agents, DateTimeOffset now)
+    {
+        List<Session> waiting = [];
+        HashSet<string> seen = [];
+        foreach (var s in _sessions.Values) s.InHerdr = false;
+        foreach (var a in agents)
+        {
+            if (a.SessionId is { } known && _sessions.TryGetValue(known, out var claude))
+            {
+                claude.InHerdr = true;
+                continue;
+            }
+            // Una de Claude Code que todavía no ha llegado por el registro: llegará en la siguiente vuelta, sin duplicarla.
+            if (a.Kind == "claude" && a.SessionId is not null) continue;
+            var id = HerdrPrefix + a.PaneId;
+            seen.Add(id);
+            var isNew = !_sessions.ContainsKey(id);
+            var session = Get(id, now);
+            session.Agent = a.Kind ?? a.Agent;
+            session.InHerdr = true;
+            session.Name = a.Name ?? a.Agent;
+            session.Cwd = a.Cwd ?? session.Cwd;
+            session.LastSeen = now;
+            var before = session.State;
+            Set(session, a.State, a.Detail, now);
+            if (!isNew && before != SessionState.Waiting && a.State == SessionState.Waiting) waiting.Add(session);
+        }
+        foreach (var gone in _sessions.Keys.Where(k => k.StartsWith(HerdrPrefix, StringComparison.Ordinal) && !seen.Contains(k)).ToList())
+            _sessions.Remove(gone);
         return waiting;
     }
 

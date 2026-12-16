@@ -36,20 +36,24 @@
 const texts = {
   es: { monitor: 'Monitor', totals: 'Totales', history: 'Historial', profile: 'Perfil',
         working: 'Trabajando', waiting: 'Te espera', idle: 'Parada', none: 'No hay sesiones abiertas.', loading: 'Leyendo…',
-        context: 'contexto', tokens: 'tokens', subagents: 'subagentes', notify: 'Avisarme cuando una sesión me espere',
+        context: 'contexto', tokens: 'tokens', subagents: 'subagentes', notify: 'Avisarme cuando una sesión me espere', herdr: 'Ver también los agentes de herdr',
+        herdrStopped: 'herdr no está abierto',
         hooks: 'No se pudieron poner los hooks de Claude Code: ', today: 'Hoy', week: '7 días', month: '30 días', all: 'Total',
         input: 'entrada', output: 'salida', cache: 'caché', models: 'Por modelo', projects: 'Por proyecto', days: 'Últimos 30 días',
         quota: 'Cuota del plan', fiveHour: '5 horas', sevenDay: '7 días', resets: 'se renueva en', quotaNone: 'La cuota llega con la línea de estado de Claude Code, tras la primera respuesta (planes Pro, Max y Ultra).',
-        statusLine: 'No se pudo envolver la línea de estado de Claude Code: ' empty: 'Aún no hay consumo.', sessions: 'Sesiones', activeDays: 'Días activos',
+        statusLine: 'No se pudo envolver la línea de estado de Claude Code: ',
+        empty: 'Aún no hay consumo.', sessions: 'Sesiones', activeDays: 'Días activos',
         bestStreak: 'Mejor racha (días)', since: 'Desde', topModel: 'Modelo que más escribe', topProject: 'Proyecto principal',
         peakHour: 'Hora punta' },
   en: { monitor: 'Monitor', totals: 'Totals', history: 'History', profile: 'Profile',
         working: 'Working', waiting: 'Waiting for you', idle: 'Idle', none: 'No open sessions.', loading: 'Reading…',
-        context: 'context', tokens: 'tokens', subagents: 'subagents', notify: 'Tell me when a session is waiting for me',
+        context: 'context', tokens: 'tokens', subagents: 'subagents', notify: 'Tell me when a session is waiting for me', herdr: 'Also show herdr agents',
+        herdrStopped: 'herdr is not running',
         hooks: 'Claude Code hooks could not be installed: ', today: 'Today', week: '7 days', month: '30 days', all: 'All',
         input: 'input', output: 'output', cache: 'cache', models: 'By model', projects: 'By project', days: 'Last 30 days',
         quota: 'Plan quota', fiveHour: '5 hours', sevenDay: '7 days', resets: 'resets in', quotaNone: 'The quota comes from the Claude Code status line, after the first response (Pro, Max and Ultra plans).',
-        statusLine: 'The Claude Code status line could not be wrapped: ' empty: 'No usage yet.', sessions: 'Sessions', activeDays: 'Active days',
+        statusLine: 'The Claude Code status line could not be wrapped: ',
+        empty: 'No usage yet.', sessions: 'Sessions', activeDays: 'Active days',
         bestStreak: 'Best streak (days)', since: 'Since', topModel: 'Model that writes most', topProject: 'Main project',
         peakHour: 'Peak hour' }
 };
@@ -96,7 +100,7 @@ function monitorView() {
   const cards = monitor.sessions.map(s => el('div', { className: 'card' },
     el('div', { className: 'row' }, el('b', {}, s.name), el('span', { className: 'state ' + s.state }, t(s.state))),
     el('div', { className: 'row dim' },
-      el('span', {}, [s.project, s.model, s.detail].filter(Boolean).join(' · ')),
+      el('span', {}, [s.agent !== 'claude' ? s.agent : null, s.herdr ? 'herdr' : null, s.project, s.model, s.detail].filter(Boolean).join(' · ')),
       el('span', {}, age(s.since))),
     el('div', { className: 'dim' }, [
       s.context || s.contextPercent != null ? t('context') + ' ' + [s.context ? short(s.context) : null, s.contextPercent != null ? s.contextPercent + ' %' : null].filter(Boolean).join(' · ') : null,
@@ -104,12 +108,17 @@ function monitorView() {
       s.subagents.length ? t('subagents') + ': ' + s.subagents.join(', ') : null
     ].filter(Boolean).join(' · '))));
   const notify = el('input', { type: 'checkbox', checked: monitor.notify, onchange: e => window.mymouse.send('notify', e.target.checked) });
+  // La casilla de herdr solo sale si está instalado.
+  const herdr = monitor.herdr ? el('label', { className: 'dim' },
+    el('input', { type: 'checkbox', checked: monitor.herdr !== 'off', onchange: e => window.mymouse.send('herdr', e.target.checked) }),
+    t('herdr') + (monitor.herdr === 'stopped' ? ' (' + t('herdrStopped') + ')' : '')) : null;
   return [
     monitor.hooksProblem ? el('div', { className: 'card' }, t('hooks') + monitor.hooksProblem) : null,
     monitor.statusLineProblem ? el('div', { className: 'card' }, t('statusLine') + monitor.statusLineProblem) : null,
     quotaLine(),
     ...(cards.length ? cards : [el('p', {}, t('none'))]),
-    el('label', { className: 'dim' }, notify, t('notify'))
+    el('label', { className: 'dim' }, notify, t('notify')),
+    herdr
   ];
 }
 

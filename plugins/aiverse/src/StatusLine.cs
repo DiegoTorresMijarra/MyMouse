@@ -21,6 +21,32 @@ public static partial class StatusLine
         RegexOptions.Singleline | RegexOptions.IgnoreCase)]
     private static partial Regex Ours();
 
+    /// <summary>
+    /// Copia el exe en <paramref name="folder"/> (la carpeta de estado) y devuelve la copia: la línea de estado lo lanza en cada
+    /// refresco, y desde la carpeta del plugin le impediría a MyMouse cambiarla al actualizarlo. Si la copia está en uso, se queda la
+    /// que hay (también sirve); si no se puede copiar, se usa el original.
+    /// </summary>
+    public static string Deploy(string exe, string folder)
+    {
+        var target = Path.Combine(folder, Path.GetFileName(exe));
+        try
+        {
+            var source = new FileInfo(exe);
+            var copy = new FileInfo(target);
+            if (copy.Exists && copy.Length == source.Length && copy.LastWriteTimeUtc == source.LastWriteTimeUtc) return target;
+            Directory.CreateDirectory(folder);
+            var temp = target + ".aiverse-tmp";
+            File.Copy(exe, temp, overwrite: true);
+            File.SetLastWriteTimeUtc(temp, source.LastWriteTimeUtc);
+            File.Move(temp, target, overwrite: true);
+            return target;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return File.Exists(target) ? target : exe;
+        }
+    }
+
     /// <summary>La parte del comando que lanza el envoltorio. Con barras normales, que van bien en Git Bash y en PowerShell.</summary>
     public static string Command(string exe, string stateDir) => $"{Quote(exe)} {Verb} {Quote(stateDir)}";
 

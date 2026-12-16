@@ -28,14 +28,18 @@ var configDir = Environment.GetEnvironmentVariable("MYMOUSE_PLUGIN_CONFIG_DIR") 
 var usageFile = Path.Combine(stateDir, "usage.json");
 var configFile = Path.Combine(configDir, "config.json");
 var backup = Path.Combine(stateDir, "claude-settings.backup.json");
-var notifyWhenWaiting = File.Exists(configFile)
-    && Json.Object(File.ReadAllText(configFile))?["notifyWhenWaiting"] is JsonValue flag && flag.TryGetValue<bool>(out var on) && on;
+var config = File.Exists(configFile) ? Json.Object(File.ReadAllText(configFile)) ?? [] : [];
+bool Flag(string name, bool otherwise) => config[name] is JsonValue v && v.TryGetValue<bool>(out var on) ? on : otherwise;
+var notifyWhenWaiting = Flag("notifyWhenWaiting", false);
+var readHerdr = Flag("herdr", true); // herdr es opcional: se lee si está instalado, salvo que el usuario lo apague
+string? herdrState = null; // null: no instalado · "off" · "stopped" · "on"
 
 var gate = new object(); // protege sessions y usage
 var sessions = new Sessions();
 var usage = new Usage();
 var sending = new SemaphoreSlim(1, 1);
 var stop = new CancellationTokenSource();
+var herdrNow = new SemaphoreSlim(0); // al cambiar la casilla de herdr, se lee enseguida
 var nextId = 0;
 string? card = null;
 string? hooksProblem = null;
@@ -47,7 +51,7 @@ await socket.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/"), CancellationToken.
 await CallAsync("initialize", new JsonObject
 {
     ["api"] = 1,
-    ["client"] = new JsonObject { ["name"] = "aiverse", ["version"] = "1.1.0" },
+    ["client"] = new JsonObject { ["name"] = "aiverse", ["version"] = "1.2.0" },
     ["permissions"] = new JsonArray("notify", "toolbox", "pages"),
     ["token"] = token,
 });
@@ -55,7 +59,8 @@ await SendAsync(new JsonObject { ["jsonrpc"] = "2.0", ["method"] = "initialized"
 
 // Los hooks y la línea de estado van en el mismo settings.json: se cambian a la vez, con una sola copia de antes.
 var cli = Environment.GetEnvironmentVariable("MYMOUSE_CLI");
-var wrapper = StatusLine.Command(Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "AiVerse.exe"), stateDir);
+var self = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "AiVerse.exe");
+var wrapper = StatusLine.Command(StatusLine.Deploy(self, Path.Combine(stateDir, "bin")), stateDir);
 hooksProblem = ClaudeSettings.Change(settings, backup, root =>
 {
     if (cli is null) return "MyMouse no dijo dónde está su CLI";
@@ -69,6 +74,7 @@ if (statusLineProblem is not null) Console.WriteLine($"No se envolvió la línea
 lock (gate) usage.Load(usageFile);
 var watching = Task.Run(WatchSessionsAsync);
 var counting = Task.Run(CountUsageAsync);
+var herding = Task.Run(WatchHerdrAsync);
 
 while (await ReceiveAsync() is { } message)
 {
@@ -94,8 +100,15 @@ while (await ReceiveAsync() is { } message)
             break;
         case "page.event" when data.Text("topic") == "notify" && data!["data"] is JsonValue value && value.TryGetValue<bool>(out var wanted):
             notifyWhenWaiting = wanted;
-            Json.WriteFile(configFile, new JsonObject { ["notifyWhenWaiting"] = wanted });
+            config["notifyWhenWaiting"] = wanted;
+            Json.WriteFile(configFile, config);
             await PublishMonitorAsync(force: true);
+            break;
+        case "page.event" when data.Text("topic") == "herdr" && data!["data"] is JsonValue value && value.TryGetValue<bool>(out var wanted):
+            readHerdr = wanted;
+            config["herdr"] = wanted;
+            Json.WriteFile(configFile, config);
+            herdrNow.Release();
             break;
         case "lang.changed":
             spanish = (data.Text("lang") ?? "es").StartsWith("es", StringComparison.Ordinal);
@@ -114,12 +127,12 @@ while (await ReceiveAsync() is { } message)
                 Console.WriteLine($"No se quitaron los hooks de Claude Code: {problem}");
             await stop.CancelAsync();
             await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "bye", CancellationToken.None);
-            await Task.WhenAll(watching, counting);
+            await Task.WhenAll(watching, counting, herding);
             return 0;
     }
 }
 await stop.CancelAsync();
-await Task.WhenAll(watching, counting);
+await Task.WhenAll(watching, counting, herding);
 return 0;
 
 // Las sesiones abiertas, cada 2 s: descubre las que ya estaban y quita las cerradas. Los hooks llegan al momento. En la misma vuelta,
@@ -152,6 +165,43 @@ async Task WatchSessionsAsync()
         {
             Console.WriteLine($"Sesiones: {ex.Message}");
             await Task.Delay(TimeSpan.FromSeconds(10));
+        }
+    }
+}
+
+// herdr, si está instalado y encendido: cada 3 s con su servidor en marcha, cada 30 s sin él. Al apagarlo, sus agentes se van.
+async Task WatchHerdrAsync()
+{
+    while (!stop.IsCancellationRequested)
+    {
+        var wait = TimeSpan.FromSeconds(30);
+        try
+        {
+            var exe = Herdr.Find();
+            var snapshot = exe is not null && readHerdr ? await Herdr.SnapshotAsync(exe, stop.Token) : null;
+            var agents = snapshot is null ? [] : Herdr.Agents(snapshot);
+            herdrState = exe is null ? null : !readHerdr ? "off" : snapshot is null ? "stopped" : "on";
+            if (snapshot is not null) wait = TimeSpan.FromSeconds(3);
+            List<Session> waiting;
+            lock (gate) waiting = sessions.SyncHerdr(agents, DateTimeOffset.UtcNow);
+            foreach (var s in waiting) await WarnAsync(s);
+            await PublishMonitorAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"herdr: {ex.Message}");
+        }
+        try
+        {
+            await herdrNow.WaitAsync(wait, stop.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
         }
     }
 }
@@ -205,6 +255,7 @@ async Task PublishMonitorAsync(bool force = false)
     view["notify"] = notifyWhenWaiting;
     view["hooksProblem"] = hooksProblem;
     view["statusLineProblem"] = statusLineProblem;
+    view["herdr"] = herdrState;
     if (force || text != card)
     {
         card = text;

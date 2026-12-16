@@ -38,7 +38,8 @@ public static class Views
                     ["context"] = context?.Context,
                     ["contextPercent"] = lines.Context.TryGetValue(s.Id, out var percent) ? Math.Round(percent) : null,
                     ["tokens"] = spent.GetValueOrDefault(s.Id),
-                    ["subagents"] = new JsonArray([.. s.Subagents.Values.Select(v => (JsonNode)v)]),
+                    ["herdr"] = s.InHerdr,
+                    ["subagents"] =new JsonArray([.. s.Subagents.Values.Select(v => (JsonNode)v)]),
                 };
             });
         return new JsonObject

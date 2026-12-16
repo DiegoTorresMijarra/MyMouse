@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <None Include="..\..\..\plugins\aiverse\plugin.json" Link="aiverse\plugin.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\plugins\aiverse\ui\index.html" Link="aiverse\ui\index.html" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
