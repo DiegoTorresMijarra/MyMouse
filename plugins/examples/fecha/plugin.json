@@ -1,0 +1,16 @@
+{
+  "id": "fecha",
+  "name": { "es": "Fecha", "en": "Date" },
+  "version": "1.0.0",
+  "api": 1,
+  "minMyMouse": "8.1",
+  "author": "TheCoop",
+  "platforms": ["windows"],
+  "permissions": ["notify", "input"],
+  "actions": [
+    { "id": "escribir", "name": { "es": "Escribir la fecha", "en": "Type the date" },
+      "command": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "fecha.ps1", "escribir"] },
+    { "id": "copiar", "name": { "es": "Copiar la fecha", "en": "Copy the date" },
+      "command": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "fecha.ps1", "copiar"] }
+  ]
+}

@@ -4,7 +4,7 @@ Este contrato provisional (con su `vectors.json`) se sustituyó el 15-12-2026. A
 
 - **La API**: [`api/README.md`](../api/README.md), con el esquema [`api/mymouse-api.schema.json`](../api/mymouse-api.schema.json) y los vectores de [`api/vectors/`](../api/vectors/).
 - **El manifiesto `plugin.json`, las órdenes y el servicio**: la [spec de la v8](../docs/spec-v8-plugins-aiverse.md), §7.
-- **Un ejemplo**: [`examples/hola`](examples/hola/).
+- **La guía para crear plugins e integrar apps**: [`README.md`](README.md), con los ejemplos de [`examples/`](examples/).
 
 La versión anterior de este documento está en el historial de git.
 

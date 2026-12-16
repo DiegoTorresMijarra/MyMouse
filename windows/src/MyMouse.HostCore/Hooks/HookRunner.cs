@@ -125,17 +125,21 @@ public sealed class ProcessHookLauncher : IHookLauncher
 /// <summary>
 /// Ejecuta hooks (docs/spec-v8-plugins-aiverse.md §5): el JSON del evento (<c>{event, time, data}</c>) por la entrada estándar y en
 /// <c>MYMOUSE_EVENT_JSON</c>, el nombre en <c>MYMOUSE_EVENT</c>, y <c>MYMOUSE_SOCKET</c> y <c>MYMOUSE_TOKEN</c> para que el comando
-/// pueda volver a MyMouse por la API como «hook». Solo avisan: el resultado se anota en el log y cuenta los fallos seguidos de cada
+/// pueda volver a MyMouse por la API como «hook» (con <c>MYMOUSE_CLI</c>, la ruta del CLI, aunque no esté en el PATH). Solo avisan: el resultado se anota en el log y cuenta los fallos seguidos de cada
 /// hook, para que la página «Eventos» avise a partir de <see cref="WarnAfter"/>.
 /// </summary>
 public sealed class HookRunner(IHookLauncher launcher, Func<ClientIdentity, string> issueToken, Func<string> socket, Action<string> log)
 {
     public const int WarnAfter = 3;
+    public const string CliVariable = "MYMOUSE_CLI";
 
     private readonly ConcurrentDictionary<string, int> _failures = new(StringComparer.Ordinal);
 
     /// <summary>Cambió la cuenta de fallos seguidos de un hook (su clave).</summary>
     public event Action<string>? FailuresChanged;
+
+    /// <summary>La ruta del CLI <c>mymouse.exe</c>, que se pasa en <c>MYMOUSE_CLI</c>: un script la usa si el CLI no está en el PATH.</summary>
+    public string? CliPath { get; init; }
 
     public int FailuresInARow(string key) => _failures.TryGetValue(key, out var n) ? n : 0;
 
@@ -156,6 +160,7 @@ public sealed class HookRunner(IHookLauncher launcher, Func<ClientIdentity, stri
             [ApiPipe.SocketVariable] = socket(),
             [ApiPipe.TokenVariable] = issueToken(who ?? ClientIdentity.Hook(name)),
         };
+        if (CliPath is not null) environment[CliVariable] = CliPath;
         if (extra is not null)
             foreach (var (k, v) in extra) environment[k] = v;
         Task<HookResult> running;

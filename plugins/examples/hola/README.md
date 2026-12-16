@@ -1,6 +1,8 @@
 # Hola: el plugin de ejemplo
 
-Un plugin completo y pequeño para ver cómo funcionan los plugins de MyMouse para Windows (`docs/spec-v8-plugins-aiverse.md` §7).
+Un plugin completo y pequeño para ver cómo funcionan los plugins de MyMouse para Windows. La [guía](../../README.md) lo explica
+paso a paso, junto con dos ejemplos más sencillos: [`fecha`](../fecha/) (solo órdenes) y [`pomodoro`](../pomodoro/) (un servicio en
+Node.js).
 
 - `plugin.json`: el manifiesto. Pide `notify`, `toolbox` y `pages`, tiene icono en la bandeja, dos acciones y un evento.
 - `src/`: el servicio, `Hola.exe`. Se conecta a la API por WebSocket con el puerto y el token que le da MyMouse

@@ -160,7 +160,10 @@ public class HookRunnerTests
     {
         _tokens.Add(who);
         return "token-" + _tokens.Count;
-    }, () => @"\\.\pipe\mymouse-S-1", _log.Add);
+    }, () => @"\\.\pipe\mymouse-S-1", _log.Add)
+    {
+        CliPath = @"C:\MyMouse\bin\mymouse.exe",
+    };
 
     [Fact]
     public async Task Pasa_el_evento_por_la_entrada_y_las_variables()
@@ -176,6 +179,7 @@ public class HookRunnerTests
         Assert.Equal(json, start.Environment["MYMOUSE_EVENT_JSON"]);
         Assert.Equal(@"\\.\pipe\mymouse-S-1", start.Environment["MYMOUSE_SOCKET"]);
         Assert.Equal("token-1", start.Environment["MYMOUSE_TOKEN"]);
+        Assert.Equal(@"C:\MyMouse\bin\mymouse.exe", start.Environment["MYMOUSE_CLI"]);
         Assert.Equal(ClientKind.Hook, _tokens[0].Kind);
         Assert.Equal("hook: phone.connected", _tokens[0].Name);
     }

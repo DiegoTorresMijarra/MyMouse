@@ -9,6 +9,8 @@
 > **v8.1, páginas HTML en el PC, implementadas y pendientes de probar en Windows:** `page.post`, `page.open`, `page.event` y `window.mymouse` (§13).
 >
 > **v8.1, instalar plugins, implementado y pendiente de probar en Windows:** `plugin.install` desde GitHub, `plugin.link` (con `watch`) y la vista previa al instalar o enlazar (§12).
+>
+> **Para empezar**, la [guía para integrar apps y crear plugins](../plugins/README.md), con tres plugins de ejemplo.
 
 Con esta API otra aplicación, un script o un hook pueden hablar con la MyMouse que está abierta: preguntarle el estado, mandar avisos, lanzar acciones, mover el ratón y enterarse de lo que pasa (formas, gestos, botones del panel, el móvil).
 
@@ -98,7 +100,7 @@ Los permisos desconocidos se ignoran: los traerá una versión más nueva de la 
 - `shape:<forma>`: una forma con acción. Se aplica la regla de la app activa, como si la dibujaras.
 - `panel:<n>`: el botón n del panel de widgets.
 - `mymouse:pause`, `mymouse:lock`, `mymouse:keyboard`: pausar o reanudar, bloquear el PC y abrir el teclado del móvil.
-- `plugin:<id>/<acción>`: las de los plugins (v8.1). Si el plugin está desactivado, da `failed`.
+- `plugin:<id>/<acción>`: las de los plugins (v8.1). Si el plugin está desactivado, da `not_found`; si su servicio no está conectado, `failed`.
 
 En pausa, `input.*` y `action.run` dan `paused`, salvo `mymouse:pause`, que la quita.
 
@@ -168,7 +170,7 @@ mymouse send hola saludo '{"de":"ci"}'  # mensaje al servicio de un plugin (con 
 ```
 Sale con **0** si fue bien, **1** si MyMouse no está abierta (no la arranca), **2** si la orden no es válida y **3** si MyMouse respondió con un error (el mensaje va a la salida de errores). Los textos salen en el idioma de Windows. `mymouse send` y `mymouse plugin` funcionan desde la v8.1; `mymouse mcp`, en la v8.2. `plugin install` y `plugin link` esperan a que el usuario conteste la vista previa en MyMouse; si la cancela, salen con 3. Si MyMouse lanzó el CLI (un hook o una orden de un plugin), manda el token de `MYMOUSE_TOKEN` y cuenta como ese hook o plugin; como el token es de un solo uso, a partir de la segunda llamada cuenta como el usuario.
 
-**Hooks** (v8.0). En la pestaña «Eventos» del editor de MyMouse, o con «Ejecutar comando» en una forma o un botón del panel, MyMouse lanza un programa (sin shell ni ventana) cuando pasa algo. El programa recibe el evento `{event, time, data}` por la entrada estándar y en `MYMOUSE_EVENT_JSON`, y además `MYMOUSE_EVENT`, `MYMOUSE_SOCKET` y `MYMOUSE_TOKEN` para volver a MyMouse por la API como «hook». Por ejemplo, un script de PowerShell asignado a `phone.connected`:
+**Hooks** (v8.0). En la pestaña «Eventos» del editor de MyMouse, o con «Ejecutar comando» en una forma o un botón del panel, MyMouse lanza un programa (sin shell ni ventana) cuando pasa algo. El programa recibe el evento `{event, time, data}` por la entrada estándar y en `MYMOUSE_EVENT_JSON`, y además `MYMOUSE_EVENT`, `MYMOUSE_SOCKET` y `MYMOUSE_TOKEN` para volver a MyMouse por la API como «hook», y `MYMOUSE_CLI`, la ruta del CLI, por si no está en el PATH. Por ejemplo, un script de PowerShell asignado a `phone.connected`:
 ```powershell
 # powershell -File conectado.ps1
 $e = [Console]::In.ReadToEnd() | ConvertFrom-Json
@@ -242,6 +244,7 @@ Un plugin es una carpeta con `plugin.json` ([spec §7](../docs/spec-v8-plugins-a
 | `MYMOUSE_PLUGIN_ID` · `MYMOUSE_PLUGIN_DIR` | Su id y su carpeta (también es su carpeta de trabajo) |
 | `MYMOUSE_PLUGIN_CONFIG_DIR` · `MYMOUSE_PLUGIN_STATE_DIR` | Carpetas para su configuración y su estado: no se borran al actualizar ni al desinstalar |
 | `MYMOUSE_LANG` | `es` o `en` |
+| `MYMOUSE_CLI` | La ruta del CLI `mymouse.exe`, por si no está en el PATH (también en sus órdenes y en los hooks) |
 
 - El primer mensaje es `initialize` con ese `token`; recibe los permisos de su manifiesto. Sin token válido, MyMouse responde `invalid_token` y cierra. Tiene 10 s para conectarse.
 - Se rechaza toda conexión con cabecera `Origin` (un navegador) o con un `Host` que no sea `127.0.0.1:<puerto>` o `localhost:<puerto>`. Las tramas binarias cierran la conexión.
@@ -287,7 +290,7 @@ Usa la API de GitHub sin cuenta, que admite unas 60 peticiones por hora. La vist
 
 **Enlazado con `watch`**: tras un cambio, MyMouse espera 1 s sin más cambios, para el servicio, vuelve a leer `plugin.json` y, si sigue activado, lo arranca. No cuentan las carpetas ocultas ni `node_modules`; el plugin debe escribir sus datos en `MYMOUSE_PLUGIN_STATE_DIR`, no en su carpeta. Si el `plugin.json` nuevo pide permisos nuevos, queda desactivado hasta que se acepten; si no vale, se para y arranca solo cuando vuelva a valer. Sus páginas abiertas se quedan: se ven los cambios al recargarlas.
 
-El ejemplo completo es [`plugins/examples/hola`](../plugins/examples/hola/).
+La [guía](../plugins/README.md) lo explica paso a paso, con los ejemplos [`fecha`](../plugins/examples/fecha/) (solo órdenes, PowerShell), [`pomodoro`](../plugins/examples/pomodoro/) (servicio en Node.js) y [`hola`](../plugins/examples/hola/) (todo, en C#).
 
 ## 13. Páginas HTML (v8.1)
 Un plugin con el permiso `pages` declara sus páginas en `pages` ([spec §8](../docs/spec-v8-plugins-aiverse.md)). En el PC, las que tienen `pc: true` se abren en una ventana de MyMouse con WebView2:

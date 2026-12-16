@@ -1120,6 +1120,7 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
             ["MYMOUSE_PLUGIN_CONFIG_DIR"] = config,
             ["MYMOUSE_PLUGIN_STATE_DIR"] = state,
             ["MYMOUSE_LANG"] = _host.Lang(),
+            [HookRunner.CliVariable] = _host.CliPath,
         };
     }
 

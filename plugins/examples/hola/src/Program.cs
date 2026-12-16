@@ -103,7 +103,7 @@ async Task CountChangedAsync()
 Task PostCountAsync() => SendCallAsync("page.post", new JsonObject { ["topic"] = "count", ["data"] = count });
 
 // Desde el bucle de lectura no se espera la respuesta (la leería el propio bucle): se manda y ya. Si fallara, MyMouse lo anota en el
-// registro del plugin (Plugins… → Ver registro).
+// registro del plugin (Plugins… → Log).
 Task ShowCardAsync() => SendCallAsync("toolbox.setCard", new JsonObject
 {
     ["text"] = spanish ? $"¡Hola! Llevas {count}." : $"Hello! You are at {count}.",

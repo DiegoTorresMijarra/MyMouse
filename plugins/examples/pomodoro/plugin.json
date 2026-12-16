@@ -1,0 +1,14 @@
+{
+  "id": "pomodoro",
+  "name": { "es": "Pomodoro", "en": "Pomodoro" },
+  "version": "1.0.0",
+  "api": 1,
+  "minMyMouse": "8.1",
+  "author": "TheCoop",
+  "platforms": ["windows"],
+  "permissions": ["notify", "toolbox"],
+  "service": { "command": ["node", "service.js"] },
+  "actions": [
+    { "id": "empezar", "name": { "es": "Empezar o parar", "en": "Start or stop" } }
+  ]
+}

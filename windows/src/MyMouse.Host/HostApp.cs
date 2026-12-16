@@ -85,7 +85,10 @@ internal sealed class HostApp : IDisposable
 
         // Servicios.
         // «Ejecutar comando» y los hooks (docs/spec-v8-plugins-aiverse.md §5): vuelven a MyMouse por la API con su token.
-        HookRunner = new HookRunner(new ProcessHookLauncher(), who => _api!.Tokens.Issue(who), () => ApiPipe.SocketValue(_api!.PipeName), FileLog.Write);
+        HookRunner = new HookRunner(new ProcessHookLauncher(), who => _api!.Tokens.Issue(who), () => ApiPipe.SocketValue(_api!.PipeName), FileLog.Write)
+        {
+            CliPath = ApiController.CliPath,
+        };
         Executor = _hookingExecutor = new HookingActionExecutor(new WindowsActionExecutor(() => Post(TogglePause), OpenPhoneKeyboard), HookRunner);
         Gestures = new GestureService(Executor);
         Gestures.Unassigned += name =>

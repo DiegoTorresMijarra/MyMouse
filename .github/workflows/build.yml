@@ -108,8 +108,9 @@ jobs:
           dotnet publish src/MyMouse.Cli @common -o out/MyMouse/bin
           Get-ChildItem out/MyMouse -Filter *.pdb -Recurse | Remove-Item
           Compress-Archive -Path out/MyMouse/* -DestinationPath "$env:GITHUB_WORKSPACE/MyMouse-Windows-$name.zip"
-      # El plugin de ejemplo «Hola» (plugins/examples/hola), listo para «Plugins… → Instalar desde .zip» o «mymouse plugin install».
-      - name: Plugin de ejemplo
+      # Los plugins de ejemplo de la guía (plugins/README.md), listos para «Plugins… → Instalar desde .zip» o «mymouse plugin install».
+      # «Hola» se compila; «Fecha» (PowerShell) y «Pomodoro» (Node.js) van tal cual.
+      - name: Plugins de ejemplo
         run: |
           $name = "${{ needs.meta.outputs.version }}"
           $hola = '../plugins/examples/hola'
@@ -118,6 +119,8 @@ jobs:
           Copy-Item "$hola/plugin.json" out/hola
           Copy-Item -Recurse "$hola/ui" out/hola
           Compress-Archive -Path out/hola/* -DestinationPath "$env:GITHUB_WORKSPACE/MyMouse-Plugin-Hola-$name.zip"
+          Compress-Archive -Path ../plugins/examples/fecha/* -DestinationPath "$env:GITHUB_WORKSPACE/MyMouse-Plugin-Fecha-$name.zip"
+          Compress-Archive -Path ../plugins/examples/pomodoro/* -DestinationPath "$env:GITHUB_WORKSPACE/MyMouse-Plugin-Pomodoro-$name.zip"
       # adb para el instalador: solo adb.exe, AdbWinApi.dll, AdbWinUsbApi.dll y la licencia (NOTICE.txt) de las platform-tools de Google.
       - name: Descargar adb
         run: |
@@ -177,7 +180,7 @@ jobs:
           path: |
             MyMouse-Windows-*.zip
             MyMouse-Setup-*.exe
-            MyMouse-Plugin-Hola-*.zip
+            MyMouse-Plugin-*.zip
 
   release:
     if: needs.meta.outputs.tag != ''

@@ -190,6 +190,7 @@ public sealed class PluginTests : IDisposable
         Assert.Equal("4567", launch.Environment["MYMOUSE_PORT"]);
         Assert.Equal(_paths.Config("hola"), launch.Environment["MYMOUSE_PLUGIN_CONFIG_DIR"]);
         Assert.Equal(_paths.State("hola"), launch.Environment["MYMOUSE_PLUGIN_STATE_DIR"]);
+        Assert.Equal(@"C:\MyMouse\bin\mymouse.exe", launch.Environment["MYMOUSE_CLI"]);
         Assert.True(Directory.Exists(_paths.State("hola")));
         // El token es el del servicio: solo vale en el WebSocket.
         Assert.True(_tokens.Redeem(launch.Environment["MYMOUSE_TOKEN"])!.IsService);
@@ -244,6 +245,7 @@ public sealed class PluginTests : IDisposable
         Assert.Equal([@"C:\MyMouse\bin\mymouse.exe", "notify", "Hola"], start.Command.Arguments); // «mymouse» es el CLI de esta MyMouse
         Assert.Equal(_paths.Folder("hola"), start.Command.WorkingDirectory);
         Assert.Equal("hola", start.Environment["MYMOUSE_PLUGIN_ID"]);
+        Assert.Equal(@"C:\MyMouse\bin\mymouse.exe", start.Environment["MYMOUSE_CLI"]);
         var who = _tokens.Redeem(start.Environment["MYMOUSE_TOKEN"])!;
         Assert.Equal((ClientKind.Plugin, "hola", false), (who.Kind, who.PluginId, who.IsService));
         Assert.Contains("\"event\":\"action.ran\"", start.StandardInput);
