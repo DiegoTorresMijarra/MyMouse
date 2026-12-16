@@ -14,9 +14,11 @@ public interface IKeyboardState
 
 /// <summary>
 /// Mientras el móvil está en modo teclado, vigila las luces y la distribución del PC y avisa al móvil: las dos nada más empezar y
-/// después solo cuando cambian (docs/spec-v6-teclado.md §8). Se comprueba cada <see cref="DefaultInterval"/>.
+/// después solo cuando cambian (docs/spec-v6-teclado.md §8). Se comprueba cada <see cref="DefaultInterval"/>, medido con
+/// <paramref name="time"/> (los tests usan un reloj falso para dar las vueltas a mano).
 /// </summary>
-public sealed class KeyboardStateMonitor(IKeyboardState state, Func<Message, CancellationToken, ValueTask> send, TimeSpan? interval = null)
+public sealed class KeyboardStateMonitor(IKeyboardState state, Func<Message, CancellationToken, ValueTask> send, TimeSpan? interval = null,
+    TimeProvider? time = null)
 {
     public static readonly TimeSpan DefaultInterval = TimeSpan.FromMilliseconds(250);
 
@@ -24,7 +26,7 @@ public sealed class KeyboardStateMonitor(IKeyboardState state, Func<Message, Can
     {
         byte? leds = null;
         string? layout = null;
-        using var timer = new PeriodicTimer(interval ?? DefaultInterval);
+        using var timer = new PeriodicTimer(interval ?? DefaultInterval, time ?? TimeProvider.System);
         try
         {
             do

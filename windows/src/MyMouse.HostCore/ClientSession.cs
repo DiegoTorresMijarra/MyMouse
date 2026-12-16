@@ -30,6 +30,7 @@ public sealed class ClientSession
     private readonly PhoneHub? _phone;
     private readonly IKeyboardState? _keyboard;
     private readonly TimeSpan? _keyboardInterval;
+    private readonly TimeProvider? _keyboardTime;
     private readonly HashSet<MouseButton> _pressed = [];
 
     /// <summary>Teclas del modo teclado (usos HID) que están pulsadas: se sueltan si termina la sesión o el modo (docs/spec-v6-teclado.md §5).</summary>
@@ -46,10 +47,12 @@ public sealed class ClientSession
 
     public ClientSession(Stream input, Stream output, IInputInjector injector,
         Func<bool>? isPaused = null, TimeSpan? idleTimeout = null, IGestureService? gestures = null,
-        IWidgetService? widgets = null, PhoneHub? phone = null, IKeyboardState? keyboard = null, TimeSpan? keyboardInterval = null)
+        IWidgetService? widgets = null, PhoneHub? phone = null, IKeyboardState? keyboard = null, TimeSpan? keyboardInterval = null,
+        TimeProvider? keyboardTime = null)
     {
         _keyboard = keyboard;
         _keyboardInterval = keyboardInterval;
+        _keyboardTime = keyboardTime;
         _input = input;
         _output = output;
         _injector = injector;
@@ -395,7 +398,7 @@ public sealed class ClientSession
         if (_keyboard is null || _keyboardWatch is not null) return;
         // Luces y distribución: al entrar y luego solo cuando cambian.
         _keyboardWatch = new CancellationTokenSource();
-        var monitor = new KeyboardStateMonitor(_keyboard, (m, ct) => SendAsync(m, ct), _keyboardInterval);
+        var monitor = new KeyboardStateMonitor(_keyboard, (m, ct) => SendAsync(m, ct), _keyboardInterval, _keyboardTime);
         _ = monitor.RunAsync(_keyboardWatch.Token);
     }
 

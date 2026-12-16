@@ -1,5 +1,6 @@
 using MyMouse.HostCore.Keyboard;
 using MyMouse.HostCore.Phone;
+using Microsoft.Extensions.Time.Testing;
 using MyMouse.Protocol;
 
 namespace MyMouse.HostCore.Tests;
@@ -132,8 +133,31 @@ public class KeyboardSessionTests
     {
         public volatile byte Leds;
         public volatile string Layout = "es";
-        public byte ReadLeds() => Leds;
+        private int _rounds;
+
+        /// <summary>Vueltas que ha empezado el vigilante: cada una lee primero las luces.</summary>
+        public int Rounds => Volatile.Read(ref _rounds);
+
+        public byte ReadLeds()
+        {
+            Interlocked.Increment(ref _rounds);
+            return Leds;
+        }
+
         public string ReadLayoutId() => Layout;
+    }
+
+    private static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(20);
+
+    /// <summary>
+    /// Termina la vuelta en curso del vigilante: avanza el reloj falso un intervalo y espera a que empiece la siguiente. Como el
+    /// vigilante espera cada envío antes de volver a leer, todo lo que mandó la vuelta anterior ya está escrito.
+    /// </summary>
+    private static async Task FinishRoundAsync(FakeState state, FakeTimeProvider time)
+    {
+        var rounds = state.Rounds;
+        time.Advance(Interval);
+        await WaitFor(() => state.Rounds == rounds + 1);
     }
 
     private static byte[] Bytes(params Message[] messages) => messages.SelectMany(MessageCodec.Encode).ToArray();
@@ -246,36 +270,66 @@ public class KeyboardSessionTests
     [Fact]
     public async Task LedsAndLayout_AreSentOnEnteringAndThenOnlyOnChanges()
     {
+        // Las vueltas del vigilante las marca un reloj falso: ninguna comprobación depende de cuánto tarde la máquina.
         var state = new FakeState { Leds = 1, Layout = "es" };
+        var time = new FakeTimeProvider();
         var (pipe, writer) = DuplexPair();
         var sent = new List<Message>();
-        var session = new ClientSession(pipe.Server, pipe.Server, new Injector(), keyboard: state, keyboardInterval: TimeSpan.FromMilliseconds(20));
+        var pongs = 0;
+        var session = new ClientSession(pipe.Server, pipe.Server, new Injector(), keyboard: state, keyboardInterval: Interval, keyboardTime: time);
         var run = session.RunAsync(CancellationToken.None);
         var reading = Task.Run(async () =>
         {
             var reader = new MessageReader(pipe.Client);
-            while (await reader.ReadAsync() is { } m) lock (sent) sent.Add(m);
+            while (await reader.ReadAsync() is { } m)
+            {
+                if (m is PongMessage) Interlocked.Increment(ref pongs);
+                else lock (sent) sent.Add(m);
+            }
         });
 
+        // PING y su PONG: el PONG se escribe después de lo ya escrito, así que al leerlo el móvil ya tiene todo lo anterior. Y como
+        // la sesión atiende los mensajes en orden, también se ha procesado lo que se escribió antes del PING.
+        async Task SyncAsync()
+        {
+            var before = Volatile.Read(ref pongs);
+            await WriteAsync(writer, PingMessage.Instance);
+            await WaitFor(() => Volatile.Read(ref pongs) > before);
+        }
+
+        List<Message> KeyboardSent() => [.. Snapshot(sent).Where(m => m is KeyboardLedsMessage or KeyboardLayoutMessage)];
+
         await WriteAsync(writer, new HelloMessage(1), new KeyboardModeMessage(true));
-        await WaitFor(() => Snapshot(sent).Count(m => m is KeyboardLedsMessage or KeyboardLayoutMessage) >= 2);
-        await Task.Delay(120); // varios ciclos sin cambios: no se repite nada
-        Assert.Equal([new KeyboardLedsMessage(1), new KeyboardLayoutMessage("es")], Snapshot(sent).Where(m => m is KeyboardLedsMessage or KeyboardLayoutMessage));
+        await WaitFor(() => state.Rounds == 1);
+        // Varias vueltas sin cambios: solo lo de la entrada, sin repetir nada.
+        for (var i = 0; i < 3; i++) await FinishRoundAsync(state, time);
+        await SyncAsync();
+        Assert.Equal([new KeyboardLedsMessage(1), new KeyboardLayoutMessage("es")], KeyboardSent());
 
+        // Cada cambio se avisa una vez. Puede verlo la vuelta en curso o la siguiente: tras terminar las dos, ya se ha enviado.
         state.Leds = 3;
-        await WaitFor(() => Snapshot(sent).OfType<KeyboardLedsMessage>().Count() == 2);
-        state.Layout = "us";
-        await WaitFor(() => Snapshot(sent).OfType<KeyboardLayoutMessage>().Count() == 2);
-        Assert.Equal(new KeyboardLedsMessage(3), Snapshot(sent).OfType<KeyboardLedsMessage>().Last());
-        Assert.Equal(new KeyboardLayoutMessage("us"), Snapshot(sent).OfType<KeyboardLayoutMessage>().Last());
+        await FinishRoundAsync(state, time);
+        await FinishRoundAsync(state, time);
+        await SyncAsync();
+        Assert.Equal([new KeyboardLedsMessage(1), new KeyboardLayoutMessage("es"), new KeyboardLedsMessage(3)], KeyboardSent());
 
-        // Al salir del modo teclado se deja de vigilar.
+        state.Layout = "us";
+        await FinishRoundAsync(state, time);
+        await FinishRoundAsync(state, time);
+        await SyncAsync();
+        Assert.Equal([new KeyboardLedsMessage(1), new KeyboardLayoutMessage("es"), new KeyboardLedsMessage(3), new KeyboardLayoutMessage("us")],
+            KeyboardSent());
+
+        // Al salir del modo teclado se deja de vigilar: no empieza ninguna vuelta más ni se avisa del cambio.
         await WriteAsync(writer, new KeyboardModeMessage(false));
-        await Task.Delay(80);
-        var count = Snapshot(sent).Count;
+        await SyncAsync();
+        var rounds = state.Rounds;
+        var count = KeyboardSent().Count;
         state.Leds = 7;
-        await Task.Delay(120);
-        Assert.Equal(count, Snapshot(sent).Count);
+        for (var i = 0; i < 5; i++) time.Advance(Interval);
+        await SyncAsync();
+        Assert.Equal(rounds, state.Rounds);
+        Assert.Equal(count, KeyboardSent().Count);
 
         writer.Dispose();
         await run;
@@ -287,31 +341,87 @@ public class KeyboardSessionTests
     public async Task MonitorDoesNotSendAnEmptyLayout()
     {
         var state = new FakeState { Leds = 0, Layout = "" };
+        var time = new FakeTimeProvider();
         var sent = new List<Message>();
         using var cts = new CancellationTokenSource();
-        var monitor = new KeyboardStateMonitor(state, (m, _) => { lock (sent) sent.Add(m); return ValueTask.CompletedTask; }, TimeSpan.FromMilliseconds(10));
+        var monitor = new KeyboardStateMonitor(state, (m, _) => { lock (sent) sent.Add(m); return ValueTask.CompletedTask; }, Interval, time);
         var run = monitor.RunAsync(cts.Token);
-        await WaitFor(() => Snapshot(sent).Count >= 1);
-        await Task.Delay(50);
+        await WaitFor(() => state.Rounds == 1);
+        await FinishRoundAsync(state, time);
+        await FinishRoundAsync(state, time);
         Assert.Equal([new KeyboardLedsMessage(0)], Snapshot(sent));
+
         state.Layout = "us";
-        await WaitFor(() => Snapshot(sent).Count >= 2);
+        await FinishRoundAsync(state, time);
+        await FinishRoundAsync(state, time);
         cts.Cancel();
         await run;
-        Assert.Equal(new KeyboardLayoutMessage("us"), Snapshot(sent)[1]);
+        Assert.Equal([new KeyboardLedsMessage(0), new KeyboardLayoutMessage("us")], Snapshot(sent));
     }
 
     // ---- utilidades: una conexión en memoria ----
 
     private sealed record Pipe(Stream Server, Stream Client);
 
+    /// <summary>
+    /// Dos tubos en memoria: el móvil escribe en el segundo valor y la sesión lee de él; la sesión escribe y el móvil lee de
+    /// <see cref="Pipe.Client"/>. Asíncronos de verdad: no ocupan hilos del pool esperando (las tuberías anónimas sí, en Windows).
+    /// </summary>
     private static (Pipe, Stream) DuplexPair()
     {
-        var toServer = new System.IO.Pipes.AnonymousPipeServerStream(System.IO.Pipes.PipeDirection.Out);
-        var serverIn = new System.IO.Pipes.AnonymousPipeClientStream(System.IO.Pipes.PipeDirection.In, toServer.ClientSafePipeHandle);
-        var toClient = new System.IO.Pipes.AnonymousPipeServerStream(System.IO.Pipes.PipeDirection.Out);
-        var clientIn = new System.IO.Pipes.AnonymousPipeClientStream(System.IO.Pipes.PipeDirection.In, toClient.ClientSafePipeHandle);
-        return (new Pipe(new Duplex(serverIn, toClient), clientIn), toServer);
+        var toServer = new MemoryPipe();
+        var toClient = new MemoryPipe();
+        return (new Pipe(new Duplex(toServer, toClient), toClient), toServer);
+    }
+
+    /// <summary>Tubo en memoria: lo que se escribe se lee en orden; al cerrarlo, la lectura acaba (devuelve 0) tras lo pendiente.</summary>
+    private sealed class MemoryPipe : Stream
+    {
+        private readonly System.Threading.Channels.Channel<byte[]> _chunks = System.Threading.Channels.Channel.CreateUnbounded<byte[]>();
+        private byte[] _current = [];
+        private int _pos;
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            while (_pos >= _current.Length)
+            {
+                if (!await _chunks.Reader.WaitToReadAsync(cancellationToken).ConfigureAwait(false)) return 0;
+                if (!_chunks.Reader.TryRead(out var next)) continue;
+                _current = next;
+                _pos = 0;
+            }
+            var n = Math.Min(buffer.Length, _current.Length - _pos);
+            _current.AsMemory(_pos, n).CopyTo(buffer);
+            _pos += n;
+            return n;
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (!_chunks.Writer.TryWrite(buffer.ToArray())) throw new IOException("Tubo cerrado");
+            return ValueTask.CompletedTask;
+        }
+
+        public override void Write(byte[] buffer, int offset, int count) => WriteAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
+        public override int Read(byte[] buffer, int offset, int count) => ReadAsync(buffer, offset, count).GetAwaiter().GetResult();
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override Task FlushAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) _chunks.Writer.TryComplete();
+            base.Dispose(disposing);
+        }
     }
 
     private sealed class Duplex(Stream read, Stream write) : Stream
@@ -322,6 +432,7 @@ public class KeyboardSessionTests
         public override long Length => throw new NotSupportedException();
         public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
         public override void Flush() => write.Flush();
+        public override Task FlushAsync(CancellationToken ct) => write.FlushAsync(ct);
         public override int Read(byte[] buffer, int offset, int count) => read.Read(buffer, offset, count);
         public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct) => read.ReadAsync(buffer, offset, count, ct);
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) => read.ReadAsync(buffer, ct);
