@@ -208,5 +208,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.meta.outputs.tag }}
+        # Al subir a la rama y a master a la vez, las dos ejecuciones intentan crearla: si ya la creó la otra, no es un error.
         run: |
-          gh release create "$TAG" dist/* --target "$GITHUB_SHA" --prerelease --title "$TAG" --notes-file "docs/releases/$TAG.md"
+          if ! gh release create "$TAG" dist/* --target "$GITHUB_SHA" --prerelease --title "$TAG" --notes-file "docs/releases/$TAG.md"; then
+            gh release view "$TAG" >/dev/null 2>&1 || exit 1
+            echo "La release $TAG ya existe: la creó otra ejecución."
+          fi
