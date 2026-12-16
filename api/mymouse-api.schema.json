@@ -525,10 +525,10 @@
         }
       },
       "plugin.stop": {
-        "summary": "El servicio debe cerrarse: a los 3 s MyMouse lo mata.",
+        "summary": "El servicio debe cerrarse: a los 3 s MyMouse lo mata. `reason` (desde la 8.2) dice por qué se para.",
         "to": "servicio de plugin",
         "params": {
-          "$ref": "#/$defs/Empty"
+          "$ref": "#/$defs/notification.plugin.stop.params"
         }
       }
     }
@@ -2017,6 +2017,20 @@
         "theme"
       ],
       "additionalProperties": false
+    },
+    "notification.plugin.stop.params": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "enum": [
+            "disable",
+            "uninstall",
+            "update",
+            "reload",
+            "shutdown"
+          ]
+        }
+      }
     },
     "notification.lang.changed.params": {
       "type": "object",

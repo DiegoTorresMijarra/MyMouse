@@ -284,6 +284,7 @@ public sealed class PluginTests : IDisposable
 
         var disabling = m.DisableAsync("hola", default);
         Assert.Equal("plugin.stop", peer.Sent.Last().Method);
+        Assert.Equal("disable", (string?)peer.Sent.Last().Params!["reason"]);
         Assert.False(disabling.IsCompleted);
         _time.Advance(TimeSpan.FromSeconds(3));
         var info = await disabling;

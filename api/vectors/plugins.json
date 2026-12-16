@@ -24,8 +24,8 @@
         {"send": {"jsonrpc": "2.0", "id": 4, "method": "toolbox.clearCard"}},
         {"expect": {"jsonrpc": "2.0", "id": 4, "result": {}}},
         {"calls": ["clear card hola"]},
-        {"toService": {"method": "plugin.stop", "params": {}}},
-        {"expect": {"jsonrpc": "2.0", "method": "plugin.stop", "params": {}}}
+        {"toService": {"method": "plugin.stop", "params": {"reason": "disable"}}},
+        {"expect": {"jsonrpc": "2.0", "method": "plugin.stop", "params": {"reason": "disable"}}}
       ]
     },
     {

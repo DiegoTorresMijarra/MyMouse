@@ -1,0 +1,150 @@
+using System.Text.Json.Nodes;
+
+namespace AiVerse;
+
+public enum SessionState
+{
+    Idle,
+    Working,
+    Waiting,
+}
+
+/// <summary>Una sesión de un agente que está abierta ahora.</summary>
+public sealed class Session
+{
+    public required string Id { get; init; }
+    public string Agent { get; init; } = "claude";
+    public string? Cwd { get; set; }
+    public string? Name { get; set; }
+    public SessionState State { get; set; }
+    /// <summary>En qué está: la herramienta que usa o lo que pregunta.</summary>
+    public string? Detail { get; set; }
+    public DateTimeOffset Since { get; set; }
+    public DateTimeOffset LastSeen { get; set; }
+    public string? Transcript { get; set; }
+    /// <summary>Se ha visto en el registro de sesiones de Claude Code: cuando desaparece de él, está cerrada.</summary>
+    public bool Registered { get; set; }
+    public Dictionary<string, string> Subagents { get; } = [];
+}
+
+/// <summary>Una sesión viva según <c>~/.claude/sessions</c>.</summary>
+public sealed record RegisteredSession(string Id, string? Cwd, string? Name, string? Status, DateTimeOffset StatusAt);
+
+/// <summary>El estado de las sesiones, a partir de los hooks y del registro. No es seguro entre hilos: lo protege quien lo usa.</summary>
+public sealed class Sessions
+{
+    // Sin registro que la confirme, una sesión de la que no se sabe nada en este tiempo se da por cerrada.
+    private static readonly TimeSpan Forget = TimeSpan.FromHours(12);
+
+    private readonly Dictionary<string, Session> _sessions = [];
+
+    public IReadOnlyCollection<Session> All => _sessions.Values;
+
+    public int Count(SessionState state) => _sessions.Values.Count(s => s.State == state);
+
+    /// <summary>Aplica el JSON que un hook de Claude Code recibe. Devuelve la sesión si acaba de ponerse a esperar al usuario.</summary>
+    public Session? Apply(JsonObject hook, DateTimeOffset now)
+    {
+        if (hook.Text("session_id") is not { Length: > 0 } id || hook.Text("hook_event_name") is not { } name) return null;
+        if (name == "SessionEnd")
+        {
+            _sessions.Remove(id);
+            return null;
+        }
+        var session = Get(id, now);
+        session.LastSeen = now;
+        session.Cwd ??= hook.Text("cwd");
+        session.Transcript = hook.Text("transcript_path") ?? session.Transcript;
+        var agent = hook.Text("agent_id");
+        var tool = hook.Text("tool_name");
+        var before = session.State;
+        switch (name)
+        {
+            case "SessionStart":
+                if (hook.Text("source") != "compact") Set(session, SessionState.Idle, null, now);
+                break;
+            case "UserPromptSubmit":
+                Set(session, SessionState.Working, null, now);
+                break;
+            case "PreToolUse" when tool is "AskUserQuestion" or "ExitPlanMode":
+            case "PermissionRequest":
+                Set(session, SessionState.Waiting, tool, now);
+                break;
+            case "PreToolUse":
+            case "PostToolUse":
+                Set(session, SessionState.Working, tool, now);
+                break;
+            case "PreCompact":
+                Set(session, SessionState.Working, "compact", now);
+                break;
+            case "Notification":
+                if (hook.Text("notification_type") is "permission_prompt" or "agent_needs_input" or "elicitation_dialog")
+                    Set(session, SessionState.Waiting, session.Detail, now);
+                else if (hook.Text("notification_type") == "idle_prompt")
+                    Set(session, SessionState.Idle, null, now);
+                break;
+            case "SubagentStart" when agent is not null:
+                session.Subagents[agent] = hook.Text("agent_type") ?? "agent";
+                Set(session, SessionState.Working, session.Detail, now);
+                break;
+            case "SubagentStop" when agent is not null:
+                session.Subagents.Remove(agent);
+                break;
+            case "Stop":
+            case "StopFailure":
+                // Un subagente en segundo plano puede seguir: se quita con su SubagentStop.
+                Set(session, SessionState.Idle, name == "StopFailure" ? hook.Text("error") : null, now);
+                break;
+        }
+        return before != SessionState.Waiting && session.State == SessionState.Waiting ? session : null;
+    }
+
+    /// <summary>
+    /// Pone al día las sesiones con el registro de Claude Code: descubre las que ya estaban abiertas, quita las cerradas y corrige el
+    /// estado si el registro es más nuevo que el último hook. Devuelve las que acaban de ponerse a esperar.
+    /// </summary>
+    public List<Session> Sync(IReadOnlyList<RegisteredSession> registry, DateTimeOffset now)
+    {
+        List<Session> waiting = [];
+        var live = registry.Select(r => r.Id).ToHashSet();
+        foreach (var gone in _sessions.Values.Where(s => !live.Contains(s.Id) && (s.Registered || now - s.LastSeen > Forget)).ToList())
+            _sessions.Remove(gone.Id);
+        foreach (var entry in registry)
+        {
+            var isNew = !_sessions.ContainsKey(entry.Id);
+            var session = Get(entry.Id, now);
+            session.Registered = true;
+            session.Cwd ??= entry.Cwd;
+            session.Name = entry.Name ?? session.Name;
+            session.LastSeen = now;
+            SessionState? state = entry.Status switch
+            {
+                "busy" => SessionState.Working,
+                "waiting" => SessionState.Waiting,
+                "idle" => SessionState.Idle,
+                _ => null,
+            };
+            if (state is not { } value) continue;
+            if (!isNew && entry.StatusAt <= session.Since) continue;
+            var before = session.State;
+            var at = entry.StatusAt > DateTimeOffset.UnixEpoch && entry.StatusAt < now ? entry.StatusAt : now;
+            Set(session, value, value == SessionState.Idle ? null : session.Detail, at);
+            if (!isNew && before != SessionState.Waiting && value == SessionState.Waiting) waiting.Add(session);
+        }
+        return waiting;
+    }
+
+    private Session Get(string id, DateTimeOffset now)
+    {
+        if (!_sessions.TryGetValue(id, out var session))
+            _sessions[id] = session = new Session { Id = id, Since = DateTimeOffset.MinValue, LastSeen = now };
+        return session;
+    }
+
+    private static void Set(Session session, SessionState state, string? detail, DateTimeOffset now)
+    {
+        if (session.State != state || session.Since == DateTimeOffset.MinValue) session.Since = now;
+        session.State = state;
+        session.Detail = detail;
+    }
+}

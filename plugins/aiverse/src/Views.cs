@@ -1,0 +1,113 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+
+namespace AiVerse;
+
+/// <summary>Lo que se le manda a la página (Monitor, Totales, Historial y Perfil) y el texto de la tarjeta.</summary>
+public static class Views
+{
+    public static string Card(int sessions, int working, int waiting, bool spanish)
+    {
+        if (sessions == 0) return spanish ? "AiVerse · sin sesiones" : "AiVerse · no sessions";
+        return spanish
+            ? $"{working} trabajando · {waiting} te {(waiting == 1 ? "espera" : "esperan")}"
+            : $"{working} working · {waiting} waiting for you";
+    }
+
+    public static string Name(Session s) => s.Name ?? (s.Cwd is null ? s.Id[..Math.Min(8, s.Id.Length)] : Usage.ProjectName(s.Cwd));
+
+    public static JsonObject Monitor(Sessions sessions, Usage usage)
+    {
+        var spent = usage.Buckets.GroupBy(p => p.Key.Session).ToDictionary(g => g.Key, g => g.Sum(p => p.Value.Total));
+        var list = sessions.All
+            .OrderByDescending(s => s.State).ThenBy(s => Name(s), StringComparer.OrdinalIgnoreCase)
+            .Select(s =>
+            {
+                var context = usage.Context(s.Id);
+                return (JsonNode)new JsonObject
+                {
+                    ["id"] = s.Id,
+                    ["agent"] = s.Agent,
+                    ["name"] = Name(s),
+                    ["project"] = s.Cwd is null ? null : Usage.ProjectName(s.Cwd),
+                    ["state"] = s.State.ToString().ToLowerInvariant(),
+                    ["detail"] = s.Detail,
+                    ["since"] = s.Since.ToUnixTimeMilliseconds(),
+                    ["model"] = context?.Model,
+                    ["context"] = context?.Context,
+                    ["tokens"] = spent.GetValueOrDefault(s.Id),
+                    ["subagents"] = new JsonArray([.. s.Subagents.Values.Select(v => (JsonNode)v)]),
+                };
+            });
+        return new JsonObject
+        {
+            ["sessions"] = new JsonArray([.. list]),
+            ["working"] = sessions.Count(SessionState.Working),
+            ["waiting"] = sessions.Count(SessionState.Waiting),
+        };
+    }
+
+    public static JsonObject Consumption(Usage usage, DateOnly today)
+    {
+        var all = usage.Buckets.ToList();
+        static Tokens Sum(IEnumerable<KeyValuePair<UsageKey, Tokens>> items) => items.Aggregate(default(Tokens), (t, p) => t + p.Value);
+        static JsonArray By(List<KeyValuePair<UsageKey, Tokens>> items, Func<UsageKey, string> name) => new([.. items
+            .GroupBy(p => name(p.Key))
+            .Select(g => (Name: g.Key, Total: Sum(g).Total))
+            .OrderByDescending(g => g.Total).Take(10)
+            .Select(g => (JsonNode)new JsonObject { ["name"] = g.Name, ["total"] = g.Total })]);
+        static string Date(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+        var byDay = all.GroupBy(p => p.Key.Day).ToDictionary(g => g.Key, Sum);
+        var days = byDay.Keys.Order().ToList();
+        var streak = 0;
+        var best = 0;
+        for (var i = 0; i < days.Count; i++)
+        {
+            streak = i > 0 && days[i - 1].AddDays(1) == days[i] ? streak + 1 : 1;
+            best = Math.Max(best, streak);
+        }
+        var history = all.GroupBy(p => p.Key.Session)
+            .Select(g => (
+                Day: g.Max(p => p.Key.Day),
+                Hour: g.OrderByDescending(p => p.Key.Day).ThenByDescending(p => p.Key.Hour).First().Key.Hour,
+                Project: g.First().Key.Project,
+                Models: g.Select(p => p.Key.Model).Distinct().Order().ToList(),
+                Total: Sum(g).Total))
+            .OrderByDescending(s => s.Day).ThenByDescending(s => s.Hour)
+            .Take(100)
+            .Select(s => (JsonNode)new JsonObject
+            {
+                ["day"] = Date(s.Day),
+                ["project"] = s.Project,
+                ["models"] = new JsonArray([.. s.Models.Select(m => (JsonNode)m)]),
+                ["total"] = s.Total,
+            });
+
+        return new JsonObject
+        {
+            ["totals"] = new JsonObject
+            {
+                ["today"] = Sum(all.Where(p => p.Key.Day == today)).ToJson(),
+                ["week"] = Sum(all.Where(p => p.Key.Day > today.AddDays(-7))).ToJson(),
+                ["month"] = Sum(all.Where(p => p.Key.Day > today.AddDays(-30))).ToJson(),
+                ["all"] = Sum(all).ToJson(),
+                ["models"] = By(all, k => k.Model),
+                ["projects"] = By(all, k => k.Project),
+                ["days"] = new JsonArray([.. Enumerable.Range(0, 30).Select(i => today.AddDays(i - 29))
+                    .Select(d => (JsonNode)new JsonObject { ["day"] = Date(d), ["total"] = byDay.GetValueOrDefault(d).Total })]),
+            },
+            ["history"] = new JsonArray([.. history]),
+            ["profile"] = new JsonObject
+            {
+                ["sessions"] = all.Select(p => p.Key.Session).Distinct().Count(),
+                ["activeDays"] = days.Count,
+                ["bestStreak"] = best,
+                ["since"] = days.Count == 0 ? null : Date(days[0]),
+                ["topModel"] = all.GroupBy(p => p.Key.Model).MaxBy(g => Sum(g).Output)?.Key,
+                ["topProject"] = all.GroupBy(p => p.Key.Project).MaxBy(g => Sum(g).Total)?.Key,
+                ["peakHour"] = all.GroupBy(p => p.Key.Hour).MaxBy(g => Sum(g).Output)?.Key,
+            },
+        };
+    }
+}

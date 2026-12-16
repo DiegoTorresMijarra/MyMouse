@@ -155,7 +155,7 @@ Una acción **sin** `command` no lanza nada: se le manda al servicio.
 | `plugin.open` | `{}` | Lo abren desde la bandeja (`tray: true`) y no tiene página `panel` |
 | `page.event` | `{page, topic, data?}` | Una de sus páginas llamó a `mymouse.send` (§6) |
 | `theme.changed` · `lang.changed` | `{theme}` · `{lang}` | Cambió el tema o el idioma |
-| `plugin.stop` | `{}` | Se va a parar |
+| `plugin.stop` | `{reason?}` | Se va a parar. `reason` (8.2): `disable`, `uninstall`, `update`, `reload` o `shutdown` |
 
 Ignora las que no conozcas: las traerá una versión más nueva.
 

@@ -1,0 +1,254 @@
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json.Nodes;
+using AiVerse;
+
+// El servicio de AiVerse (docs/spec-v8-plugins-aiverse.md §12). Solo ve: los hooks de Claude Code le llegan como plugin.message (los
+// reenvía «mymouse send aiverse agent.event -»), y lo completa con el registro de sesiones y las transcripciones de ~/.claude.
+// No abre ningún puerto ni sale a internet.
+
+var port = Arg("--port") ?? Environment.GetEnvironmentVariable("MYMOUSE_PORT");
+var token = Arg("--token") ?? Environment.GetEnvironmentVariable("MYMOUSE_TOKEN");
+if (port is null || token is null)
+{
+    Console.Error.WriteLine("AiVerse es un plugin de MyMouse: lo arranca MyMouse con --port y --token.");
+    return 2;
+}
+var spanish = (Environment.GetEnvironmentVariable("MYMOUSE_LANG") ?? "es").StartsWith("es", StringComparison.Ordinal);
+
+var claude = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") is { Length: > 0 } custom
+    ? custom
+    : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude");
+var settings = Path.Combine(claude, "settings.json");
+var stateDir = Environment.GetEnvironmentVariable("MYMOUSE_PLUGIN_STATE_DIR") ?? Path.Combine(AppContext.BaseDirectory, "state");
+var configDir = Environment.GetEnvironmentVariable("MYMOUSE_PLUGIN_CONFIG_DIR") ?? stateDir;
+var usageFile = Path.Combine(stateDir, "usage.json");
+var configFile = Path.Combine(configDir, "config.json");
+var backup = Path.Combine(stateDir, "claude-settings.backup.json");
+var notifyWhenWaiting = File.Exists(configFile)
+    && Json.Object(File.ReadAllText(configFile))?["notifyWhenWaiting"] is JsonValue flag && flag.TryGetValue<bool>(out var on) && on;
+
+var gate = new object(); // protege sessions y usage
+var sessions = new Sessions();
+var usage = new Usage();
+var sending = new SemaphoreSlim(1, 1);
+var stop = new CancellationTokenSource();
+var nextId = 0;
+string? card = null;
+string? hooksProblem = null;
+
+using var socket = new ClientWebSocket();
+await socket.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/"), CancellationToken.None);
+await CallAsync("initialize", new JsonObject
+{
+    ["api"] = 1,
+    ["client"] = new JsonObject { ["name"] = "aiverse", ["version"] = "1.0.0" },
+    ["permissions"] = new JsonArray("notify", "toolbox", "pages"),
+    ["token"] = token,
+});
+await SendAsync(new JsonObject { ["jsonrpc"] = "2.0", ["method"] = "initialized" });
+
+var cli = Environment.GetEnvironmentVariable("MYMOUSE_CLI");
+hooksProblem = cli is null ? "MyMouse no dijo dónde está su CLI" : ClaudeHooks.Install(settings, cli, backup);
+if (hooksProblem is not null) Console.WriteLine($"No se pusieron los hooks de Claude Code: {hooksProblem}");
+
+lock (gate) usage.Load(usageFile);
+var watching = Task.Run(WatchSessionsAsync);
+var counting = Task.Run(CountUsageAsync);
+
+while (await ReceiveAsync() is { } message)
+{
+    var method = message.Text("method");
+    var data = message["params"];
+    switch (method)
+    {
+        case "plugin.message" when data.Text("topic") == "agent.event" && data!["data"] is JsonObject hook:
+        {
+            Session? waiting;
+            lock (gate) waiting = sessions.Apply(hook, DateTimeOffset.UtcNow);
+            if (waiting is not null) await WarnAsync(waiting);
+            await PublishMonitorAsync();
+            break;
+        }
+        case "plugin.action" when data.Text("id") == "open":
+        case "plugin.open":
+            await NotifyServerAsync("page.open", new JsonObject { ["page"] = "panel" });
+            break;
+        case "page.event" when data.Text("topic") == "ready":
+            await PublishMonitorAsync(force: true);
+            await PublishUsageAsync();
+            break;
+        case "page.event" when data.Text("topic") == "notify" && data!["data"] is JsonValue value && value.TryGetValue<bool>(out var wanted):
+            notifyWhenWaiting = wanted;
+            Json.WriteFile(configFile, new JsonObject { ["notifyWhenWaiting"] = wanted });
+            await PublishMonitorAsync(force: true);
+            break;
+        case "lang.changed":
+            spanish = (data.Text("lang") ?? "es").StartsWith("es", StringComparison.Ordinal);
+            await PublishMonitorAsync(force: true);
+            break;
+        case "plugin.stop":
+            // Al desactivarlo o desinstalarlo se quitan los hooks. Al cerrar MyMouse o actualizar el plugin se quedan.
+            if (data.Text("reason") is "disable" or "uninstall" && ClaudeHooks.Uninstall(settings, backup) is { } problem)
+                Console.WriteLine($"No se quitaron los hooks de Claude Code: {problem}");
+            await stop.CancelAsync();
+            await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "bye", CancellationToken.None);
+            await Task.WhenAll(watching, counting);
+            return 0;
+    }
+}
+await stop.CancelAsync();
+await Task.WhenAll(watching, counting);
+return 0;
+
+// Las sesiones abiertas, cada 2 s: descubre las que ya estaban y quita las cerradas. Los hooks llegan al momento.
+async Task WatchSessionsAsync()
+{
+    var folder = Path.Combine(claude, "sessions");
+    while (!stop.IsCancellationRequested)
+    {
+        try
+        {
+            var registry = ClaudeRegistry.Read(folder);
+            List<Session> waiting;
+            lock (gate) waiting = sessions.Sync(registry, DateTimeOffset.UtcNow);
+            foreach (var s in waiting) await WarnAsync(s);
+            await PublishMonitorAsync();
+            await Task.Delay(TimeSpan.FromSeconds(2), stop.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Sesiones: {ex.Message}");
+            await Task.Delay(TimeSpan.FromSeconds(10));
+        }
+    }
+}
+
+// El consumo, cada 10 s. La primera vuelta lee todas las transcripciones y puede tardar: va aparte.
+async Task CountUsageAsync()
+{
+    var projects = Path.Combine(claude, "projects");
+    while (!stop.IsCancellationRequested)
+    {
+        try
+        {
+            if (usage.Scan(projects, gate))
+            {
+                lock (gate) usage.Save(usageFile);
+                await PublishMonitorAsync(force: true);
+                await PublishUsageAsync();
+            }
+            await Task.Delay(TimeSpan.FromSeconds(10), stop.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Consumo: {ex.Message}");
+            await Task.Delay(TimeSpan.FromSeconds(30));
+        }
+    }
+}
+
+Task WarnAsync(Session s) => notifyWhenWaiting
+    ? NotifyServerAsync("notify.show", new JsonObject
+    {
+        ["title"] = "AiVerse",
+        ["text"] = spanish ? $"{Views.Name(s)} te espera." : $"{Views.Name(s)} is waiting for you.",
+    })
+    : Task.CompletedTask;
+
+// La tarjeta solo se manda cuando cambia su texto; la página, siempre (si no está abierta, no le llega a nadie).
+async Task PublishMonitorAsync(bool force = false)
+{
+    JsonObject view;
+    string text;
+    lock (gate)
+    {
+        view = Views.Monitor(sessions, usage);
+        text = Views.Card(sessions.All.Count, sessions.Count(SessionState.Working), sessions.Count(SessionState.Waiting), spanish);
+    }
+    view["notify"] = notifyWhenWaiting;
+    view["hooksProblem"] = hooksProblem;
+    if (force || text != card)
+    {
+        card = text;
+        await NotifyServerAsync("toolbox.setCard", new JsonObject { ["text"] = text });
+    }
+    await NotifyServerAsync("page.post", new JsonObject { ["topic"] = "monitor", ["data"] = view });
+}
+
+Task PublishUsageAsync()
+{
+    JsonObject view;
+    lock (gate) view = Views.Consumption(usage, DateOnly.FromDateTime(DateTime.Now));
+    return NotifyServerAsync("page.post", new JsonObject { ["topic"] = "usage", ["data"] = view });
+}
+
+// Antes de entrar en el bucle: se espera la respuesta de initialize.
+async Task CallAsync(string method, JsonObject parameters)
+{
+    await NotifyServerAsync(method, parameters);
+    if (await ReceiveAsync() is not { } answer || answer["error"] is not null)
+        throw new InvalidOperationException($"MyMouse rechazó {method}");
+}
+
+// Una llamada cuya respuesta no se espera: si falla, MyMouse lo anota en el registro del plugin.
+Task NotifyServerAsync(string method, JsonObject parameters) => SendAsync(new JsonObject
+{
+    ["jsonrpc"] = "2.0",
+    ["id"] = Interlocked.Increment(ref nextId),
+    ["method"] = method,
+    ["params"] = parameters,
+});
+
+async Task SendAsync(JsonObject message)
+{
+    var bytes = Encoding.UTF8.GetBytes(message.ToJsonString());
+    await sending.WaitAsync();
+    try
+    {
+        if (socket.State == WebSocketState.Open) await socket.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None);
+    }
+    catch (WebSocketException)
+    {
+        // MyMouse se cerró: el bucle de lectura termina.
+    }
+    finally
+    {
+        sending.Release();
+    }
+}
+
+async Task<JsonObject?> ReceiveAsync()
+{
+    var buffer = new byte[64 * 1024];
+    using var text = new MemoryStream();
+    while (true)
+    {
+        WebSocketReceiveResult result;
+        try
+        {
+            result = await socket.ReceiveAsync(buffer, CancellationToken.None);
+        }
+        catch (WebSocketException)
+        {
+            return null;
+        }
+        if (result.MessageType == WebSocketMessageType.Close) return null;
+        text.Write(buffer, 0, result.Count);
+        if (result.EndOfMessage) return Json.Object(Encoding.UTF8.GetString(text.ToArray())) ?? [];
+    }
+}
+
+string? Arg(string name)
+{
+    var i = Array.IndexOf(args, name);
+    return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+}

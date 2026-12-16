@@ -32,4 +32,9 @@
     <ProjectReference Include="..\..\src\MyMouse.HostCore\MyMouse.HostCore.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- AiVerseServiceTests arranca el servicio de AiVerse de verdad. -->
+    <ProjectReference Include="..\..\..\plugins\aiverse\src\AiVerse.csproj" />
+  </ItemGroup>
+
 </Project>

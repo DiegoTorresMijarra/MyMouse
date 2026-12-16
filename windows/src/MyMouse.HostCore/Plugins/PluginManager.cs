@@ -304,7 +304,7 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
             SaveSettings();
         }
         Pages?.CloseAll(id);
-        await StopAsync(entry).ConfigureAwait(false);
+        await StopAsync(entry, "disable").ConfigureAwait(false);
         lock (_gate)
         {
             entry.Card = null;
@@ -325,7 +325,7 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
         }
         Pages?.CloseAll(id);
         StopWatching(entry);
-        await StopAsync(entry).ConfigureAwait(false);
+        await StopAsync(entry, "uninstall").ConfigureAwait(false);
         // De un plugin enlazado solo se quita el enlace: su carpeta es del desarrollador y no se toca.
         if (!entry.Linked)
         {
@@ -439,7 +439,7 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
         if (old is not null)
         {
             Pages?.CloseAll(id);
-            await StopAsync(old).ConfigureAwait(false);
+            await StopAsync(old, "update").ConfigureAwait(false);
         }
 
         var target = _paths.Folder(id);
@@ -530,7 +530,7 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
         {
             Pages?.CloseAll(id);
             StopWatching(old);
-            await StopAsync(old).ConfigureAwait(false);
+            await StopAsync(old, "update").ConfigureAwait(false);
         }
         var entry = Replace(old, () =>
         {
@@ -551,7 +551,7 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
         List<Entry> all;
         lock (_gate) all = [.. _plugins.Values];
         foreach (var e in all) StopWatching(e);
-        return Task.WhenAll(all.Select(StopAsync));
+        return Task.WhenAll(all.Select(e => StopAsync(e, "shutdown")));
     }
 
     // ---- Plugins enlazados con --watch ----
@@ -628,7 +628,7 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
         var wasEnabled = old.Enabled || old.ResumeEnabled;
         Write(old, "cambió su carpeta: se recarga");
         StopWatching(old);
-        await StopAsync(old).ConfigureAwait(false);
+        await StopAsync(old, "reload").ConfigureAwait(false);
         var entry = Replace(old, () =>
         {
             var e = ReadFolder(old.Id, old.Folder, linked: true);
@@ -771,8 +771,8 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
         Changed?.Invoke();
     }
 
-    /// <summary>Manda <c>plugin.stop</c>, espera 3 s y, si sigue vivo, lo mata.</summary>
-    private async Task StopAsync(Entry entry)
+    /// <summary>Manda <c>plugin.stop {reason}</c>, espera 3 s y, si sigue vivo, lo mata.</summary>
+    private async Task StopAsync(Entry entry, string reason)
     {
         IPluginProcess? process;
         IApiPeer? peer;
@@ -787,7 +787,7 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
             if (process is not null)
             {
                 // Sin conexión no se le puede pedir que se cierre: se mata ya.
-                if (peer is not null) await peer.NotifyAsync("plugin.stop", new JsonObject()).ConfigureAwait(false);
+                if (peer is not null) await peer.NotifyAsync("plugin.stop", new JsonObject { ["reason"] = reason }).ConfigureAwait(false);
                 var first = peer is null ? null : await Task.WhenAny(process.Exited, Task.Delay(StopTimeout, _time)).ConfigureAwait(false);
                 if (first != process.Exited)
                 {

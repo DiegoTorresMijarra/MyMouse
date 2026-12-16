@@ -415,6 +415,14 @@ Lo de la spec anterior sigue en pie *(Diego)*:
 - **v8.2:** con dos sesiones reales de Claude Code abiertas, la página y la tarjeta enseñan su estado en menos de 5 s.
 - **v8.3:** las cuatro vistas se ven en el móvil, con los mismos datos que en el PC.
 
+> **Al implementarlo para Claude Code (16-12-2026)** *(decisión)*: el plugin está en [`plugins/aiverse`](../plugins/aiverse/README.md).
+> - **Hooks:** en los ajustes de usuario de Claude Code, con la ruta completa del CLI (`MYMOUSE_CLI`), sin shell (`args`) y con `async`, para no frenar al agente ni enseñarle errores si MyMouse está cerrada. No llevan el `mymouse` a secas del ejemplo de §12.2.
+> - **Sesiones ya abiertas:** se descubren en `~/.claude/sessions` (no documentado: solo complementa a los hooks).
+> - **Contexto y tokens:** de las transcripciones de `~/.claude/projects`, contando cada respuesta una vez y guardando lo contado. El contexto va en tokens, sin porcentaje.
+> - **«Te esperan»:** las sesiones que piden permiso o hacen una pregunta. Las que acabaron su turno salen como paradas.
+> - **`plugin.stop`** lleva ahora `reason`, para quitar los hooks solo al desactivar o desinstalar.
+> - **Pendiente:** Codex CLI, Gemini CLI, herdr y la cuota del plan.
+
 ## 13. Versiones y tareas
 *(Diego: este orden)*
 
@@ -435,9 +443,9 @@ Lo de la spec anterior sigue en pie *(Diego)*:
 ## 14. Por comprobar
 Cada punto se comprueba antes de la tarea a la que afecta:
 1. **Política de Play** sobre JavaScript en un WebView, en la fuente oficial. Antes de la v8.3.
-2. **Hooks de cada agente** (Claude Code, Codex CLI y Gemini CLI): cuáles hay, qué datos dan y cómo se instalan. Antes de AiVerse. Los de Claude Code ya están leídos (investigación, §1.5).
-3. **Cuota del plan** de cada agente: de dónde sale. Antes de la vista Totales.
-4. **herdr**: qué eventos da su socket para el estado de los agentes. Antes de la fuente herdr. El socket API ya está leído (investigación, §1.7).
+2. **Hooks de cada agente** (Claude Code, Codex CLI y Gemini CLI): cuáles hay, qué datos dan y cómo se instalan. Antes de AiVerse. Los de Claude Code ya están leídos (investigación, §1.5). *(16-12-2026, documentación oficial: Codex CLI tiene hooks parecidos a los de Claude Code, en `~/.codex/hooks.json`, con `session_id`, `cwd` y `transcript_path`; hay que darles confianza con `/hooks`, no tiene `Notification` (la espera es `PermissionRequest`) y no dice qué shell usa en Windows. Gemini CLI tiene los suyos en `~/.gemini/settings.json` (`BeforeAgent`, `AfterAgent`, `Notification` con `ToolPermission`…), pero su documentación avisa de que Antigravity CLI lo sustituyó el 18-06-2026. Ninguno de los dos está instalado en el PC de pruebas: sin probar.)*
+3. **Cuota del plan** de cada agente: de dónde sale. Antes de la vista Totales. *(16-12-2026: en Claude Code, la única vía documentada es el JSON de la línea de estado (`rate_limits.five_hour` y `seven_day`), solo en planes de pago de claude.ai. Para leerla, AiVerse tendría que ponerse en medio de la línea de estado del usuario: sin decidir, y la vista Totales va por ahora sin cuota. De Codex y Gemini no se ha encontrado de dónde sacarla.)*
+4. **herdr**: qué eventos da su socket para el estado de los agentes. Antes de la fuente herdr. El socket API ya está leído (investigación, §1.7). *(16-12-2026: `pane.agent_status_changed` por `events.subscribe`, o `agent.list`, con los estados `idle`, `working`, `blocked`, `done` y `unknown`. La suscripción al evento pide el panel. La documentación no da el nombre de la tubería en Windows y recomienda usar su CLI (`herdr api snapshot`).)*
 5. **WebView2**: que el runtime esté en Windows 10 y 11 sin instalar nada, y cómo se distribuye si falta. Antes de las páginas en el PC. *(15-12-2026, documentación de Microsoft: el runtime Evergreen viene con Windows 11 y Microsoft lo instaló en los Windows 10 que pueden tenerlo; recomienda cubrir los pocos que no lo tienen. MyMouse lo comprueba al abrir una página y, si falta, avisa con el enlace a la descarga oficial. El instalador de MyMouse no lo incluye.)*
 6. **Identidad en la tubería**: `GetNamedPipeClientProcessId` y la ACL por SID, probadas en Windows. Antes de la API. *(15-12-2026: la tubería se crea con `PipeOptions.CurrentUserOnly`, que pone la ACL del usuario actual. Un test que solo comprueba algo en Windows mira que `GetNamedPipeClientProcessId` dé el proceso y el ejecutable del cliente; corre en el CI de Windows. Falta probarlo con la app abierta.)*
 7. **Firma de código**: el certificado de TheCoop *(Diego)*. Mientras no esté, todo sale como «Autor sin verificar».

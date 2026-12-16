@@ -270,7 +270,7 @@ Lo que MyMouse le manda (notificaciones):
 | `plugin.message` | `{from, topic, data?}` | Alguien llamó a `plugin.send` (por ejemplo `mymouse send`) |
 | `page.event` | `{page, topic, data?}` | Una de sus páginas llamó a `mymouse.send(topic, data)` (§13) |
 | `theme.changed` · `lang.changed` | `{theme}` · `{lang}` | Cambia el tema o el idioma |
-| `plugin.stop` | `{}` | Se va a parar: tiene 3 s para salir |
+| `plugin.stop` | `{reason?}`: `disable`, `uninstall`, `update`, `reload` o `shutdown` (se cierra MyMouse) | Se va a parar: tiene 3 s para salir. `reason` llega desde la 8.2 y sirve para deshacer lo que el plugin puso fuera solo al desactivarlo o desinstalarlo |
 
 **Sus órdenes** (acciones con `command` y `events`) se lanzan como los hooks, con la carpeta del plugin como carpeta de trabajo y su token en `MYMOUSE_TOKEN`. En una orden, `mymouse` es el CLI de MyMouse; otro programa se busca en la carpeta del plugin (con o sin `.exe`) y después en el PATH.
 

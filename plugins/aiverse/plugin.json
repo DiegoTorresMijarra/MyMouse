@@ -1,0 +1,18 @@
+{
+  "id": "aiverse",
+  "name": { "es": "AiVerse", "en": "AiVerse" },
+  "version": "1.0.0",
+  "api": 1,
+  "minMyMouse": "8.2",
+  "author": "TheCoop",
+  "platforms": ["windows"],
+  "permissions": ["notify", "toolbox", "pages", "agents.hooks", "files.read:%USERPROFILE%\\.claude", "files.write:%USERPROFILE%\\.claude\\settings.json"],
+  "service": { "command": ["AiVerse.exe"] },
+  "tray": true,
+  "actions": [
+    { "id": "open", "name": { "es": "Abrir AiVerse", "en": "Open AiVerse" } }
+  ],
+  "pages": {
+    "panel": { "path": "ui/index.html", "pc": true, "phone": true }
+  }
+}
