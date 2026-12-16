@@ -19,9 +19,9 @@ android {
         applicationId = "dev.mymouse"
         minSdk = 26
         targetSdk = 36
-        // CI los fija a partir de la etiqueta de la release (versionCode = nº de ejecución de la CI); en local se usan estos. 72 es mayor que el de la v7.9 (71), para que el APK local se instale encima.
-        versionCode = (System.getenv("MYMOUSE_VERSION_CODE") ?: "72").toInt()
-        versionName = System.getenv("MYMOUSE_VERSION_NAME") ?: "8.1"
+        // CI los fija a partir de la etiqueta de la release (versionCode = nº de ejecución de la CI); en local se usan estos. 73 es mayor que el de la v8.1 (72), para que el APK local se instale encima.
+        versionCode = (System.getenv("MYMOUSE_VERSION_CODE") ?: "73").toInt()
+        versionName = System.getenv("MYMOUSE_VERSION_NAME") ?: "8.2"
     }
 
     signingConfigs {
