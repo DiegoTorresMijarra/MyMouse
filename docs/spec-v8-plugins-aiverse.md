@@ -372,6 +372,13 @@ Se instalan en `%LOCALAPPDATA%\MyMouse\plugins\<id>\`. Su configuración y su es
 - **El control del ratón y el teclado no se ofrece por defecto.** Se activa con `mymouse mcp --allow-input`, que pide el permiso `input` como cualquier app. Así un agente no controla el PC sin que el usuario lo haya decidido.
 - Lo identifica como «MyMouse MCP (<agente>)» en el log y en «Apps conectadas».
 
+> **Al implementarlo (16-12-2026)** quedó así *(decisión)*, y [`api/README.md`](../api/README.md) §14 lo recoge:
+> - Va dentro del CLI, sin paquetes nuevos. Habla las dos épocas de MCP: la actual, **2026-07-28** (sin estado: la versión va en el `_meta` de cada petición y existe `server/discover`), y las anteriores con `initialize` (**2025-11-25**, 2025-06-18, 2025-03-26 y 2024-11-05). Una versión moderna desconocida da el error `-32022` con las que hay. Probado de punta a punta con los SDK oficiales de TypeScript 1.32 y 2.5 contra la API de verdad.
+> - **Herramientas:** `notify`, `status`, `list_actions`, `run_action` y `send_to_plugin`; con `--allow-input`, además `press_keys`, `type_text`, `click`, `move_mouse` y `scroll`. Sin `--allow-input` ni se pide el permiso `input` ni salen esas herramientas. Las descripciones y los errores van en inglés, pensados para el agente; los errores de MyMouse vuelven como resultado con `isError`.
+> - **Identidad:** es el CLI del usuario, así que MyMouse no pregunta y no sale en «Apps conectadas»: el usuario ya lo decidió al añadirlo al agente (y al poner o no `--allow-input`). Para que se distinga, el CLI del usuario sale ahora en el log, en `action.ran` (`by`) y en los avisos con el nombre que manda: «MyMouse MCP (<agente>)», con el `clientInfo.name` del agente.
+> - La conexión con MyMouse se abre con la primera herramienta y se reabre si MyMouse se cierra. Si no está abierta, la herramienta lo dice y el servidor sigue.
+> - **El aviso solo llega al PC:** al móvil, cuando el protocolo del móvil lo permita (v8.3, §11).
+
 ## 11. En el móvil (v8.3)
 Lo de la spec anterior sigue en pie *(Diego)*:
 - El móvil **no ejecuta código de plugins**. Solo **muestra sus páginas** en un WebView aislado, si la política de Play lo permite (§14). Si no lo permite, se usan piezas fijas.

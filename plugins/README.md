@@ -19,6 +19,7 @@ No hay SDK que instalar: todo es JSON por una tubería o un WebSocket, y sirve c
 | Un aviso o una acción desde un script, un `.bat` o el CI | El CLI `mymouse` | §2 |
 | Que pase algo al dibujar una forma o al conectar el móvil | Un hook: un comando que MyMouse lanza | §2 |
 | Que mi app (ya hecha) hable con MyMouse | La API por la tubería | §5 |
+| Que un agente de IA (Claude Code, Codex…) me avise o lance acciones | El servidor MCP `mymouse mcp` | §2 |
 | Algo que se instala, sale en el editor y en la bandeja, y se comparte | Un plugin | §3 y §4 |
 
 ## 2. Lo más rápido: el CLI y los hooks
@@ -46,6 +47,15 @@ $e = [Console]::In.ReadToEnd() | ConvertFrom-Json
 ```
 
 `MYMOUSE_CLI` es la ruta del CLI, por si no está en el PATH. Todo en la [API](../api/README.md) §9.
+
+**Un agente de IA** (v8.2) puede usar MyMouse con su servidor MCP: avisarte cuando acaba algo, mirar el estado y lanzar tus acciones.
+
+```bash
+claude mcp add mymouse -- mymouse mcp                  # sin ratón ni teclado
+claude mcp add mymouse -- mymouse mcp --allow-input    # también ratón y teclado
+```
+
+Las herramientas, en la [API](../api/README.md) §14.
 
 ## 3. Tu primer plugin, solo con órdenes
 

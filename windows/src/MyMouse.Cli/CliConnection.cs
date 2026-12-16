@@ -30,7 +30,7 @@ internal sealed class CliConnection : IAsyncDisposable
     public JsonObject Init { get; private set; } = [];
 
     public static async Task<CliConnection> OpenAsync(Stream stream, string version, IEnumerable<string> permissions, string? token,
-        CancellationToken ct)
+        CancellationToken ct, string clientName = "mymouse")
     {
         var connection = new CliConnection(stream);
         try
@@ -38,7 +38,7 @@ internal sealed class CliConnection : IAsyncDisposable
             var parameters = new JsonObject
             {
                 ["api"] = ApiProtocol.Version,
-                ["client"] = new JsonObject { ["name"] = "mymouse", ["version"] = version },
+                ["client"] = new JsonObject { ["name"] = clientName, ["version"] = version },
                 ["permissions"] = new JsonArray([.. permissions.Select(p => (JsonNode)p)]),
             };
             if (token is not null) parameters["token"] = token;

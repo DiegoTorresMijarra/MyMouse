@@ -491,7 +491,7 @@ public sealed class ApiSession(ApiHost host, IMessageChannel channel, ClientProc
             return who;
         }
 
-        if (process.ExePath is { } exe && host.IsUserCli(exe)) return ClientIdentity.User();
+        if (process.ExePath is { } exe && host.IsUserCli(exe)) return ClientIdentity.User(clientName); // «mymouse», o «MyMouse MCP (agente)»
 
         if (process.ExePath is not { } path)
             throw ApiException.MyMouse(ApiErrorCodes.NotAllowed, "MyMouse could not identify the program that connected");

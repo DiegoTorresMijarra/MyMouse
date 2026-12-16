@@ -21,6 +21,9 @@ internal sealed class CliArgs
     /// <summary><c>--watch</c>, solo en <c>mymouse plugin link</c>.</summary>
     public bool Watch { get; private set; }
 
+    /// <summary><c>--allow-input</c>, solo en <c>mymouse mcp</c>: el agente también puede usar el ratón y el teclado.</summary>
+    public bool AllowInput { get; private set; }
+
     public static CliArgs Parse(IReadOnlyList<string> args, CliTexts texts)
     {
         var a = new CliArgs(texts);
@@ -51,6 +54,9 @@ internal sealed class CliArgs
                 case "--watch":
                     a.Watch = true;
                     break;
+                case "--allow-input":
+                    a.AllowInput = true;
+                    break;
                 case "--title":
                     if (i + 1 >= args.Count) throw new CliUsageException(texts.F("option_value", arg));
                     a.Title = args[++i];
@@ -71,6 +77,7 @@ internal sealed class CliArgs
             a.Args.AddRange(positional.Skip(1));
         }
         if (a.Title is not null && a.Command != "notify") throw new CliUsageException(texts.F("unknown_option", "--title"));
+        if (a.AllowInput && a.Command != "mcp") throw new CliUsageException(texts.F("unknown_option", "--allow-input"));
         if (a.Watch && (a.Command != "plugin" || a.Args.FirstOrDefault() != "link")) throw new CliUsageException(texts.F("unknown_option", "--watch"));
         return a;
     }

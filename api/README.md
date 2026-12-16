@@ -10,6 +10,8 @@
 >
 > **v8.1, instalar plugins, implementado y pendiente de probar en Windows:** `plugin.install` desde GitHub, `plugin.link` (con `watch`) y la vista previa al instalar o enlazar (§12).
 >
+> **v8.2, servidor MCP, implementado y pendiente de probar en Windows:** `mymouse mcp`, para que un agente de IA avise y lance acciones (§14).
+>
 > **Para empezar**, la [guía para integrar apps y crear plugins](../plugins/README.md), con tres plugins de ejemplo.
 
 Con esta API otra aplicación, un script o un hook pueden hablar con la MyMouse que está abierta: preguntarle el estado, mandar avisos, lanzar acciones, mover el ratón y enterarse de lo que pasa (formas, gestos, botones del panel, el móvil).
@@ -47,7 +49,7 @@ MyMouse mira qué programa se conectó (en Windows, con `GetNamedPipeClientProce
 
 | Quién | Cómo se reconoce | Qué recibe |
 |---|---|---|
-| **El usuario** | Es el CLI `mymouse.exe` de la subcarpeta `bin` de MyMouse | Todo lo que pida, también `plugins.manage` |
+| **El usuario** | Es el CLI `mymouse.exe` de la subcarpeta `bin` de MyMouse. En el log sale con el nombre que manda en `client.name` (`mymouse`, o `MyMouse MCP (<agente>)` con `mymouse mcp`) | Todo lo que pida, también `plugins.manage` |
 | **Un hook** | Manda en `initialize` el `token` que MyMouse le dio en `MYMOUSE_TOKEN` | Lo mismo salvo `plugins.manage` |
 | **Un plugin** (v8.1) | Igual, con su token. Su servicio entra por el WebSocket (§12) | Lo que declara su manifiesto |
 | **Otra app** | Cualquier otro programa | Lo que el usuario apruebe |
@@ -167,8 +169,9 @@ mymouse plugin install dueño/repo@1.0   # desde GitHub: el .zip de la release o
 mymouse plugin link . --watch           # lo usa desde esta carpeta y lo recarga al cambiar algo
 mymouse plugin enable hola              # lo activa (MyMouse pregunta por los permisos); también disable y uninstall
 mymouse send hola saludo '{"de":"ci"}'  # mensaje al servicio de un plugin (con - lo lee de la entrada)
+mymouse mcp                             # servidor MCP para agentes de IA (v8.2, §14)
 ```
-Sale con **0** si fue bien, **1** si MyMouse no está abierta (no la arranca), **2** si la orden no es válida y **3** si MyMouse respondió con un error (el mensaje va a la salida de errores). Los textos salen en el idioma de Windows. `mymouse send` y `mymouse plugin` funcionan desde la v8.1; `mymouse mcp`, en la v8.2. `plugin install` y `plugin link` esperan a que el usuario conteste la vista previa en MyMouse; si la cancela, salen con 3. Si MyMouse lanzó el CLI (un hook o una orden de un plugin), manda el token de `MYMOUSE_TOKEN` y cuenta como ese hook o plugin; como el token es de un solo uso, a partir de la segunda llamada cuenta como el usuario.
+Sale con **0** si fue bien, **1** si MyMouse no está abierta (no la arranca), **2** si la orden no es válida y **3** si MyMouse respondió con un error (el mensaje va a la salida de errores). Los textos salen en el idioma de Windows. `mymouse send` y `mymouse plugin` funcionan desde la v8.1, y `mymouse mcp` desde la v8.2 (§14). `plugin install` y `plugin link` esperan a que el usuario conteste la vista previa en MyMouse; si la cancela, salen con 3. Si MyMouse lanzó el CLI (un hook o una orden de un plugin), manda el token de `MYMOUSE_TOKEN` y cuenta como ese hook o plugin; como el token es de un solo uso, a partir de la segunda llamada cuenta como el usuario.
 
 **Hooks** (v8.0). En la pestaña «Eventos» del editor de MyMouse, o con «Ejecutar comando» en una forma o un botón del panel, MyMouse lanza un programa (sin shell ni ventana) cuando pasa algo. El programa recibe el evento `{event, time, data}` por la entrada estándar y en `MYMOUSE_EVENT_JSON`, y además `MYMOUSE_EVENT`, `MYMOUSE_SOCKET` y `MYMOUSE_TOKEN` para volver a MyMouse por la API como «hook», y `MYMOUSE_CLI`, la ruta del CLI, por si no está en el PATH. Por ejemplo, un script de PowerShell asignado a `phone.connected`:
 ```powershell
@@ -336,3 +339,28 @@ Un mensaje de la página pesa como mucho 64 KB y su `topic`, como en `plugin.sen
 ```
 
 Si falta el runtime de WebView2 (viene con Windows 11 y con Windows 10 al día), MyMouse avisa con un enlace para descargarlo y la página no se abre.
+
+## 14. Servidor MCP (v8.2)
+`mymouse mcp` es un servidor [MCP](https://modelcontextprotocol.io) por la entrada y la salida estándar: un agente de IA (Claude Code, Codex, Cursor…) lo arranca y puede avisar al usuario, mirar el estado y lanzar acciones de MyMouse. Por dentro usa esta API por la tubería, como el resto del CLI.
+
+```bash
+claude mcp add mymouse -- mymouse mcp
+```
+
+Si `mymouse` no está en el PATH, con la ruta completa: `%LOCALAPPDATA%\Programs\MyMouse\bin\mymouse.exe` con el instalador. En otros agentes, el servidor es el comando `mymouse` con el argumento `mcp`.
+
+| Herramienta | Qué hace | Por debajo |
+|---|---|---|
+| `notify` | `{text, title?}`: un aviso de Windows | `notify.show` |
+| `status` | La versión, el móvil, el modo y si está en pausa | `status.get` |
+| `list_actions` | Las acciones, con su id y lo que hacen | `action.list` |
+| `run_action` | `{id}`: lanza una, como si dibujaras la forma | `action.run` |
+| `send_to_plugin` | `{plugin, topic, data?}`: un mensaje al servicio de un plugin | `plugin.send` |
+| `press_keys` · `type_text` · `click` · `move_mouse` · `scroll` | El ratón y el teclado. **Solo con `mymouse mcp --allow-input`** | `input.*` |
+
+- **El ratón y el teclado no se ofrecen por defecto**: sin `--allow-input`, MyMouse ni siquiera le da el permiso `input`, y esas herramientas no salen en la lista. Ponerlo es decisión del usuario, al configurar el agente.
+- Como es el CLI del usuario, MyMouse no pregunta: el usuario lo decidió al añadirlo al agente. En el log y en los avisos sale como **«MyMouse MCP (<agente>)»**, con el nombre que da el agente. No sale en «Apps conectadas», que es para las apps que hay que aprobar.
+- Los errores de MyMouse (una acción que no existe, la pausa, MyMouse cerrada…) vuelven como resultado con `isError`, en inglés y pensados para el agente, para que pueda contárselo al usuario o corregirse. Si MyMouse no está abierta, el servidor sigue en marcha y lo intenta otra vez en la siguiente llamada.
+- **Versiones de MCP:** la actual (2026-07-28, sin estado, con `server/discover`) y las anteriores con `initialize` (2025-11-25, 2025-06-18, 2025-03-26 y 2024-11-05). Probado con los SDK oficiales de TypeScript 1.32 (2025-11-25) y 2.5 (las dos).
+- El aviso llega solo al PC. Al móvil, cuando el protocolo del móvil lo permita (v8.3).
+

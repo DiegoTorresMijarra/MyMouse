@@ -288,7 +288,8 @@ public sealed class CliTests : IAsyncLifetime
     [InlineData("plugin", "install", "x", "--watch")]
     [InlineData("status", "--watch")]
     [InlineData("plugin", "enable")]
-    [InlineData("mcp")]
+    [InlineData("mcp", "extra")]
+    [InlineData("status", "--allow-input")]
     [InlineData]
     public async Task Las_ordenes_no_validas_salen_con_2_sin_conectar(params string[] args)
     {

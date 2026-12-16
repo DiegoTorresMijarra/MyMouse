@@ -56,6 +56,8 @@ internal sealed class CliTexts
                                                         recarga al cambiar algo)
               mymouse plugin enable|disable <id>        Activa o desactiva un plugin
               mymouse plugin uninstall <id>             Desinstala un plugin
+              mymouse mcp [--allow-input]               Servidor MCP para agentes de IA (Claude Code…), por la entrada
+                                                        y la salida estándar. --allow-input: también ratón y teclado
               mymouse --version
 
             Sale con 0 si todo fue bien, 1 si MyMouse no está abierta, 2 si la orden no es válida y 3 si MyMouse respondió con un error.
@@ -69,7 +71,6 @@ internal sealed class CliTexts
         ["unknown_option"] = "Opción desconocida: {0}.",
         ["option_value"] = "{0} necesita un valor.",
         ["bad_json"] = "Los datos no son JSON válido: {0}",
-        ["later"] = "«mymouse {0}» llega en la {1}.",
         ["arg_text"] = "el texto",
         ["arg_id"] = "el id de la acción",
         ["arg_keys"] = "las teclas",
@@ -154,6 +155,8 @@ internal sealed class CliTexts
                                                         reloads it when something changes)
               mymouse plugin enable|disable <id>        Enables or disables a plugin
               mymouse plugin uninstall <id>             Uninstalls a plugin
+              mymouse mcp [--allow-input]               MCP server for AI agents (Claude Code…), on standard input
+                                                        and output. --allow-input: mouse and keyboard too
               mymouse --version
 
             Exits with 0 if everything went well, 1 if MyMouse is not running, 2 if the command is not valid and 3 if MyMouse answered with an error.
@@ -167,7 +170,6 @@ internal sealed class CliTexts
         ["unknown_option"] = "Unknown option: {0}.",
         ["option_value"] = "{0} needs a value.",
         ["bad_json"] = "The data is not valid JSON: {0}",
-        ["later"] = "\"mymouse {0}\" arrives in {1}.",
         ["arg_text"] = "the text",
         ["arg_id"] = "the action id",
         ["arg_keys"] = "the keys",

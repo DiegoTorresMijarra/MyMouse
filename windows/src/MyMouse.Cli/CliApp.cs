@@ -175,7 +175,9 @@ internal sealed class CliApp(
             case "plugin":
                 return await PluginAsync(a, ct).ConfigureAwait(false);
             case "mcp":
-                throw new CliUsageException(texts.F("later", "mcp", "v8.2"));
+                // Un servidor MCP por la entrada y la salida estándar, hasta que el agente la cierre (docs/spec-v8-plugins-aiverse.md §10).
+                a.Expect(0);
+                return await new McpServer(input, output, error, connect, version, a.AllowInput).RunAsync(ct).ConfigureAwait(false);
 
             default:
                 throw new CliUsageException(texts.F("unknown_command", a.Command));
