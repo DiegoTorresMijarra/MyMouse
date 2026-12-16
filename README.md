@@ -35,6 +35,8 @@ Descarga el APK y el instalador de Windows (`MyMouse-Setup-<versión>.exe`, con 
 2. Ejecútalo. El instalador no está firmado: si sale SmartScreen, pulsa «Más información» → «Ejecutar de todas formas».
 3. En el móvil, activa las opciones de desarrollador y la depuración USB, y conecta el cable con MyMouse abierto en el PC. La app del móvil te guía: Ajustes → Guía → Cómo conectar → Cable USB.
 
+Desde la v8.1, otras apps y scripts pueden hablar con MyMouse para Windows (el CLI `mymouse` y una API), y se le pueden añadir plugins: mira la [guía para integrar apps y crear plugins](plugins/README.md).
+
 **MyMouse for Windows** is free and optional. With the phone connected by **USB cable**, it adds the PC toolbox (floating panel, live gesture, shape and widget editor), shapes that run PC shortcuts, music and volume widgets, and the synced theme. Over Bluetooth you don't need it: the phone already works as a mouse and keyboard with nothing installed.
 
 1. Open the [list of releases](https://github.com/DiegoTorresMijarra/MyMouse/releases) and, in the first one (the newest), download `MyMouse-Setup-<version>.exe`.
