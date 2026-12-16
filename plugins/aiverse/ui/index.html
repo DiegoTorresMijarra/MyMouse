@@ -42,6 +42,8 @@ const texts = {
         input: 'entrada', output: 'salida', cache: 'caché', models: 'Por modelo', projects: 'Por proyecto', days: 'Últimos 30 días',
         quota: 'Cuota del plan', fiveHour: '5 horas', sevenDay: '7 días', resets: 'se renueva en', quotaNone: 'La cuota llega con la línea de estado de Claude Code, tras la primera respuesta (planes Pro, Max y Ultra).',
         statusLine: 'No se pudo envolver la línea de estado de Claude Code: ',
+        codexQuota: 'Cuota de Codex', hours: 'horas', daysUnit: 'días', codexPending: 'Codex: para ver sus sesiones aquí, aprueba los hooks de AiVerse en Codex con /hooks.',
+        codexHooks: 'No se pudieron poner los hooks de Codex: ',
         empty: 'Aún no hay consumo.', sessions: 'Sesiones', activeDays: 'Días activos',
         bestStreak: 'Mejor racha (días)', since: 'Desde', topModel: 'Modelo que más escribe', topProject: 'Proyecto principal',
         peakHour: 'Hora punta' },
@@ -53,6 +55,8 @@ const texts = {
         input: 'input', output: 'output', cache: 'cache', models: 'By model', projects: 'By project', days: 'Last 30 days',
         quota: 'Plan quota', fiveHour: '5 hours', sevenDay: '7 days', resets: 'resets in', quotaNone: 'The quota comes from the Claude Code status line, after the first response (Pro, Max and Ultra plans).',
         statusLine: 'The Claude Code status line could not be wrapped: ',
+        codexQuota: 'Codex quota', hours: 'hours', daysUnit: 'days', codexPending: 'Codex: to see its sessions here, approve the AiVerse hooks in Codex with /hooks.',
+        codexHooks: 'Codex hooks could not be installed: ',
         empty: 'No usage yet.', sessions: 'Sessions', activeDays: 'Active days',
         bestStreak: 'Best streak (days)', since: 'Since', topModel: 'Model that writes most', topProject: 'Main project',
         peakHour: 'Peak hour' }
@@ -75,24 +79,34 @@ const stat = (title, value, note) => el('div', { className: 'card' }, el('div', 
   el('div', { className: 'big' }, value), note ? el('div', { className: 'dim' }, note) : null);
 
 // La cuota en una línea (Monitor) o en dos tarjetas (Totales). Sin datos, Totales dice de dónde sale.
+// Las de Codex dicen cuánto duran (en minutos); una ventana ya renovada no se enseña.
+const windowName = m => m % 1440 === 0 ? m / 1440 + ' ' + t('daysUnit') : m % 60 === 0 ? m / 60 + ' ' + t('hours') : m + ' min';
 function quotaParts(q) {
   return [['fiveHour', q.fiveHour], ['sevenDay', q.sevenDay]].filter(([, w]) => w)
-    .map(([name, w]) => ({ name, used: w.used, resets: w.resetsAt ? t('resets') + ' ' + until(w.resetsAt) : null }));
+    .map(([name, w]) => ({ name: t(name), used: w.used, resets: w.resetsAt ? t('resets') + ' ' + until(w.resetsAt) : null }));
 }
+function codexParts(q) {
+  return [q.primary, q.secondary].filter(w => w && !(w.resetsAt && w.resetsAt < Date.now()))
+    .map(w => ({ name: w.minutes ? windowName(w.minutes) : '?', used: w.used, resets: w.resetsAt ? t('resets') + ' ' + until(w.resetsAt) : null }));
+}
+const allQuotas = () => !monitor ? [] : [
+  [t('quota'), monitor.quota ? quotaParts(monitor.quota) : []],
+  [t('codexQuota'), monitor.codexQuota ? codexParts(monitor.codexQuota) : []]
+].filter(([, parts]) => parts.length);
 function quotaLine() {
-  const parts = monitor && monitor.quota ? quotaParts(monitor.quota) : [];
-  return parts.length ? el('p', { className: 'dim' }, t('quota') + ': ' + parts.map(p => t(p.name) + ' ' + p.used + ' %').join(' · ')) : null;
+  return allQuotas().map(([title, parts]) =>
+    el('p', { className: 'dim' }, title + ': ' + parts.map(p => p.name + ' ' + p.used + ' %').join(' · ')));
 }
 function quotaCards() {
-  const parts = monitor && monitor.quota ? quotaParts(monitor.quota) : [];
-  if (!parts.length) return [el('p', { className: 'dim' }, t('quotaNone'))];
-  return [el('h2', {}, t('quota')), el('div', { className: 'grid' }, ...parts.map(p => {
-    const card = stat(t(p.name), p.used + ' %', p.resets);
+  const quotas = allQuotas();
+  if (!quotas.length) return [el('p', { className: 'dim' }, t('quotaNone'))];
+  return quotas.flatMap(([title, parts]) => [el('h2', {}, title), el('div', { className: 'grid' }, ...parts.map(p => {
+    const card = stat(p.name, p.used + ' %', p.resets);
     const bar = el('div', { className: 'bar' });
     bar.style.width = Math.min(100, p.used) + '%';
     card.append(bar);
     return card;
-  }))];
+  }))]);
 }
 
 function monitorView() {
@@ -115,7 +129,9 @@ function monitorView() {
   return [
     monitor.hooksProblem ? el('div', { className: 'card' }, t('hooks') + monitor.hooksProblem) : null,
     monitor.statusLineProblem ? el('div', { className: 'card' }, t('statusLine') + monitor.statusLineProblem) : null,
-    quotaLine(),
+    monitor.codex === 'pending' ? el('p', { className: 'dim' }, t('codexPending')) : null,
+    monitor.codex && monitor.codex !== 'pending' && monitor.codex !== 'ok' ? el('div', { className: 'card' }, t('codexHooks') + monitor.codex) : null,
+    ...quotaLine(),
     ...(cards.length ? cards : [el('p', {}, t('none'))]),
     el('label', { className: 'dim' }, notify, t('notify')),
     herdr

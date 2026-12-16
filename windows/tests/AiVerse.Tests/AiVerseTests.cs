@@ -232,10 +232,10 @@ public sealed class AiVerseTests : IDisposable
         const string original = """{"statusLine":{"type":"command","command":"mía.sh"}}""";
         File.WriteAllText(settings, original);
         var backup = Path.Combine(_dir, "backup.json");
-        Assert.Null(ClaudeSettings.Change(settings, backup, root =>
+        Assert.Null(SettingsFile.Change(settings, backup, root =>
             ClaudeHooks.Add(root, "mymouse.exe") ?? StatusLine.Wrap(root, StatusLine.Command(@"C:\p\AiVerse.exe", @"C:\s"))));
         Assert.Equal(original, File.ReadAllText(backup));
-        Assert.Null(ClaudeSettings.Change(settings, null, root =>
+        Assert.Null(SettingsFile.Change(settings, null, root =>
         {
             ClaudeHooks.Remove(root);
             StatusLine.Unwrap(root);
@@ -424,5 +424,117 @@ public sealed class AiVerseTests : IDisposable
         using (File.Open(copy, FileMode.Open, FileAccess.Read, FileShare.Read)) // una línea de estado la está usando
             Assert.Equal(copy, StatusLine.Deploy(exe, bin));
         Assert.Equal("v2 nueva", File.ReadAllText(StatusLine.Deploy(exe, bin))); // ya libre, se pone al día
+    }
+
+    // Las líneas de una sesión de Codex, con la forma de su código fuente (sin un Codex real con el que comprobarlas).
+    private static string CodexLine(string type, JsonObject payload, string at = "2026-12-16T09:00:00Z") =>
+        new JsonObject { ["timestamp"] = at, ["type"] = type, ["payload"] = payload }.ToJsonString() + "\n";
+
+    private static JsonObject CodexUsage(long input, long cached, long output) => new()
+    {
+        ["input_tokens"] = input,
+        ["cached_input_tokens"] = cached,
+        ["output_tokens"] = output,
+        ["reasoning_output_tokens"] = 0,
+        ["total_tokens"] = input + output,
+    };
+
+    private static string CodexTokens(long total, long last, string at, double used = 12.5) => CodexLine("event_msg", new JsonObject
+    {
+        ["type"] = "token_count",
+        ["info"] = new JsonObject
+        {
+            ["total_token_usage"] = CodexUsage(total, total / 2, 10),
+            ["last_token_usage"] = CodexUsage(last, 0, 1),
+            ["model_context_window"] = 200000,
+        },
+        ["rate_limits"] = new JsonObject
+        {
+            ["primary"] = new JsonObject { ["used_percent"] = used, ["window_minutes"] = 300, ["resets_at"] = 1_900_000_000 },
+            ["secondary"] = new JsonObject { ["used_percent"] = 40.0, ["window_minutes"] = 10080, ["resets_at"] = null },
+        },
+    }, at);
+
+    [Fact]
+    public void Codex_sessions_count_their_totals_once_with_context_and_quota()
+    {
+        var folder = Path.Combine(_dir, "sessions", "2026", "12", "16");
+        Directory.CreateDirectory(folder);
+        var file = Path.Combine(folder, "rollout-2026-12-16T09-00-00-c1.jsonl");
+        File.WriteAllText(file,
+            CodexLine("session_meta", new JsonObject { ["id"] = "c1", ["cwd"] = @"C:\dev\demo", ["source"] = "cli" })
+            + CodexLine("turn_context", new JsonObject { ["model"] = "gpt-5-codex", ["cwd"] = @"C:\dev\demo" })
+            + CodexTokens(1000, 1000, "2026-12-16T09:00:05Z")
+            + CodexTokens(3000, 2000, "2026-12-16T09:00:09Z", used: 20));
+        var usage = new Usage(t => t);
+        Assert.True(usage.Scan(Path.Combine(_dir, "sessions"), codex: true));
+        var (key, tokens) = Assert.Single(usage.Buckets);
+        Assert.Equal(("c1", "demo", "gpt-5-codex"), (key.Session, key.Project, key.Model));
+        Assert.Equal(new Tokens(1500, 10, 1500, 0), tokens); // los totales acumulados, contados una vez
+        Assert.Equal(2000, usage.Context("c1")?.Context);
+        Assert.Equal(1.0, usage.ContextPercent("c1"));
+        var quota = usage.CodexQuota!.Value;
+        Assert.Equal((20.0, 300L), (quota.Primary!.Used, quota.Primary.Minutes!.Value));
+        Assert.Null(quota.Secondary!.ResetsAt);
+
+        var state = Path.Combine(_dir, "state.json");
+        usage.Save(state);
+        var again = new Usage(t => t);
+        again.Load(state);
+        File.AppendAllText(file, CodexTokens(4000, 500, "2026-12-16T09:01:00Z"));
+        Assert.True(again.Scan(Path.Combine(_dir, "sessions"), codex: true));
+        Assert.Equal(new Tokens(2000, 10, 2000, 0), Assert.Single(again.Buckets).Value);
+        Assert.Equal(12.5, again.CodexQuota!.Value.Primary!.Used);
+        Assert.Equal(10080, (long)Views.Monitor(new Sessions(), again)["codexQuota"]!["secondary"]!["minutes"]!);
+    }
+
+    [Fact]
+    public void A_claude_transcript_that_mentions_codex_words_still_counts()
+    {
+        var file = Path.Combine(_dir, "t.jsonl");
+        var line = Line("m1", 5).Replace("\"modelo\"", "\"modelo\",\"note\":\"token_count session_meta\"");
+        File.WriteAllText(file, line);
+        var usage = new Usage(t => t);
+        Assert.True(usage.Scan(_dir));
+        Assert.Single(usage.Buckets);
+    }
+
+    [Fact]
+    public void Codex_hooks_are_added_once_and_removed_without_touching_the_others()
+    {
+        var file = Path.Combine(_dir, "hooks.json");
+        File.WriteAllText(file, """{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"mío"}]}]},"otro":1}""");
+        var cli = @"C:\Program Files\MyMouse\mymouse.exe";
+        Assert.Null(SettingsFile.Change(file, null, root => CodexHooks.Add(root, cli)));
+        Assert.Null(SettingsFile.Change(file, null, root => CodexHooks.Add(root, cli)));
+        var root = Json.Object(File.ReadAllText(file))!;
+        Assert.Equal(CodexHooks.Events.Length, root["hooks"]!.AsObject().Count);
+        var stop = root["hooks"]!["Stop"]!.AsArray();
+        Assert.Equal(2, stop.Count);
+        Assert.Equal(@"& 'C:\Program Files\MyMouse\mymouse.exe' send aiverse codex.event -", stop[1]!["hooks"]![0].Text("command"));
+        Assert.Equal(@"C:\x\mymouse.exe send aiverse codex.event -", CodexHooks.Command(@"C:\x\mymouse.exe"));
+
+        Assert.Null(SettingsFile.Change(file, null, r => { CodexHooks.Remove(r); return null; }));
+        Assert.Equal("""{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"mío"}]}]},"otro":1}""",
+            Json.Object(File.ReadAllText(file))!.ToJsonString(new System.Text.Json.JsonSerializerOptions
+            {
+                Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+            }));
+    }
+
+    [Fact]
+    public void Codex_hooks_move_its_sessions_like_claude_ones()
+    {
+        var sessions = new Sessions();
+        var now = DateTimeOffset.UtcNow;
+        JsonObject Hook(string name) => new() { ["session_id"] = "c1", ["hook_event_name"] = name, ["cwd"] = "x" };
+        sessions.Apply(Hook("UserPromptSubmit"), now, "codex");
+        Assert.NotNull(sessions.Apply(Hook("PermissionRequest"), now, "codex"));
+        var session = Assert.Single(sessions.All);
+        Assert.Equal(("codex", SessionState.Waiting), (session.Agent, session.State));
+        sessions.Apply(Hook("Interrupt"), now, "codex");
+        Assert.Equal(SessionState.Idle, session.State);
+        sessions.Apply(Hook("SessionEnd"), now, "codex");
+        Assert.Empty(sessions.All);
     }
 }

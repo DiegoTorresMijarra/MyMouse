@@ -41,7 +41,8 @@ public readonly record struct UsageKey(string Session, DateOnly Day, int Hour, s
 /// <summary>
 /// El consumo, sacado de las transcripciones de Claude Code (<c>~/.claude/projects/**/*.jsonl</c>). Se lee solo lo nuevo de cada
 /// fichero y lo contado se guarda, porque Claude Code borra las transcripciones viejas. Una respuesta se repite en varias líneas (y
-/// en las sesiones reanudadas): se cuenta una vez, por su id.
+/// en las sesiones reanudadas): se cuenta una vez, por su id. Lo mismo con las sesiones de Codex (<see cref="CodexRollout"/>), que
+/// dan los tokens acumulados de cada sesión: se cuentan una vez, por la sesión.
 /// </summary>
 public sealed class Usage
 {
@@ -49,7 +50,12 @@ public sealed class Usage
     private readonly Dictionary<string, Tokens> _messages = [];
     private readonly Dictionary<UsageKey, Tokens> _buckets = [];
     private readonly Dictionary<string, (long Context, string Model, DateTimeOffset At)> _context = [];
+    private readonly Dictionary<string, (string Session, string Project, string Model)> _codexFiles = [];
+    private readonly Dictionary<string, long> _windows = [];
     private readonly Func<DateTimeOffset, DateTimeOffset> _local;
+
+    /// <summary>La última cuota que dio Codex (ventana principal y secundaria), o <c>null</c>.</summary>
+    public (CodexWindow? Primary, CodexWindow? Secondary, DateTimeOffset At)? CodexQuota { get; private set; }
 
     public Usage(Func<DateTimeOffset, DateTimeOffset>? local = null) => _local = local ?? (t => t.ToLocalTime());
 
@@ -58,11 +64,16 @@ public sealed class Usage
     public (long Context, string Model)? Context(string session) =>
         _context.TryGetValue(session, out var c) ? (c.Context, c.Model) : null;
 
+    /// <summary>El contexto en % de una sesión de Codex, que da el tamaño de su ventana; <c>null</c> para las demás.</summary>
+    public double? ContextPercent(string session) =>
+        _windows.TryGetValue(session, out var window) && window > 0 && _context.TryGetValue(session, out var c) ? 100.0 * c.Context / window : null;
+
     /// <summary>
     /// Lee lo nuevo de las transcripciones. Devuelve si cambió algo. La primera vez puede tardar: <paramref name="gate"/> se toma solo
     /// fichero a fichero, para que entre medias se pueda seguir mirando el consumo y atendiendo a las sesiones.
     /// </summary>
-    public bool Scan(string folder, object? gate = null)
+    /// <param name="codex">Si la carpeta es la de las sesiones de Codex.</param>
+    public bool Scan(string folder, object? gate = null, bool codex = false)
     {
         gate ??= new object();
         var changed = false;
@@ -72,7 +83,7 @@ public sealed class Usage
         {
             try
             {
-                lock (gate) changed |= ReadFile(file);
+                lock (gate) changed |= ReadFile(file, codex);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -82,7 +93,7 @@ public sealed class Usage
         return changed;
     }
 
-    private bool ReadFile(string file)
+    private bool ReadFile(string file, bool codex)
     {
         using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         var offset = _offsets.GetValueOrDefault(file);
@@ -101,7 +112,8 @@ public sealed class Usage
             while ((end = Array.IndexOf(buffer, (byte)'\n', start, read - start)) >= 0)
             {
                 line.Write(buffer, start, end - start);
-                changed |= Add(Encoding.UTF8.GetString(line.GetBuffer(), 0, (int)line.Length));
+                var text = Encoding.UTF8.GetString(line.GetBuffer(), 0, (int)line.Length);
+                changed |= codex ? AddCodex(file, text) : Add(text);
                 position += line.Length + 1;
                 line.SetLength(0);
                 start = end + 1;
@@ -142,6 +154,51 @@ public sealed class Usage
         return true;
     }
 
+    private bool AddCodex(string file, string text)
+    {
+        if (Json.Object(text) is not { } entry || entry["payload"] is not JsonObject payload) return false;
+        var known = _codexFiles.TryGetValue(file, out var meta);
+        switch (entry.Text("type"))
+        {
+            case "session_meta" when (payload.Text("id") ?? payload.Text("session_id")) is { } session:
+                _codexFiles[file] = (session, payload.Text("cwd") is { } cwd ? ProjectName(cwd) : "?", known ? meta.Model : "codex");
+                return false;
+            case "turn_context" when known && payload.Text("model") is { } model:
+                _codexFiles[file] = meta with { Model = model };
+                return false;
+            case "event_msg" when known && payload.Text("type") == "token_count" && CodexRollout.Time(entry, out var at):
+            {
+                var changed = false;
+                if (payload["rate_limits"] is JsonObject limits && (CodexQuota is null || at >= CodexQuota.Value.At))
+                {
+                    var primary = CodexRollout.Window(limits["primary"]);
+                    var secondary = CodexRollout.Window(limits["secondary"]);
+                    if ((primary ?? secondary) is not null)
+                    {
+                        CodexQuota = (primary, secondary, at);
+                        changed = true;
+                    }
+                }
+                if (payload["info"] is not JsonObject info) return changed;
+                if (info.Decimal("model_context_window") is { } window) _windows[meta.Session] = (long)window;
+                var last = CodexRollout.Tokens(info["last_token_usage"]);
+                if (!_context.TryGetValue(meta.Session, out var before) || at >= before.At)
+                    _context[meta.Session] = (last.Input + last.CacheRead + last.CacheWrite, meta.Model, at);
+                var id = "codex:" + meta.Session;
+                var counted = _messages.GetValueOrDefault(id);
+                var total = Tokens.Max(counted, CodexRollout.Tokens(info["total_token_usage"]));
+                if (total == counted) return changed;
+                _messages[id] = total;
+                var local = _local(at);
+                var key = new UsageKey(meta.Session, DateOnly.FromDateTime(local.DateTime), local.Hour, meta.Model, meta.Project);
+                _buckets[key] = _buckets.GetValueOrDefault(key) + (total - counted);
+                return true;
+            }
+            default:
+                return false;
+        }
+    }
+
     public static string ProjectName(string cwd)
     {
         // Un worktree de Claude Code (<repo>/.claude/worktrees/<nombre>) es el mismo proyecto que su repo.
@@ -160,7 +217,24 @@ public sealed class Usage
             p.Key.Day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), p.Key.Hour, p.Key.Model, p.Key.Project, p.Value.ToArray()))]),
         ["context"] = new JsonObject(_context.Select(p => KeyValuePair.Create(p.Key,
             (JsonNode?)new JsonArray(p.Value.Context, p.Value.Model, p.Value.At.ToUnixTimeMilliseconds())))),
+        ["codexFiles"] = new JsonObject(_codexFiles.Select(p => KeyValuePair.Create(p.Key,
+            (JsonNode?)new JsonArray(p.Value.Session, p.Value.Project, p.Value.Model)))),
+        ["windows"] = new JsonObject(_windows.Select(p => KeyValuePair.Create(p.Key, (JsonNode?)p.Value))),
+        ["codexQuota"] = CodexQuota is not { } q ? null : new JsonObject
+        {
+            ["primary"] = Save(q.Primary),
+            ["secondary"] = Save(q.Secondary),
+            ["at"] = q.At.ToUnixTimeMilliseconds(),
+        },
     });
+
+    // Guardada con los mismos nombres que da Codex, para leerla igual.
+    private static JsonObject? Save(CodexWindow? w) => w is null ? null : new JsonObject
+    {
+        ["used_percent"] = w.Used,
+        ["window_minutes"] = w.Minutes,
+        ["resets_at"] = w.ResetsAt?.ToUnixTimeSeconds(),
+    };
 
     public void Load(string file)
     {
@@ -180,6 +254,15 @@ public sealed class Usage
                 var a = value!.AsArray();
                 _context[session] = ((long)a[0]!, (string)a[1]!, DateTimeOffset.FromUnixTimeMilliseconds((long)a[2]!));
             }
+            foreach (var (path, value) in root["codexFiles"] as JsonObject ?? [])
+            {
+                var a = value!.AsArray();
+                _codexFiles[path] = ((string)a[0]!, (string)a[1]!, (string)a[2]!);
+            }
+            foreach (var (session, value) in root["windows"] as JsonObject ?? []) _windows[session] = (long)value!;
+            if (root["codexQuota"] is JsonObject quota)
+                CodexQuota = (CodexRollout.Window(quota["primary"]), CodexRollout.Window(quota["secondary"]),
+                    DateTimeOffset.FromUnixTimeMilliseconds(quota.Number("at")));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or FormatException
             or ArgumentException or NullReferenceException)
@@ -189,6 +272,9 @@ public sealed class Usage
             _messages.Clear();
             _buckets.Clear();
             _context.Clear();
+            _codexFiles.Clear();
+            _windows.Clear();
+            CodexQuota = null;
         }
     }
 }

@@ -1,12 +1,12 @@
 {
   "id": "aiverse",
   "name": { "es": "AiVerse", "en": "AiVerse" },
-  "version": "1.2.0",
+  "version": "1.3.0",
   "api": 1,
   "minMyMouse": "8.2",
   "author": "TheCoop",
   "platforms": ["windows"],
-  "permissions": ["notify", "toolbox", "pages", "agents.hooks", "files.read:%USERPROFILE%\\.claude", "files.write:%USERPROFILE%\\.claude\\settings.json"],
+  "permissions": ["notify", "toolbox", "pages", "agents.hooks", "files.read:%USERPROFILE%\\.claude", "files.write:%USERPROFILE%\\.claude\\settings.json", "files.read:%USERPROFILE%\\.codex", "files.write:%USERPROFILE%\\.codex\\hooks.json"],
   "service": { "command": ["AiVerse.exe"] },
   "tray": true,
   "actions": [

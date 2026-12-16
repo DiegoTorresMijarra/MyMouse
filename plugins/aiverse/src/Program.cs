@@ -4,7 +4,8 @@ using System.Text.Json.Nodes;
 using AiVerse;
 
 // El servicio de AiVerse (docs/spec-v8-plugins-aiverse.md §12). Solo ve: los hooks de Claude Code le llegan como plugin.message (los
-// reenvía «mymouse send aiverse agent.event -»), y lo completa con el registro de sesiones y las transcripciones de ~/.claude.
+// reenvía «mymouse send aiverse agent.event -»), y lo completa con el registro de sesiones y las transcripciones de ~/.claude. Lo mismo
+// con Codex CLI, si está instalado: sus hooks llegan como codex.event y sus sesiones están en ~/.codex/sessions.
 // No abre ningún puerto ni sale a internet.
 
 // Lanzado por la línea de estado de Claude Code, no por MyMouse: solo envuelve y sale.
@@ -23,11 +24,16 @@ var claude = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") is { Length
     ? custom
     : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude");
 var settings = Path.Combine(claude, "settings.json");
+var codex = Environment.GetEnvironmentVariable("CODEX_HOME") is { Length: > 0 } codexHome
+    ? codexHome
+    : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex");
+var codexHooks = Path.Combine(codex, "hooks.json");
 var stateDir = Environment.GetEnvironmentVariable("MYMOUSE_PLUGIN_STATE_DIR") ?? Path.Combine(AppContext.BaseDirectory, "state");
 var configDir = Environment.GetEnvironmentVariable("MYMOUSE_PLUGIN_CONFIG_DIR") ?? stateDir;
 var usageFile = Path.Combine(stateDir, "usage.json");
 var configFile = Path.Combine(configDir, "config.json");
 var backup = Path.Combine(stateDir, "claude-settings.backup.json");
+var codexBackup = Path.Combine(stateDir, "codex-hooks.backup.json");
 var config = File.Exists(configFile) ? Json.Object(File.ReadAllText(configFile)) ?? [] : [];
 bool Flag(string name, bool otherwise) => config[name] is JsonValue v && v.TryGetValue<bool>(out var on) ? on : otherwise;
 var notifyWhenWaiting = Flag("notifyWhenWaiting", false);
@@ -44,6 +50,8 @@ var nextId = 0;
 string? card = null;
 string? hooksProblem = null;
 string? statusLineProblem = null;
+// null: no hay Codex · "pending": hooks puestos, sin ningún evento todavía (hay que aprobarlos con /hooks) · "ok" · o el problema
+string? codexState = null;
 var statusLines = StatusLines.Empty;
 
 using var socket = new ClientWebSocket();
@@ -51,7 +59,7 @@ await socket.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/"), CancellationToken.
 await CallAsync("initialize", new JsonObject
 {
     ["api"] = 1,
-    ["client"] = new JsonObject { ["name"] = "aiverse", ["version"] = "1.2.0" },
+    ["client"] = new JsonObject { ["name"] = "aiverse", ["version"] = "1.3.0" },
     ["permissions"] = new JsonArray("notify", "toolbox", "pages"),
     ["token"] = token,
 });
@@ -61,7 +69,7 @@ await SendAsync(new JsonObject { ["jsonrpc"] = "2.0", ["method"] = "initialized"
 var cli = Environment.GetEnvironmentVariable("MYMOUSE_CLI");
 var self = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "AiVerse.exe");
 var wrapper = StatusLine.Command(StatusLine.Deploy(self, Path.Combine(stateDir, "bin")), stateDir);
-hooksProblem = ClaudeSettings.Change(settings, backup, root =>
+hooksProblem = SettingsFile.Change(settings, backup, root =>
 {
     if (cli is null) return "MyMouse no dijo dónde está su CLI";
     if (ClaudeHooks.Add(root, cli) is { } problem) return problem;
@@ -70,6 +78,14 @@ hooksProblem = ClaudeSettings.Change(settings, backup, root =>
 });
 if (hooksProblem is not null) Console.WriteLine($"No se pusieron los hooks de Claude Code: {hooksProblem}");
 if (statusLineProblem is not null) Console.WriteLine($"No se envolvió la línea de estado: {statusLineProblem}");
+
+// Codex: solo si está instalado (tiene su carpeta). Sus hooks no se ejecutan hasta que el usuario los aprueba en Codex con /hooks.
+if (Directory.Exists(codex) && cli is not null)
+{
+    codexState = SettingsFile.Change(codexHooks, codexBackup, root => CodexHooks.Add(root, cli))
+        ?? (Flag("codexSeen", false) ? "ok" : "pending");
+    if (codexState is not ("ok" or "pending")) Console.WriteLine($"No se pusieron los hooks de Codex: {codexState}");
+}
 
 lock (gate) usage.Load(usageFile);
 var watching = Task.Run(WatchSessionsAsync);
@@ -86,6 +102,20 @@ while (await ReceiveAsync() is { } message)
         {
             Session? waiting;
             lock (gate) waiting = sessions.Apply(hook, DateTimeOffset.UtcNow);
+            if (waiting is not null) await WarnAsync(waiting);
+            await PublishMonitorAsync();
+            break;
+        }
+        case "plugin.message" when data.Text("topic") == CodexHooks.Topic && data!["data"] is JsonObject hook:
+        {
+            Session? waiting;
+            lock (gate) waiting = sessions.Apply(hook, DateTimeOffset.UtcNow, "codex");
+            if (codexState == "pending")
+            {
+                codexState = "ok";
+                config["codexSeen"] = true;
+                Json.WriteFile(configFile, config);
+            }
             if (waiting is not null) await WarnAsync(waiting);
             await PublishMonitorAsync();
             break;
@@ -118,13 +148,20 @@ while (await ReceiveAsync() is { } message)
             // Al desactivarlo o desinstalarlo se quitan los hooks y se deja la línea de estado de antes. Al cerrar MyMouse o actualizar
             // el plugin se quedan.
             if (data.Text("reason") is "disable" or "uninstall"
-                && ClaudeSettings.Change(settings, backup, root =>
+                && SettingsFile.Change(settings, backup, root =>
                 {
                     ClaudeHooks.Remove(root);
                     StatusLine.Unwrap(root);
                     return null;
                 }) is { } problem)
                 Console.WriteLine($"No se quitaron los hooks de Claude Code: {problem}");
+            if (data.Text("reason") is "disable" or "uninstall" && File.Exists(codexHooks)
+                && SettingsFile.Change(codexHooks, codexBackup, root =>
+                {
+                    CodexHooks.Remove(root);
+                    return null;
+                }) is { } codexProblem)
+                Console.WriteLine($"No se quitaron los hooks de Codex: {codexProblem}");
             await stop.CancelAsync();
             await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "bye", CancellationToken.None);
             await Task.WhenAll(watching, counting, herding);
@@ -210,11 +247,12 @@ async Task WatchHerdrAsync()
 async Task CountUsageAsync()
 {
     var projects = Path.Combine(claude, "projects");
+    var rollouts = Path.Combine(codex, "sessions");
     while (!stop.IsCancellationRequested)
     {
         try
         {
-            if (usage.Scan(projects, gate))
+            if (usage.Scan(projects, gate) | usage.Scan(rollouts, gate, codex: true))
             {
                 lock (gate) usage.Save(usageFile);
                 await PublishMonitorAsync(force: true);
@@ -256,6 +294,7 @@ async Task PublishMonitorAsync(bool force = false)
     view["hooksProblem"] = hooksProblem;
     view["statusLineProblem"] = statusLineProblem;
     view["herdr"] = herdrState;
+    view["codex"] = codexState;
     if (force || text != card)
     {
         card = text;

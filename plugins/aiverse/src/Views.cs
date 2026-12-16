@@ -36,7 +36,8 @@ public static class Views
                     ["since"] = s.Since.ToUnixTimeMilliseconds(),
                     ["model"] = context?.Model,
                     ["context"] = context?.Context,
-                    ["contextPercent"] = lines.Context.TryGetValue(s.Id, out var percent) ? Math.Round(percent) : null,
+                    ["contextPercent"] = lines.Context.TryGetValue(s.Id, out var percent) ? Math.Round(percent)
+                        : usage.ContextPercent(s.Id) is { } codex ? Math.Round(codex) : null,
                     ["tokens"] = spent.GetValueOrDefault(s.Id),
                     ["herdr"] = s.InHerdr,
                     ["subagents"] =new JsonArray([.. s.Subagents.Values.Select(v => (JsonNode)v)]),
@@ -48,6 +49,24 @@ public static class Views
             ["working"] = sessions.Count(SessionState.Working),
             ["waiting"] = sessions.Count(SessionState.Waiting),
             ["quota"] = Quota(lines),
+            ["codexQuota"] = CodexQuota(usage),
+        };
+    }
+
+    /// <summary>La última cuota que dio Codex: cada ventana con su duración en minutos, o <c>null</c>.</summary>
+    public static JsonObject? CodexQuota(Usage usage)
+    {
+        static JsonObject? Window(CodexWindow? w) => w is null ? null : new JsonObject
+        {
+            ["used"] = Math.Round(w.Used),
+            ["minutes"] = w.Minutes,
+            ["resetsAt"] = w.ResetsAt?.ToUnixTimeMilliseconds(),
+        };
+        return usage.CodexQuota is not { } q ? null : new JsonObject
+        {
+            ["primary"] = Window(q.Primary),
+            ["secondary"] = Window(q.Secondary),
+            ["at"] = q.At.ToUnixTimeMilliseconds(),
         };
     }
 

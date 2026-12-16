@@ -44,8 +44,11 @@ public sealed class Sessions
 
     public int Count(SessionState state) => _sessions.Values.Count(s => s.State == state);
 
-    /// <summary>Aplica el JSON que un hook de Claude Code recibe. Devuelve la sesión si acaba de ponerse a esperar al usuario.</summary>
-    public Session? Apply(JsonObject hook, DateTimeOffset now)
+    /// <summary>
+    /// Aplica el JSON que un hook de Claude Code (o de Codex, que manda lo mismo) recibe. Devuelve la sesión si acaba de ponerse a
+    /// esperar al usuario.
+    /// </summary>
+    public Session? Apply(JsonObject hook, DateTimeOffset now, string agentName = "claude")
     {
         if (hook.Text("session_id") is not { Length: > 0 } id || hook.Text("hook_event_name") is not { } name) return null;
         if (name == "SessionEnd")
@@ -54,6 +57,7 @@ public sealed class Sessions
             return null;
         }
         var session = Get(id, now);
+        session.Agent = agentName;
         session.LastSeen = now;
         session.Cwd ??= hook.Text("cwd");
         session.Transcript = hook.Text("transcript_path") ?? session.Transcript;
@@ -94,6 +98,7 @@ public sealed class Sessions
                 break;
             case "Stop":
             case "StopFailure":
+            case "Interrupt": // de Codex: el usuario paró el turno
                 // Un subagente en segundo plano puede seguir: se quita con su SubagentStop.
                 Set(session, SessionState.Idle, name == "StopFailure" ? hook.Text("error") : null, now);
                 break;

@@ -20,11 +20,11 @@ public static class ClaudeHooks
 
     /// <summary>Añade (o pone al día) los hooks. Devuelve <c>null</c> si fue bien o el motivo por el que no se tocó nada.</summary>
     public static string? Install(string settings, string cli, string? backup = null) =>
-        ClaudeSettings.Change(settings, backup, root => Add(root, cli));
+        SettingsFile.Change(settings, backup, root => Add(root, cli));
 
     /// <summary>Quita los hooks de AiVerse.</summary>
     public static string? Uninstall(string settings, string? backup = null) =>
-        ClaudeSettings.Change(settings, backup, root =>
+        SettingsFile.Change(settings, backup, root =>
         {
             Remove(root);
             return null;
@@ -90,8 +90,8 @@ public static class ClaudeHooks
         && args.Select(a => a is JsonValue v && v.TryGetValue<string>(out var s) ? s : null).SequenceEqual(Arguments);
 }
 
-/// <summary>Los ajustes de usuario de Claude Code (<c>settings.json</c>): AiVerse pone ahí sus hooks y envuelve la línea de estado.</summary>
-public static class ClaudeSettings
+/// <summary>Un fichero de ajustes en JSON de un agente (<c>settings.json</c> de Claude Code, <c>hooks.json</c> de Codex), que AiVerse cambia sin tocar lo que no es suyo.</summary>
+public static class SettingsFile
 {
     /// <summary>
     /// Lee los ajustes, les aplica <paramref name="change"/> y los guarda si cambiaron, con una copia de antes en
