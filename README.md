@@ -37,7 +37,7 @@ Descarga el APK y el instalador de Windows (`MyMouse-Setup-<versión>.exe`, con 
 
 Desde la v8.1, otras apps y scripts pueden hablar con MyMouse para Windows (el CLI `mymouse` y una API), y se le pueden añadir plugins: mira la [guía para integrar apps y crear plugins](plugins/README.md).
 
-Desde la v8.2, un agente de IA como Claude Code puede avisarte y lanzar acciones de MyMouse (`mymouse mcp`), y el plugin [AiVerse](plugins/aiverse/README.md) enseña en la caja de herramientas qué sesiones de Claude Code trabajan y cuáles te esperan.
+Desde la v8.2, un agente de IA como Claude Code puede avisarte y lanzar acciones de MyMouse (`mymouse mcp`), y el plugin [AiVerse](plugins/aiverse/README.md) enseña en la caja de herramientas qué sesiones de Claude Code trabajan y cuáles te esperan. Desde la v8.2.1, AiVerse enseña también la cuota del plan, los agentes de herdr y, sin probar todavía, las sesiones de Codex CLI.
 
 **MyMouse for Windows** is free and optional. With the phone connected by **USB cable**, it adds the PC toolbox (floating panel, live gesture, shape and widget editor), shapes that run PC shortcuts, music and volume widgets, and the synced theme. Over Bluetooth you don't need it: the phone already works as a mouse and keyboard with nothing installed.
 
