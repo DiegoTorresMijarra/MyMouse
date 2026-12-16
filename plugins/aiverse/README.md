@@ -7,6 +7,7 @@ Plugin de MyMouse para ver las sesiones de tus agentes de código: cuáles traba
 - **Tarjeta** en la caja de herramientas: «N trabajando · M te esperan».
 - **Página** (desde la bandeja o el botón «Abrir»): Monitor, Totales, Historial y Perfil.
 - **Aviso** opcional cuando una sesión pide permiso o te pregunta (se activa en la página).
+- **Cuota del plan** (5 horas y 7 días) y el contexto de cada sesión en %, de la línea de estado de Claude Code. Solo con planes Pro, Max y Ultra, y desde la primera respuesta de la sesión.
 
 ## Instalar
 Necesita MyMouse 8.2 o más nueva. «Plugins… → Instalar desde .zip» con `MyMouse-Plugin-AiVerse-<versión>.zip`, y activarlo.
@@ -24,8 +25,9 @@ mymouse plugin link windows/out/aiverse
 
 ## Qué toca en tu PC
 - **`~/.claude/settings.json`** (permiso `agents.hooks`): al activarlo añade sus hooks, que llaman a `mymouse send aiverse agent.event -` en segundo plano. Al desactivarlo o desinstalarlo los quita. Los demás hooks no se tocan, y antes de cambiar el fichero guarda una copia en su carpeta de estado. Si el fichero no es un JSON válido, no lo toca y lo dice en la página.
+- **La línea de estado** (`statusLine`, en el mismo fichero): la envuelve, sin cambiar lo que enseña. Tu comando pasa a ser `…/AiVerse.exe statusline <carpeta de estado> | <tu comando>`: AiVerse le pasa el JSON tal cual y se queda con el modelo, el contexto en % y la cuota. Si no tenías línea de estado, pone una suya corta («modelo · ctx · 5h · 7d»). Al desactivarlo o desinstalarlo, deja tu comando como estaba. Si tu comando son varios seguidos (`;`, `&&`, `||`), no lo envuelve y lo dice en la página: ponlos en un script.
 - **Lee** `~/.claude/sessions` (las sesiones abiertas) y `~/.claude/projects` (las transcripciones, para el contexto y los tokens). `sessions` no está documentado: si cambia, solo se dejan de descubrir las sesiones que ya estaban abiertas.
-- No sale a internet. De las transcripciones solo guarda cifras, modelos, nombres de proyecto e identificadores, en `%LOCALAPPDATA%\MyMouse\plugin-state\aiverse`.
+- No sale a internet. De las transcripciones solo guarda cifras, modelos, nombres de proyecto e identificadores, en `%LOCALAPPDATA%\MyMouse\plugin-state\aiverse`. De la línea de estado, solo el modelo, los % y las horas de renovación (en `statusline`, un fichero por sesión que se borra a los 2 días).
 
 ## Todavía no
-Codex CLI, Gemini CLI, herdr y la cuota del plan.
+Codex CLI, Gemini CLI y herdr.

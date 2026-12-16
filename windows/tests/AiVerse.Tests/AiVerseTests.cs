@@ -172,4 +172,155 @@ public sealed class AiVerseTests : IDisposable
         Assert.Equal(30, view["totals"]!["days"]!.AsArray().Count);
         Assert.Equal(1, (int)view["profile"]!["sessions"]!);
     }
+
+    private static string? Command(JsonObject root) => (string?)root["statusLine"]?["command"];
+
+    [Fact]
+    public void The_status_line_is_wrapped_and_left_as_it_was()
+    {
+        var root = JsonNode.Parse("""{"statusLine":{"type":"command","command":"bash ~/.claude/statusline-command.sh | cat","padding":2}}""")!.AsObject();
+        var before = root.DeepClone();
+        var linked = StatusLine.Command(@"C:\dev\out\aiverse\AiVerse.exe", @"C:\Users\Ana Pi\state");
+        Assert.Equal("""C:/dev/out/aiverse/AiVerse.exe statusline "C:/Users/Ana Pi/state" """.TrimEnd(), linked);
+
+        Assert.Null(StatusLine.Wrap(root, linked));
+        Assert.Equal(linked + " | bash ~/.claude/statusline-command.sh | cat", Command(root));
+        Assert.Equal(2, (int)root["statusLine"]!["padding"]!);
+        // Instalado en otra carpeta: se vuelve a envolver el comando de antes, no el envoltorio.
+        var installed = StatusLine.Command(@"C:\Users\x\AppData\Local\MyMouse\plugins\aiverse\AiVerse.exe", @"C:\s");
+        Assert.Null(StatusLine.Wrap(root, installed));
+        Assert.Equal(installed + " | bash ~/.claude/statusline-command.sh | cat", Command(root));
+
+        StatusLine.Unwrap(root);
+        Assert.True(JsonNode.DeepEquals(before, root));
+        StatusLine.Unwrap(root); // no es la suya: no la toca
+        Assert.True(JsonNode.DeepEquals(before, root));
+    }
+
+    [Fact]
+    public void Without_a_status_line_AiVerse_puts_its_own_and_takes_it_away()
+    {
+        var root = new JsonObject { ["model"] = "x" };
+        var command = StatusLine.Command(@"C:\p\AiVerse.exe", @"C:\s");
+        Assert.Null(StatusLine.Wrap(root, command));
+        Assert.Equal(command + " --line", Command(root));
+        Assert.Null(StatusLine.Wrap(root, command));
+        Assert.Equal(command + " --line", Command(root));
+        StatusLine.Unwrap(root);
+        Assert.Null(root["statusLine"]);
+        Assert.Equal("x", (string?)root["model"]);
+    }
+
+    [Theory]
+    [InlineData("a.sh; b.sh")]
+    [InlineData("a.sh && b.sh")]
+    [InlineData("a.sh || b.sh")]
+    [InlineData("a.sh & b.sh")]
+    public void Several_commands_in_a_row_are_not_wrapped(string original)
+    {
+        var root = new JsonObject { ["statusLine"] = new JsonObject { ["type"] = "command", ["command"] = original } };
+        Assert.NotNull(StatusLine.Wrap(root, StatusLine.Command(@"C:\p\AiVerse.exe", @"C:\s")));
+        Assert.Equal(original, Command(root));
+        root["statusLine"]!["command"] = "a.sh 2>&1 | b.sh";
+        Assert.Null(StatusLine.Wrap(root, StatusLine.Command(@"C:\p\AiVerse.exe", @"C:\s")));
+    }
+
+    [Fact]
+    public void Hooks_and_status_line_are_changed_in_one_write()
+    {
+        var settings = Path.Combine(_dir, "settings.json");
+        const string original = """{"statusLine":{"type":"command","command":"mía.sh"}}""";
+        File.WriteAllText(settings, original);
+        var backup = Path.Combine(_dir, "backup.json");
+        Assert.Null(ClaudeSettings.Change(settings, backup, root =>
+            ClaudeHooks.Add(root, "mymouse.exe") ?? StatusLine.Wrap(root, StatusLine.Command(@"C:\p\AiVerse.exe", @"C:\s"))));
+        Assert.Equal(original, File.ReadAllText(backup));
+        Assert.Null(ClaudeSettings.Change(settings, null, root =>
+        {
+            ClaudeHooks.Remove(root);
+            StatusLine.Unwrap(root);
+            return null;
+        }));
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(original), JsonNode.Parse(File.ReadAllText(settings))));
+    }
+
+    private static JsonObject StatusInput(string session, double? context, double? fiveHour, long resetsAt = 1_800_000_000) => new()
+    {
+        ["session_id"] = session,
+        ["cwd"] = @"C:\dev\demo",
+        ["model"] = new JsonObject { ["display_name"] = "Opus" },
+        ["context_window"] = new JsonObject { ["used_percentage"] = context },
+        ["rate_limits"] = fiveHour is null ? null : new JsonObject
+        {
+            ["five_hour"] = new JsonObject { ["used_percentage"] = fiveHour, ["resets_at"] = resetsAt },
+            ["seven_day"] = new JsonObject { ["used_percentage"] = 40.4, ["resets_at"] = resetsAt + 86400 },
+        },
+    };
+
+    [Fact]
+    public void The_status_line_gives_the_quota_and_the_context()
+    {
+        var folder = Path.Combine(_dir, "statusline");
+        StatusLine.Save(folder, StatusInput("s1", 23.4, 10), Now.AddMinutes(-1));
+        StatusLine.Save(folder, StatusInput("s2", null, 12.6), Now);
+        StatusLine.Save(folder, StatusInput("s3", 50, null), Now.AddSeconds(1)); // sin cuota: no tapa la de s2
+        StatusLine.Save(folder, StatusInput("../fuera", 1, 1), Now);
+        Assert.Equal(3, Directory.GetFiles(folder).Length);
+        Assert.DoesNotContain("demo", File.ReadAllText(Path.Combine(folder, "s1.json"))); // solo lo que usa
+
+        var lines = StatusLines.Read(folder, Now.AddSeconds(2));
+        Assert.Equal(23.4, lines.Context["s1"]);
+        Assert.False(lines.Context.ContainsKey("s2"));
+        Assert.Equal(12.6, lines.FiveHour?.Used);
+        Assert.Equal(40.4, lines.SevenDay?.Used);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1_800_000_000), lines.FiveHour?.ResetsAt);
+
+        var view = Views.Monitor(new Sessions(), new Usage(), lines);
+        Assert.Equal(13, (double)view["quota"]!["fiveHour"]!["used"]!);
+        Assert.Equal("Opus · ctx 23% · 5h 10% · 7d 40%", StatusLine.Text(StatusInput("s1", 23.4, 10)));
+        Assert.Equal("Opus", StatusLine.Text(StatusInput("s1", null, null)));
+    }
+
+    [Fact]
+    public void A_window_that_already_reset_is_not_shown()
+    {
+        var folder = Path.Combine(_dir, "statusline");
+        StatusLine.Save(folder, StatusInput("s1", 1, 90, resetsAt: Now.AddMinutes(-5).ToUnixTimeSeconds()), Now.AddMinutes(-10));
+        var lines = StatusLines.Read(folder, Now);
+        Assert.Null(lines.FiveHour);
+        Assert.Equal(40.4, lines.SevenDay?.Used);
+    }
+
+    private async Task<string> RunWrapperAsync(string input, params string[] more)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "AiVerse.exe"))
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            StandardInputEncoding = new System.Text.UTF8Encoding(false),
+            StandardOutputEncoding = System.Text.Encoding.UTF8,
+        };
+        foreach (var a in new[] { StatusLine.Verb, _dir }.Concat(more)) start.ArgumentList.Add(a);
+        using var process = System.Diagnostics.Process.Start(start)!;
+        await process.StandardInput.WriteAsync(input);
+        process.StandardInput.Close();
+        var output = await process.StandardOutput.ReadToEndAsync();
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(0, process.ExitCode);
+        return output;
+    }
+
+    [Fact]
+    public async Task The_wrapper_passes_its_input_through_unchanged_and_keeps_its_part()
+    {
+        var data = StatusInput("s1", 23, 10);
+        data["cwd"] = @"C:\dev\ñandú";
+        var input = data.ToJsonString() + "\n";
+        Assert.Equal(input, await RunWrapperAsync(input));
+        Assert.Equal(23, StatusLines.Read(Path.Combine(_dir, StatusLine.Verb), DateTimeOffset.UtcNow).Context["s1"]);
+
+        Assert.Equal("Opus · ctx 23% · 5h 10% · 7d 40%\n", await RunWrapperAsync(input, "--line"));
+        // Lo que no es JSON pasa igual, y no se guarda nada.
+        Assert.Equal("no es json ñ", await RunWrapperAsync("no es json ñ"));
+    }
 }

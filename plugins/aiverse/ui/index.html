@@ -39,7 +39,8 @@ const texts = {
         context: 'contexto', tokens: 'tokens', subagents: 'subagentes', notify: 'Avisarme cuando una sesión me espere',
         hooks: 'No se pudieron poner los hooks de Claude Code: ', today: 'Hoy', week: '7 días', month: '30 días', all: 'Total',
         input: 'entrada', output: 'salida', cache: 'caché', models: 'Por modelo', projects: 'Por proyecto', days: 'Últimos 30 días',
-        quota: 'La cuota del plan todavía no se enseña.', empty: 'Aún no hay consumo.', sessions: 'Sesiones', activeDays: 'Días activos',
+        quota: 'Cuota del plan', fiveHour: '5 horas', sevenDay: '7 días', resets: 'se renueva en', quotaNone: 'La cuota llega con la línea de estado de Claude Code, tras la primera respuesta (planes Pro, Max y Ultra).',
+        statusLine: 'No se pudo envolver la línea de estado de Claude Code: ' empty: 'Aún no hay consumo.', sessions: 'Sesiones', activeDays: 'Días activos',
         bestStreak: 'Mejor racha (días)', since: 'Desde', topModel: 'Modelo que más escribe', topProject: 'Proyecto principal',
         peakHour: 'Hora punta' },
   en: { monitor: 'Monitor', totals: 'Totals', history: 'History', profile: 'Profile',
@@ -47,7 +48,8 @@ const texts = {
         context: 'context', tokens: 'tokens', subagents: 'subagents', notify: 'Tell me when a session is waiting for me',
         hooks: 'Claude Code hooks could not be installed: ', today: 'Today', week: '7 days', month: '30 days', all: 'All',
         input: 'input', output: 'output', cache: 'cache', models: 'By model', projects: 'By project', days: 'Last 30 days',
-        quota: 'Plan quota is not shown yet.', empty: 'No usage yet.', sessions: 'Sessions', activeDays: 'Active days',
+        quota: 'Plan quota', fiveHour: '5 hours', sevenDay: '7 days', resets: 'resets in', quotaNone: 'The quota comes from the Claude Code status line, after the first response (Pro, Max and Ultra plans).',
+        statusLine: 'The Claude Code status line could not be wrapped: ' empty: 'No usage yet.', sessions: 'Sessions', activeDays: 'Active days',
         bestStreak: 'Best streak (days)', since: 'Since', topModel: 'Model that writes most', topProject: 'Main project',
         peakHour: 'Peak hour' }
 };
@@ -62,9 +64,32 @@ function el(tag, props, ...children) {
   return node;
 }
 const short = n => n >= 1e9 ? (n / 1e9).toFixed(1) + ' G' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' M' : n >= 1e3 ? Math.round(n / 1e3) + ' k' : String(n);
-const age = ms => { const s = Math.max(0, Math.round((Date.now() - ms) / 1000)); return s < 60 ? s + ' s' : s < 3600 ? Math.floor(s / 60) + ' min' : Math.floor(s / 3600) + ' h'; };
+const span = s => s < 60 ? s + ' s' : s < 3600 ? Math.floor(s / 60) + ' min' : s < 172800 ? Math.floor(s / 3600) + ' h' : Math.floor(s / 86400) + ' d';
+const age = ms => span(Math.max(0, Math.round((Date.now() - ms) / 1000)));
+const until = ms => span(Math.max(0, Math.round((ms - Date.now()) / 1000)));
 const stat = (title, value, note) => el('div', { className: 'card' }, el('div', { className: 'dim' }, title),
   el('div', { className: 'big' }, value), note ? el('div', { className: 'dim' }, note) : null);
+
+// La cuota en una línea (Monitor) o en dos tarjetas (Totales). Sin datos, Totales dice de dónde sale.
+function quotaParts(q) {
+  return [['fiveHour', q.fiveHour], ['sevenDay', q.sevenDay]].filter(([, w]) => w)
+    .map(([name, w]) => ({ name, used: w.used, resets: w.resetsAt ? t('resets') + ' ' + until(w.resetsAt) : null }));
+}
+function quotaLine() {
+  const parts = monitor && monitor.quota ? quotaParts(monitor.quota) : [];
+  return parts.length ? el('p', { className: 'dim' }, t('quota') + ': ' + parts.map(p => t(p.name) + ' ' + p.used + ' %').join(' · ')) : null;
+}
+function quotaCards() {
+  const parts = monitor && monitor.quota ? quotaParts(monitor.quota) : [];
+  if (!parts.length) return [el('p', { className: 'dim' }, t('quotaNone'))];
+  return [el('h2', {}, t('quota')), el('div', { className: 'grid' }, ...parts.map(p => {
+    const card = stat(t(p.name), p.used + ' %', p.resets);
+    const bar = el('div', { className: 'bar' });
+    bar.style.width = Math.min(100, p.used) + '%';
+    card.append(bar);
+    return card;
+  }))];
+}
 
 function monitorView() {
   if (!monitor) return [el('p', {}, t('loading'))];
@@ -74,13 +99,15 @@ function monitorView() {
       el('span', {}, [s.project, s.model, s.detail].filter(Boolean).join(' · ')),
       el('span', {}, age(s.since))),
     el('div', { className: 'dim' }, [
-      s.context ? t('context') + ' ' + short(s.context) : null,
+      s.context || s.contextPercent != null ? t('context') + ' ' + [s.context ? short(s.context) : null, s.contextPercent != null ? s.contextPercent + ' %' : null].filter(Boolean).join(' · ') : null,
       s.tokens ? short(s.tokens) + ' ' + t('tokens') : null,
       s.subagents.length ? t('subagents') + ': ' + s.subagents.join(', ') : null
     ].filter(Boolean).join(' · '))));
   const notify = el('input', { type: 'checkbox', checked: monitor.notify, onchange: e => window.mymouse.send('notify', e.target.checked) });
   return [
     monitor.hooksProblem ? el('div', { className: 'card' }, t('hooks') + monitor.hooksProblem) : null,
+    monitor.statusLineProblem ? el('div', { className: 'card' }, t('statusLine') + monitor.statusLineProblem) : null,
+    quotaLine(),
     ...(cards.length ? cards : [el('p', {}, t('none'))]),
     el('label', { className: 'dim' }, notify, t('notify'))
   ];
@@ -104,12 +131,12 @@ function totalsView() {
     return bar;
   }));
   return [
+    ...quotaCards(),
     el('div', { className: 'grid' }, ...['today', 'week', 'month', 'all'].map(k => stat(t(k), short(u[k].total),
       `${t('input')} ${short(u[k].input)} · ${t('output')} ${short(u[k].output)} · ${t('cache')} ${short(u[k].cacheRead + u[k].cacheWrite)}`))),
     el('div', { className: 'card' }, el('h2', {}, t('days')), days),
     bars(t('models'), u.models),
-    bars(t('projects'), u.projects),
-    el('p', { className: 'dim' }, t('quota'))
+    bars(t('projects'), u.projects)
   ];
 }
 
@@ -140,7 +167,7 @@ function render() {
 }
 
 if (window.mymouse) {
-  window.mymouse.on('monitor', data => { monitor = data; if (tab === 'monitor') render(); });
+  window.mymouse.on('monitor', data => { monitor = data; if (tab === 'monitor' || tab === 'totals') render(); });
   window.mymouse.on('usage', data => { usage = data; if (tab !== 'monitor') render(); });
   window.mymouse.addEventListener('langchange', render);
   window.mymouse.send('ready');

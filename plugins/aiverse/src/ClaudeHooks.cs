@@ -19,7 +19,19 @@ public static class ClaudeHooks
     private static readonly string[] Arguments = ["send", "aiverse", "agent.event", "-"];
 
     /// <summary>Añade (o pone al día) los hooks. Devuelve <c>null</c> si fue bien o el motivo por el que no se tocó nada.</summary>
-    public static string? Install(string settings, string cli, string? backup = null) => Change(settings, backup, root =>
+    public static string? Install(string settings, string cli, string? backup = null) =>
+        ClaudeSettings.Change(settings, backup, root => Add(root, cli));
+
+    /// <summary>Quita los hooks de AiVerse.</summary>
+    public static string? Uninstall(string settings, string? backup = null) =>
+        ClaudeSettings.Change(settings, backup, root =>
+        {
+            Remove(root);
+            return null;
+        });
+
+    /// <summary>Añade los hooks a los ajustes ya leídos. Si devuelve un motivo, los ajustes no se deben guardar.</summary>
+    public static string? Add(JsonObject root, string cli)
     {
         if (root["hooks"] is not (null or JsonObject)) return "«hooks» no es un objeto";
         var hooks = root["hooks"] as JsonObject;
@@ -43,22 +55,17 @@ public static class ClaudeHooks
             });
         }
         return null;
-    });
+    }
 
-    /// <summary>Quita los hooks de AiVerse.</summary>
-    public static string? Uninstall(string settings, string? backup = null)
+    /// <summary>Quita los hooks de AiVerse de los ajustes ya leídos.</summary>
+    public static void Remove(JsonObject root)
     {
-        if (!File.Exists(settings)) return null;
-        return Change(settings, backup, root =>
+        if (root["hooks"] is not JsonObject hooks) return;
+        foreach (var (name, value) in hooks.ToList())
         {
-            if (root["hooks"] is not JsonObject hooks) return null;
-            foreach (var (name, value) in hooks.ToList())
-            {
-                if (value is JsonArray groups && RemoveOurs(groups) && groups.Count == 0) hooks.Remove(name);
-            }
-            if (hooks.Count == 0) root.Remove("hooks");
-            return null;
-        });
+            if (value is JsonArray groups && RemoveOurs(groups) && groups.Count == 0) hooks.Remove(name);
+        }
+        if (hooks.Count == 0) root.Remove("hooks");
     }
 
     private static bool RemoveOurs(JsonArray groups)
@@ -81,8 +88,16 @@ public static class ClaudeHooks
     private static bool IsOurs(JsonNode? handler) =>
         handler is JsonObject o && o["args"] is JsonArray args
         && args.Select(a => a is JsonValue v && v.TryGetValue<string>(out var s) ? s : null).SequenceEqual(Arguments);
+}
 
-    private static string? Change(string settings, string? backup, Func<JsonObject, string?> change)
+/// <summary>Los ajustes de usuario de Claude Code (<c>settings.json</c>): AiVerse pone ahí sus hooks y envuelve la línea de estado.</summary>
+public static class ClaudeSettings
+{
+    /// <summary>
+    /// Lee los ajustes, les aplica <paramref name="change"/> y los guarda si cambiaron, con una copia de antes en
+    /// <paramref name="backup"/>. Si <paramref name="change"/> devuelve un motivo, o el fichero no se entiende, no se guarda nada.
+    /// </summary>
+    public static string? Change(string settings, string? backup, Func<JsonObject, string?> change)
     {
         try
         {

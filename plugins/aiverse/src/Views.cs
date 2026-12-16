@@ -16,8 +16,9 @@ public static class Views
 
     public static string Name(Session s) => s.Name ?? (s.Cwd is null ? s.Id[..Math.Min(8, s.Id.Length)] : Usage.ProjectName(s.Cwd));
 
-    public static JsonObject Monitor(Sessions sessions, Usage usage)
+    public static JsonObject Monitor(Sessions sessions, Usage usage, StatusLines? lines = null)
     {
+        lines ??= StatusLines.Empty;
         var spent = usage.Buckets.GroupBy(p => p.Key.Session).ToDictionary(g => g.Key, g => g.Sum(p => p.Value.Total));
         var list = sessions.All
             .OrderByDescending(s => s.State).ThenBy(s => Name(s), StringComparer.OrdinalIgnoreCase)
@@ -35,6 +36,7 @@ public static class Views
                     ["since"] = s.Since.ToUnixTimeMilliseconds(),
                     ["model"] = context?.Model,
                     ["context"] = context?.Context,
+                    ["contextPercent"] = lines.Context.TryGetValue(s.Id, out var percent) ? Math.Round(percent) : null,
                     ["tokens"] = spent.GetValueOrDefault(s.Id),
                     ["subagents"] = new JsonArray([.. s.Subagents.Values.Select(v => (JsonNode)v)]),
                 };
@@ -44,7 +46,19 @@ public static class Views
             ["sessions"] = new JsonArray([.. list]),
             ["working"] = sessions.Count(SessionState.Working),
             ["waiting"] = sessions.Count(SessionState.Waiting),
+            ["quota"] = Quota(lines),
         };
+    }
+
+    /// <summary>La cuota del plan, en % y con la hora de renovación (ms Unix), o <c>null</c> si la línea de estado no la ha dado.</summary>
+    public static JsonObject? Quota(StatusLines lines)
+    {
+        static JsonObject? Window(QuotaWindow? w) => w is null
+            ? null
+            : new JsonObject { ["used"] = Math.Round(w.Used), ["resetsAt"] = w.ResetsAt?.ToUnixTimeMilliseconds() };
+        return lines.QuotaAt is not { } at
+            ? null
+            : new JsonObject { ["fiveHour"] = Window(lines.FiveHour), ["sevenDay"] = Window(lines.SevenDay), ["at"] = at.ToUnixTimeMilliseconds() };
     }
 
     public static JsonObject Consumption(Usage usage, DateOnly today)

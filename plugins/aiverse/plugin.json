@@ -1,7 +1,7 @@
 {
   "id": "aiverse",
   "name": { "es": "AiVerse", "en": "AiVerse" },
-  "version": "1.0.0",
+  "version": "1.1.0",
   "api": 1,
   "minMyMouse": "8.2",
   "author": "TheCoop",

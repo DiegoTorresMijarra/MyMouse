@@ -7,6 +7,9 @@ using AiVerse;
 // reenvía «mymouse send aiverse agent.event -»), y lo completa con el registro de sesiones y las transcripciones de ~/.claude.
 // No abre ningún puerto ni sale a internet.
 
+// Lanzado por la línea de estado de Claude Code, no por MyMouse: solo envuelve y sale.
+if (args is [StatusLine.Verb, ..]) return StatusLine.Run(args);
+
 var port = Arg("--port") ?? Environment.GetEnvironmentVariable("MYMOUSE_PORT");
 var token = Arg("--token") ?? Environment.GetEnvironmentVariable("MYMOUSE_TOKEN");
 if (port is null || token is null)
@@ -36,21 +39,32 @@ var stop = new CancellationTokenSource();
 var nextId = 0;
 string? card = null;
 string? hooksProblem = null;
+string? statusLineProblem = null;
+var statusLines = StatusLines.Empty;
 
 using var socket = new ClientWebSocket();
 await socket.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/"), CancellationToken.None);
 await CallAsync("initialize", new JsonObject
 {
     ["api"] = 1,
-    ["client"] = new JsonObject { ["name"] = "aiverse", ["version"] = "1.0.0" },
+    ["client"] = new JsonObject { ["name"] = "aiverse", ["version"] = "1.1.0" },
     ["permissions"] = new JsonArray("notify", "toolbox", "pages"),
     ["token"] = token,
 });
 await SendAsync(new JsonObject { ["jsonrpc"] = "2.0", ["method"] = "initialized" });
 
+// Los hooks y la línea de estado van en el mismo settings.json: se cambian a la vez, con una sola copia de antes.
 var cli = Environment.GetEnvironmentVariable("MYMOUSE_CLI");
-hooksProblem = cli is null ? "MyMouse no dijo dónde está su CLI" : ClaudeHooks.Install(settings, cli, backup);
+var wrapper = StatusLine.Command(Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "AiVerse.exe"), stateDir);
+hooksProblem = ClaudeSettings.Change(settings, backup, root =>
+{
+    if (cli is null) return "MyMouse no dijo dónde está su CLI";
+    if (ClaudeHooks.Add(root, cli) is { } problem) return problem;
+    statusLineProblem = StatusLine.Wrap(root, wrapper);
+    return null;
+});
 if (hooksProblem is not null) Console.WriteLine($"No se pusieron los hooks de Claude Code: {hooksProblem}");
+if (statusLineProblem is not null) Console.WriteLine($"No se envolvió la línea de estado: {statusLineProblem}");
 
 lock (gate) usage.Load(usageFile);
 var watching = Task.Run(WatchSessionsAsync);
@@ -88,8 +102,15 @@ while (await ReceiveAsync() is { } message)
             await PublishMonitorAsync(force: true);
             break;
         case "plugin.stop":
-            // Al desactivarlo o desinstalarlo se quitan los hooks. Al cerrar MyMouse o actualizar el plugin se quedan.
-            if (data.Text("reason") is "disable" or "uninstall" && ClaudeHooks.Uninstall(settings, backup) is { } problem)
+            // Al desactivarlo o desinstalarlo se quitan los hooks y se deja la línea de estado de antes. Al cerrar MyMouse o actualizar
+            // el plugin se quedan.
+            if (data.Text("reason") is "disable" or "uninstall"
+                && ClaudeSettings.Change(settings, backup, root =>
+                {
+                    ClaudeHooks.Remove(root);
+                    StatusLine.Unwrap(root);
+                    return null;
+                }) is { } problem)
                 Console.WriteLine($"No se quitaron los hooks de Claude Code: {problem}");
             await stop.CancelAsync();
             await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "bye", CancellationToken.None);
@@ -101,17 +122,24 @@ await stop.CancelAsync();
 await Task.WhenAll(watching, counting);
 return 0;
 
-// Las sesiones abiertas, cada 2 s: descubre las que ya estaban y quita las cerradas. Los hooks llegan al momento.
+// Las sesiones abiertas, cada 2 s: descubre las que ya estaban y quita las cerradas. Los hooks llegan al momento. En la misma vuelta,
+// lo que dejó la línea de estado (cuota y contexto en %).
 async Task WatchSessionsAsync()
 {
     var folder = Path.Combine(claude, "sessions");
+    var lines = Path.Combine(stateDir, StatusLine.Verb);
     while (!stop.IsCancellationRequested)
     {
         try
         {
             var registry = ClaudeRegistry.Read(folder);
+            var read = StatusLines.Read(lines, DateTimeOffset.UtcNow);
             List<Session> waiting;
-            lock (gate) waiting = sessions.Sync(registry, DateTimeOffset.UtcNow);
+            lock (gate)
+            {
+                waiting = sessions.Sync(registry, DateTimeOffset.UtcNow);
+                statusLines = read;
+            }
             foreach (var s in waiting) await WarnAsync(s);
             await PublishMonitorAsync();
             await Task.Delay(TimeSpan.FromSeconds(2), stop.Token);
@@ -171,11 +199,12 @@ async Task PublishMonitorAsync(bool force = false)
     string text;
     lock (gate)
     {
-        view = Views.Monitor(sessions, usage);
+        view = Views.Monitor(sessions, usage, statusLines);
         text = Views.Card(sessions.All.Count, sessions.Count(SessionState.Working), sessions.Count(SessionState.Waiting), spanish);
     }
     view["notify"] = notifyWhenWaiting;
     view["hooksProblem"] = hooksProblem;
+    view["statusLineProblem"] = statusLineProblem;
     if (force || text != card)
     {
         card = text;

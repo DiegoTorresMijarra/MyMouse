@@ -15,6 +15,12 @@ public static class Json
     public static long Number(this JsonNode? node, string name) =>
         node is JsonObject o && o[name] is JsonValue v && v.TryGetValue<long>(out var n) ? n : 0;
 
+    /// <summary>Un número con o sin decimales, o <c>null</c>.</summary>
+    public static double? Decimal(this JsonNode? node, string name) =>
+        node is JsonObject o && o[name] is JsonValue v
+            ? v.TryGetValue<double>(out var d) ? d : v.TryGetValue<long>(out var l) ? l : v.TryGetValue<int>(out var i) ? i : null
+            : null;
+
     public static JsonObject? Object(string text)
     {
         try
