@@ -5,11 +5,14 @@
 Plugin de MyMouse para ver las sesiones de tus agentes de código: cuáles trabajan, cuáles te esperan y cuánto consumen. Hoy lee **Claude Code**, **Codex CLI** (sin probar todavía con un Codex real) y, si usas [herdr](https://herdr.dev), los agentes de sus paneles. Solo ve: no responde a las sesiones ni cambia nada en ellas.
 
 - **Tarjeta** en la caja de herramientas: «N trabajando · M te esperan».
-- **Página** (desde la bandeja o el botón «Abrir»): Monitor, Totales, Historial y Perfil.
-- **Aviso** opcional cuando una sesión pide permiso o te pregunta (se activa en la página).
+- **Página** (desde la bandeja o el botón «Abrir»), con el diseño y los colores propios de AiVerse:
+  - **Monitor:** el árbol de proyectos, sesiones y subagentes, con el contexto de cada sesión. En una ventana estrecha, tarjetas.
+  - **Detalle de sesión** (al pulsar una): contexto, tokens, rama, subagentes y las últimas 30 cosas que ha hecho.
+  - **Totales** por periodo, **Historial** con buscador, y **Perfil** con tu actividad, los agentes conectados y los ajustes.
+- **Aviso** opcional cuando una sesión pide permiso o te pregunta (se activa en Perfil).
 - **Cuota del plan** (5 horas y 7 días) y el contexto de cada sesión en %, de la línea de estado de Claude Code. Solo con planes Pro, Max y Ultra, y desde la primera respuesta de la sesión.
 - **Codex CLI** (sin probar): sus sesiones en Monitor, sus tokens en Totales, Historial y Perfil, y su cuota (con la duración de cada ventana que da Codex). Para que salgan sus sesiones, aprueba los hooks de AiVerse en Codex con `/hooks`: Codex no ejecuta hooks nuevos sin tu permiso.
-- **herdr** (opcional): si está instalado y abierto, los agentes de sus paneles salen también en Monitor (Codex, Gemini, opencode…, con el estado que les da herdr). Las sesiones de Claude Code que van en herdr se marcan como «herdr». Se puede apagar en la página.
+- **herdr** (opcional): si está instalado y abierto, los agentes de sus paneles salen también en Monitor (Codex, Gemini, opencode…, con el estado que les da herdr). Las sesiones de Claude Code que van en herdr se marcan como «herdr». Se puede apagar en Perfil.
 
 ## Instalar
 Necesita MyMouse 8.2 o más nueva. «Plugins… → Instalar desde .zip» con `MyMouse-Plugin-AiVerse-<versión>.zip`, y activarlo.
@@ -31,7 +34,11 @@ mymouse plugin link windows/out/aiverse
 - **Lee** `~/.claude/sessions` (las sesiones abiertas) y `~/.claude/projects` (las transcripciones, para el contexto y los tokens). `sessions` no está documentado: si cambia, solo se dejan de descubrir las sesiones que ya estaban abiertas.
 - **Codex CLI**, si existe `~/.codex` (o `CODEX_HOME`): añade sus hooks a `~/.codex/hooks.json` (`mymouse send aiverse codex.event -`, en segundo plano) y los quita al desactivarlo o desinstalarlo, con una copia de antes, como en Claude Code. Lee `~/.codex/sessions` (las sesiones guardadas, para los tokens, el contexto y la cuota).
 - **herdr**, si está en el PATH: cada 3 s (cada 30 s si no está abierto) lanza `herdr api snapshot` y lee qué agente hay en cada panel y su estado. No le manda nada a los paneles.
-- No sale a internet. De las transcripciones solo guarda cifras, modelos, nombres de proyecto e identificadores, en `%LOCALAPPDATA%\MyMouse\plugin-state\aiverse`. De la línea de estado, solo el modelo, los % y las horas de renovación (en `statusline`, un fichero por sesión que se borra a los 2 días).
+- **Lo que hace cada sesión** (el fichero, el comando o lo que busca) llega por los hooks y solo está en memoria: se enseña en la página y no se guarda. Del contenido de los ficheros no se enseña nada.
+- No sale a internet. De las transcripciones solo guarda cifras, horas, modelos, nombres de proyecto y de rama e identificadores, en `%LOCALAPPDATA%\MyMouse\plugin-state\aiverse`. De la línea de estado, solo el modelo, los % y las horas de renovación (en `statusline`, un fichero por sesión que se borra a los 2 días).
+
+## Letras
+Van dentro del plugin, para que la página se vea igual sin internet: Chakra Petch, IBM Plex Sans y JetBrains Mono, con licencia SIL OFL 1.1 (en `ui/fonts`).
 
 ## Todavía no
-Un lector propio de Gemini CLI (o de Antigravity CLI, que lo sustituye). Sin él, solo se ve si va en herdr. Probar el de Codex CLI con un Codex real.
+El resumen en la bandeja y la página en el móvil, que necesitan cambios en MyMouse. El coste en dinero de cada sesión. Un lector propio de Gemini CLI (o de Antigravity CLI, que lo sustituye). Sin él, solo se ve si va en herdr. Probar el de Codex CLI con un Codex real.

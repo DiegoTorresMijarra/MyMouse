@@ -5,198 +5,529 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AiVerse</title>
 <style>
+  /* Colores y letras del diseño original de AiVerse: no siguen el tema de MyMouse. */
+  @font-face { font-family: "Chakra Petch"; font-weight: 600; src: url(fonts/chakra-petch-600.woff2) format("woff2"); }
+  @font-face { font-family: "IBM Plex Sans"; font-weight: 400; src: url(fonts/ibm-plex-sans-400.woff2) format("woff2"); }
+  @font-face { font-family: "IBM Plex Sans"; font-weight: 500 600; src: url(fonts/ibm-plex-sans-500.woff2) format("woff2"); }
+  @font-face { font-family: "JetBrains Mono"; font-weight: 400; src: url(fonts/jetbrains-mono-400.woff2) format("woff2"); }
+  :root { color-scheme: dark; --abyss: #050b14; --deep: #0a1524; --trench: #101f36; --track: #1d3150; --line: #1c3253; --soft: #152741;
+          --frost: #e2f0fa; --mist: #9db3cb; --glacier: #4fc3f7; --ice: #b3ebff; --aurora: #8f9bff; --ok: #5ee6a8; --warn: #ffc35a;
+          --err: #ff6b81; --off: #5a7290; --on: #12304d; }
   * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; padding: 16px; font: 14px/1.45 "Segoe UI", system-ui, sans-serif;
-         color: var(--mm-text, #f4f5fa); background: var(--mm-background, #0b0d2e) fixed; }
-  nav { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
-  nav button { border: 0; border-radius: 999px; padding: 6px 16px; cursor: pointer; font: inherit;
-               color: inherit; background: var(--mm-surface, #22233f); }
-  nav button[aria-selected="true"] { background: var(--mm-accent, #7c8cff); color: #fff; }
-  .card { background: var(--mm-surface, #22233f); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
-  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-  .row b, .row span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .dim { color: var(--mm-dim, #b9bdd0); font-size: 12px; }
-  .state { border-radius: 999px; padding: 2px 10px; font-size: 12px; white-space: nowrap; border: 1px solid var(--mm-dim, #b9bdd0); }
-  .state.working { border-color: var(--mm-accent, #7c8cff); background: var(--mm-accent, #7c8cff); color: #fff; }
-  .state.waiting { border-color: #ffb454; background: #ffb454; color: #201400; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 10px; }
-  .grid .card { margin: 0; }
-  .big { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .bar { height: 6px; border-radius: 3px; background: var(--mm-accent, #7c8cff); margin-top: 3px; }
-  .days { display: flex; align-items: flex-end; gap: 2px; height: 90px; }
-  .days i { flex: 1; background: var(--mm-accent, #7c8cff); border-radius: 2px 2px 0 0; min-height: 1px; }
-  label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
-  h2 { font-size: 13px; margin: 0 0 8px; color: var(--mm-dim, #b9bdd0); font-weight: 600; }
+  body { margin: 0; min-height: 100vh; display: flex; background: var(--abyss); color: var(--frost);
+         font: 15px/1.45 "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; }
+  h1, h2, .big { font-family: "Chakra Petch", "Segoe UI", sans-serif; font-weight: 600; margin: 0; }
+  h1 { font-size: 26px; line-height: 1.2; overflow-wrap: anywhere; } h2 { font-size: 16px; }
+  .big { font-size: 34px; line-height: 1.05; overflow-wrap: anywhere; }
+  .mono { font-family: "JetBrains Mono", Consolas, monospace; font-size: 13px; }
+  .dim { color: var(--mist); font-size: 13px; }
+  p { margin: 0; }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 0; background: none; text-align: left; }
+  :focus-visible { outline: 2px solid var(--glacier); outline-offset: 2px; }
+  .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .col { display: flex; flex-direction: column; min-width: 0; }
+  .row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .end { margin-left: auto; }
+
+  .rail { position: sticky; top: 0; height: 100vh; width: 92px; flex: none; padding: 18px 12px; background: var(--deep);
+          border-right: 1px solid var(--soft); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .rail .logo { margin-bottom: 14px; }
+  .rail button { width: 68px; min-height: 58px; border-radius: 12px; display: flex; flex-direction: column; align-items: center;
+                 justify-content: center; gap: 5px; font-size: 12px; color: var(--mist); }
+  .rail button:hover { color: var(--frost); } .rail button[aria-current] { background: var(--on); color: var(--ice); }
+  .rail .clock { margin-top: auto; color: var(--mist); }
+  main { flex: 1; min-width: 0; padding: 22px 26px 26px; display: flex; flex-direction: column; gap: 18px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; min-height: 44px; }
+  header .right { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
+
+  .card { background: var(--deep); border: 1px solid var(--soft); border-radius: 14px; padding: 20px; min-width: 0;
+          display: flex; flex-direction: column; gap: 14px; }
+  .cards { display: flex; flex-wrap: wrap; gap: 16px; align-items: stretch; }
+  .cards > * { flex: 1 1 280px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); } .kpis > * { gap: 10px; }
+  .title { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .notice { padding: 12px 16px; border-radius: 12px; background: #2b2413; border: 1px solid #ffc35a66; overflow-wrap: anywhere; }
+  .pill { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; border-radius: 99px; padding: 4px 11px; white-space: nowrap;
+          color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex: none; }
+  .working { --c: var(--ok); } .waiting { --c: var(--warn); } .idle { --c: var(--mist); } .done { --c: var(--aurora); }
+  .bad { --c: var(--err); } .off { --c: var(--off); }
+  .bar { height: 8px; border-radius: 9px; background: var(--track); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 9px; background: var(--c, var(--glacier)); }
+  .quota { display: flex; align-items: center; gap: 9px; } .quota .bar { width: 84px; height: 6px; } .quota .mono { color: var(--frost); }
+  .planet { border-radius: 50%; flex: none; background: radial-gradient(circle at 34% 30%, #ffffffb0, var(--c) 42%, #0a1524 108%); }
+
+  .monitor { display: flex; gap: 16px; align-items: stretch; }
+  .projects { flex: 0 0 200px; display: flex; flex-direction: column; gap: 10px; }
+  .projects button { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 12px; border-radius: 12px;
+                     background: var(--deep); border: 1px solid var(--soft); font-size: 14px; }
+  .projects button[aria-pressed="true"] { background: var(--on); border-color: var(--glacier); }
+  .every { width: 32px; height: 32px; flex: none; border-radius: 50%; border: 2px solid var(--ice); display: grid; place-items: center; }
+  .every::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--ice); }
+  .tree { flex: 1; min-width: 0; overflow-x: auto; background: var(--deep); border: 1px solid var(--soft); border-radius: 16px; }
+  .space { position: relative; width: 830px; } .space > * { position: absolute; }
+  .space svg { inset: 0; } .edge { fill: none; stroke: #2a4670; stroke-width: 1.5; } .edge.live { stroke: var(--glacier); stroke-width: 2; }
+  .world { left: 8px; width: 124px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; }
+  .world .cut { max-width: 100%; }
+  .session { display: flex; align-items: center; gap: 12px; padding: 6px 10px 6px 6px; border-radius: 14px; background: #0f1d31;
+             border: 1px solid var(--line); font-size: 14px; line-height: 1.4; }
+  .session:hover { border-color: #2f5583; }
+  .session.waiting { background: #2b2413; border-color: #ffc35a88; }
+  .session b { font-weight: 500; } .session .now { color: var(--c); font-size: 13px; }
+  .space .session { left: 170px; width: 330px; height: 66px; }
+  .sub { left: 574px; width: 246px; display: flex; align-items: center; gap: 11px; font-size: 14px; }
+  .moon { width: 36px; height: 36px; flex: none; border-radius: 50%; background: var(--trench); border: 2px solid var(--c); display: grid; place-items: center; }
+  .moon::after { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--c); }
+  .ring { position: relative; width: 50px; height: 50px; flex: none; display: grid; place-items: center; font-size: 12px; }
+  .ring svg { position: absolute; inset: 0; } .ring span { position: relative; }
+  .ring .dot { position: absolute; right: -2px; top: -2px; width: 14px; height: 14px; border: 2px solid var(--deep); }
+  .tiles { display: none; }
+
+  .calm { flex: 1; min-height: 420px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+          text-align: center; padding: 48px 20px; border-radius: 16px; border: 1px solid var(--soft);
+          background: radial-gradient(circle at 50% 38%, #12305a, var(--deep) 62%); }
+  .calm h2 { font-size: 28px; } .calm p { max-width: 440px; color: var(--mist); font-size: 16px; }
+  .action { min-height: 44px; padding: 0 20px; border-radius: 12px; border: 1px solid var(--line); color: var(--ice); }
+  .action.main { background: var(--glacier); border-color: var(--glacier); color: var(--abyss); font-weight: 600; }
+  .back { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--deep); border: 1px solid var(--soft); color: var(--ice); }
+
+  .detail { display: flex; flex-wrap: wrap; gap: 16px; align-items: stretch; }
+  .detail > .col { flex: 1 1 380px; gap: 16px; } .detail > .card { flex: 1.2 1 440px; }
+  .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  .facts b { font-weight: 500; font-size: 16px; overflow-wrap: anywhere; }
+  .feed { list-style: none; margin: 0; padding: 0; }
+  .feed li { display: grid; grid-template-columns: 52px 100px minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 11px 0; border-bottom: 1px solid var(--soft); }
+  .feed li:last-child { border-bottom: 0; } .feed .tool { color: var(--glacier); font-size: 14px; } .feed .mono { overflow-wrap: anywhere; }
+
+  .seg { display: flex; flex-wrap: wrap; padding: 4px; border-radius: 12px; background: var(--deep); border: 1px solid var(--soft); }
+  .seg button { font-size: 14px; min-height: 36px; padding: 0 15px; border-radius: 9px; color: var(--mist); }
+  .seg button[aria-pressed="true"] { background: #1a4262; color: var(--ice); }
+  .days { display: flex; align-items: flex-end; gap: 5px; height: 170px; border-bottom: 1px solid var(--line); }
+  .days i { flex: 1; min-height: 2px; border-radius: 4px 4px 0 0; background: #2d6f99; } .days i.in { background: var(--glacier); } .days i.today { background: var(--ice); }
+  .between { display: flex; justify-content: space-between; gap: 10px; }
+  .split { display: flex; flex-wrap: wrap; align-items: center; gap: 28px; } .legend { flex: 1 1 170px; display: flex; flex-direction: column; gap: 12px; }
+  .chip { width: 11px; height: 11px; border-radius: 3px; background: var(--c); flex: none; }
+
+  .search { display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 14px; border-radius: 12px; background: var(--deep); border: 1px solid var(--soft); color: var(--mist); }
+  .search:focus-within { border-color: var(--glacier); }
+  .search input { width: 210px; border: 0; outline: 0; background: transparent; color: var(--frost); } .search input::placeholder { color: var(--mist); }
+  .table { overflow-x: auto; border: 1px solid var(--soft); border-radius: 14px; background: var(--deep); }
+  table { width: 100%; min-width: 760px; border-collapse: separate; border-spacing: 0; }
+  th { text-align: left; font-size: 13px; font-weight: 500; color: var(--mist); background: #0d1b2e; border-bottom: 1px solid var(--line); }
+  th, td { padding: 13px 18px; white-space: nowrap; } td { border-bottom: 1px solid var(--soft); max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+  tr:last-child td { border-bottom: 0; } .num { text-align: right; } td.num { font: 14px "JetBrains Mono", Consolas, monospace; }
+
+  .heat { flex: 1 1 440px; max-width: 520px; display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, auto); grid-auto-columns: 1fr; gap: 5px; }
+  .heat i { aspect-ratio: 1; border-radius: 5px; background: #14263f; } .heat .l1 { background: #1b4a6b; } .heat .l2 { background: #2d7fb0; } .heat .l3 { background: var(--glacier); }
+  .profile { display: flex; flex-wrap: wrap; gap: 36px; align-items: center; } .profile > .col { flex: 1 1 320px; gap: 20px; }
+  .rule { padding-top: 18px; border-top: 1px solid var(--soft); }
+  .toggle { display: flex; align-items: center; gap: 14px; min-height: 44px; cursor: pointer; }
+  .toggle input { appearance: none; margin: 0 0 0 auto; width: 46px; height: 26px; flex: none; border-radius: 99px; background: #2a4058; position: relative; cursor: pointer; }
+  .toggle input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--mist); }
+  .toggle input:checked { background: var(--glacier); } .toggle input:checked::after { left: 23px; background: var(--abyss); }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .working .dot, .working .moon::after { animation: pulse 1.8s ease-in-out infinite; }
+    @keyframes pulse { 50% { opacity: .45; } }
+  }
+  /* Ventana estrecha o móvil: tarjetas en vez del árbol. */
+  @media (max-width: 880px) {
+    .rail { width: 72px; padding: 14px 8px; } .rail button { width: 52px; min-height: 50px; } .rail button span { display: none; }
+    main { padding: 16px 18px; gap: 14px; }
+    .projects, .tree { display: none; }
+    .tiles { flex: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; }
+    .tiles .session { padding: 12px; }
+  }
+  @media (max-height: 480px) { .rail { gap: 2px; padding-block: 10px; } .rail .logo { margin-bottom: 4px; } .rail .clock { display: none; } }
 </style>
 </head>
 <body>
-<nav id="tabs"></nav>
+<nav class="rail" id="rail"></nav>
 <main id="view"></main>
 <script>
 const texts = {
-  es: { monitor: 'Monitor', totals: 'Totales', history: 'Historial', profile: 'Perfil',
-        working: 'Trabajando', waiting: 'Te espera', idle: 'Parada', none: 'No hay sesiones abiertas.', loading: 'Leyendo…',
-        context: 'contexto', tokens: 'tokens', subagents: 'subagentes', notify: 'Avisarme cuando una sesión me espere', herdr: 'Ver también los agentes de herdr',
-        herdrStopped: 'herdr no está abierto',
-        hooks: 'No se pudieron poner los hooks de Claude Code: ', today: 'Hoy', week: '7 días', month: '30 días', all: 'Total',
-        input: 'entrada', output: 'salida', cache: 'caché', models: 'Por modelo', projects: 'Por proyecto', days: 'Últimos 30 días',
-        quota: 'Cuota del plan', fiveHour: '5 horas', sevenDay: '7 días', resets: 'se renueva en', quotaNone: 'La cuota llega con la línea de estado de Claude Code, tras la primera respuesta (planes Pro, Max y Ultra).',
-        statusLine: 'No se pudo envolver la línea de estado de Claude Code: ',
-        codexQuota: 'Cuota de Codex', hours: 'horas', daysUnit: 'días', codexPending: 'Codex: para ver sus sesiones aquí, aprueba los hooks de AiVerse en Codex con /hooks.',
-        codexHooks: 'No se pudieron poner los hooks de Codex: ',
-        empty: 'Aún no hay consumo.', sessions: 'Sesiones', activeDays: 'Días activos',
-        bestStreak: 'Mejor racha (días)', since: 'Desde', topModel: 'Modelo que más escribe', topProject: 'Proyecto principal',
-        peakHour: 'Hora punta' },
-  en: { monitor: 'Monitor', totals: 'Totals', history: 'History', profile: 'Profile',
-        working: 'Working', waiting: 'Waiting for you', idle: 'Idle', none: 'No open sessions.', loading: 'Reading…',
-        context: 'context', tokens: 'tokens', subagents: 'subagents', notify: 'Tell me when a session is waiting for me', herdr: 'Also show herdr agents',
-        herdrStopped: 'herdr is not running',
-        hooks: 'Claude Code hooks could not be installed: ', today: 'Today', week: '7 days', month: '30 days', all: 'All',
-        input: 'input', output: 'output', cache: 'cache', models: 'By model', projects: 'By project', days: 'Last 30 days',
-        quota: 'Plan quota', fiveHour: '5 hours', sevenDay: '7 days', resets: 'resets in', quotaNone: 'The quota comes from the Claude Code status line, after the first response (Pro, Max and Ultra plans).',
-        statusLine: 'The Claude Code status line could not be wrapped: ',
-        codexQuota: 'Codex quota', hours: 'hours', daysUnit: 'days', codexPending: 'Codex: to see its sessions here, approve the AiVerse hooks in Codex with /hooks.',
-        codexHooks: 'Codex hooks could not be installed: ',
-        empty: 'No usage yet.', sessions: 'Sessions', activeDays: 'Active days',
-        bestStreak: 'Best streak (days)', since: 'Since', topModel: 'Model that writes most', topProject: 'Main project',
-        peakHour: 'Peak hour' }
+  es: { views: 'Vistas', monitor: 'Monitor', totals: 'Totales', history: 'Historial', profile: 'Perfil', loading: 'Leyendo…',
+        working: 'Trabajando', waiting: 'Te espera', idle: 'Inactiva', done: 'Terminado',
+        nWorking: n => n + ' trabajando', nWaiting: n => n + (n === 1 ? ' te espera' : ' te esperan'),
+        nSessions: n => n + (n === 1 ? ' sesión' : ' sesiones'), inProjects: n => 'en ' + n + (n === 1 ? ' proyecto' : ' proyectos'),
+        all: 'Todos', noProject: 'Sin proyecto', ago: s => 'Hace ' + s, back: 'Volver al Monitor',
+        asks: 'Te pregunta algo', plan: 'Espera que apruebes el plan', permission: 'Pide permiso',
+        calm: 'Todo en calma', calmText: 'Abre Claude Code o Codex en cualquier terminal y la sesión aparecerá aquí sola.',
+        seeHistory: 'Ver historial', todayTokens: n => 'Hoy: ' + n + ' tokens', closed: 'Esa sesión ya se ha cerrado.',
+        context: 'Contexto', noContext: 'Llega con la primera respuesta.', session: 'Sesión', agent: 'Agente', model: 'Modelo',
+        input: 'Tokens de entrada', output: 'Tokens de salida', cache: 'Tokens de caché', opened: 'Primera respuesta', subagents: 'Subagentes',
+        noSubagents: 'Ninguno ahora.', branch: 'rama', doing: 'Qué está haciendo', live: 'En directo',
+        noFeed: 'Aún no ha usado ninguna herramienta desde que AiVerse está abierto.',
+        tools: { read: 'Leer', edit: 'Editar', write: 'Escribir', run: 'Terminal', search: 'Buscar', web: 'Web', sub: 'Subagente', plan: 'Tareas', ask: 'Pregunta', compact: 'Resumir contexto' },
+        today: 'Hoy', yesterday: 'Ayer', week: '7 días', month: '30 días', ever: 'Todo', tokensIn: p => 'Tokens · ' + p,
+        parts: 'Entrada, salida y caché', sessions: 'Sesiones', quotaOf: n => 'Cuota de ' + n, codexQuotaOf: n => 'Codex · cuota de ' + n,
+        fiveHour: '5 horas', sevenDay: '7 días', hours: 'horas', days: 'días', resets: s => 'Se renueva en ' + s,
+        quotaNone: 'La cuota llega con la línea de estado de Claude Code, tras la primera respuesta (planes Pro, Max y Ultra).',
+        perDay: 'Tokens por día', last30: n => 'Últimos 30 días · ' + n, projects: 'Por proyecto', models: 'Por modelo', others: 'Otros', empty: 'Aún no hay consumo.',
+        lastSessions: 'Últimas 100 sesiones', search: 'Buscar proyecto o modelo', nothing: 'Nada coincide con la búsqueda.',
+        start: 'Inicio', project: 'Proyecto', duration: 'Tiempo activo', durationHint: 'Sin contar las pausas de más de 15 minutos', tokens: 'Tokens',
+        since: d => 'Desde el ' + d, activity: 'Tu actividad', weeks: 'Últimas 18 semanas', nSessionsLabel: 'sesiones', activeDays: 'días activos', bestStreak: 'mejor racha',
+        nDays: n => n + (n === 1 ? ' día' : ' días'), peakHour: 'hora punta', topProject: 'Proyecto principal', topModel: 'Modelo que más escribe',
+        agents: 'Agentes conectados', quota: 'Plan', settings: 'Ajustes', notInstalled: 'No está instalado', approve: 'Falta aprobarlo con /hooks', failed: 'Con problemas',
+        turnedOff: 'Apagado', stopped: 'No está abierto', notify: 'Avisarme', notifyHint: 'Cuando una sesión me espere', herdr: 'Agentes de herdr', herdrHint: 'Verlos en el Monitor',
+        hooks: 'No se pudieron poner los hooks de Claude Code: ', statusLine: 'No se pudo envolver la línea de estado de Claude Code: ',
+        codexPending: 'Codex: para ver sus sesiones aquí, aprueba los hooks de AiVerse en Codex con /hooks.', codexHooks: 'No se pudieron poner los hooks de Codex: ' },
+  en: { views: 'Views', monitor: 'Monitor', totals: 'Totals', history: 'History', profile: 'Profile', loading: 'Reading…',
+        working: 'Working', waiting: 'Waiting for you', idle: 'Idle', done: 'Done',
+        nWorking: n => n + ' working', nWaiting: n => n + ' waiting for you',
+        nSessions: n => n + (n === 1 ? ' session' : ' sessions'), inProjects: n => 'in ' + n + (n === 1 ? ' project' : ' projects'),
+        all: 'All', noProject: 'No project', ago: s => s + ' ago', back: 'Back to Monitor',
+        asks: 'Has a question for you', plan: 'Waiting for you to approve the plan', permission: 'Asks for permission',
+        calm: 'All quiet', calmText: 'Open Claude Code or Codex in any terminal and the session will show up here.',
+        seeHistory: 'See history', todayTokens: n => 'Today: ' + n + ' tokens', closed: 'That session has closed.',
+        context: 'Context', noContext: 'Comes with the first response.', session: 'Session', agent: 'Agent', model: 'Model',
+        input: 'Input tokens', output: 'Output tokens', cache: 'Cache tokens', opened: 'First response', subagents: 'Subagents',
+        noSubagents: 'None right now.', branch: 'branch', doing: 'What it is doing', live: 'Live',
+        noFeed: 'It has not used any tool since AiVerse was opened.',
+        tools: { read: 'Read', edit: 'Edit', write: 'Write', run: 'Terminal', search: 'Search', web: 'Web', sub: 'Subagent', plan: 'Tasks', ask: 'Question', compact: 'Compact context' },
+        today: 'Today', yesterday: 'Yesterday', week: '7 days', month: '30 days', ever: 'All', tokensIn: p => 'Tokens · ' + p,
+        parts: 'Input, output and cache', sessions: 'Sessions', quotaOf: n => n + ' quota', codexQuotaOf: n => 'Codex · ' + n + ' quota',
+        fiveHour: '5 hours', sevenDay: '7 days', hours: 'hours', days: 'days', resets: s => 'Resets in ' + s,
+        quotaNone: 'The quota comes from the Claude Code status line, after the first response (Pro, Max and Ultra plans).',
+        perDay: 'Tokens per day', last30: n => 'Last 30 days · ' + n, projects: 'By project', models: 'By model', others: 'Others', empty: 'No usage yet.',
+        lastSessions: 'Last 100 sessions', search: 'Search project or model', nothing: 'Nothing matches the search.',
+        start: 'Start', project: 'Project', duration: 'Active time', durationHint: 'Without pauses longer than 15 minutes', tokens: 'Tokens',
+        since: d => 'Since ' + d, activity: 'Your activity', weeks: 'Last 18 weeks', nSessionsLabel: 'sessions', activeDays: 'active days', bestStreak: 'best streak',
+        nDays: n => n + (n === 1 ? ' day' : ' days'), peakHour: 'peak hour', topProject: 'Main project', topModel: 'Model that writes most',
+        agents: 'Connected agents', quota: 'Plan', settings: 'Settings', notInstalled: 'Not installed', approve: 'Approve it with /hooks', failed: 'Has problems',
+        turnedOff: 'Off', stopped: 'Not running', notify: 'Notify me', notifyHint: 'When a session is waiting for me', herdr: 'herdr agents', herdrHint: 'Show them in Monitor',
+        hooks: 'Claude Code hooks could not be installed: ', statusLine: 'The Claude Code status line could not be wrapped: ',
+        codexPending: 'Codex: to see its sessions here, approve the AiVerse hooks in Codex with /hooks.', codexHooks: 'Codex hooks could not be installed: ' }
 };
+const lang = () => texts[window.mymouse?.lang] ? window.mymouse.lang : 'es';
+const t = key => texts[lang()][key];
 let tab = 'monitor', monitor = null, usage = null;
-const t = key => (texts[window.mymouse?.lang] || texts.es)[key];
+let open = null, project = null, period = 'week', query = '', filter = 'all', closed = false;
 
-// Todo lo que viene de fuera (nombres, proyectos) se pone como texto, nunca como HTML.
+// Todo lo que viene de fuera (nombres, proyectos, comandos) se pone como texto, nunca como HTML.
 function el(tag, props, ...children) {
   const node = document.createElement(tag);
-  Object.assign(node, props || {});
-  node.append(...children.filter(c => c !== null && c !== undefined && c !== false));
+  for (const [key, value] of Object.entries(props || {})) {
+    if (value === null || value === undefined) continue;
+    if (key === 'style') for (const [name, v] of Object.entries(value)) node.style.setProperty(name, v);
+    else if (key.includes('-') || key === 'role') node.setAttribute(key, value);
+    else node[key] = value;
+  }
+  node.append(...children.flat().filter(c => c !== null && c !== undefined && c !== false));
   return node;
 }
-const short = n => n >= 1e9 ? (n / 1e9).toFixed(1) + ' G' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' M' : n >= 1e3 ? Math.round(n / 1e3) + ' k' : String(n);
-const span = s => s < 60 ? s + ' s' : s < 3600 ? Math.floor(s / 60) + ' min' : s < 172800 ? Math.floor(s / 3600) + ' h' : Math.floor(s / 86400) + ' d';
-const age = ms => span(Math.max(0, Math.round((Date.now() - ms) / 1000)));
-const until = ms => span(Math.max(0, Math.round((ms - Date.now()) / 1000)));
-const stat = (title, value, note) => el('div', { className: 'card' }, el('div', { className: 'dim' }, title),
-  el('div', { className: 'big' }, value), note ? el('div', { className: 'dim' }, note) : null);
+function svg(tag, attributes, ...children) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+  node.append(...children);
+  return node;
+}
+const icons = {
+  monitor: ['M5 9.5a2.5 2.5 0 1 0 .01 0M18 3a2.5 2.5 0 1 0 .01 0M18 16a2.5 2.5 0 1 0 .01 0', 'M7.5 12c5 0 3-6.5 8-6.5M7.5 12c5 0 3 6.5 8 6.5'],
+  totals: ['M4 20V11M10 20V4M16 20v-7M21 20H3'],
+  history: ['M12 3.5a8.5 8.5 0 1 0 .01 0M12 7v5l3.5 2'],
+  profile: ['M12 4.5a3.5 3.5 0 1 0 .01 0M5 20c.6-4 3.3-6 7-6s6.4 2 7 6'],
+  back: ['M14 6l-6 6 6 6'], search: ['M11 5a6 6 0 1 0 .01 0M16 16l4 4']
+};
+const icon = (name, size = 22) => svg('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+  'stroke-width': 1.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, ...icons[name].map(d => svg('path', { d })));
+// El robot-iceberg (logo A del diseño original).
+let logos = 0;
+function logo(size) {
+  const id = 'logo' + ++logos;
+  const gradient = (name, x2, y2, stops) => svg('linearGradient', { id: id + name, x1: 0, y1: 0, x2, y2 }, ...stops.map(([offset, color]) => svg('stop', { offset, 'stop-color': color })));
+  const shape = (tag, a) => svg(tag, a);
+  return svg('svg', { width: size, height: size, viewBox: '0 0 120 120', role: 'img', 'aria-label': 'AiVerse', class: 'logo' },
+    gradient('i', 1, 1, [[0, '#e9fbff'], [.55, '#9fe2fb'], [1, '#4fc3f7']]), gradient('d', 0, 1, [[0, '#1f5b8c'], [1, '#0b1d36']]),
+    shape('polygon', { points: '26,66 94,66 99,80 84,102 58,110 34,99 22,80', fill: `url(#${id}d)` }),
+    shape('path', { d: 'M38 80h12v9h14v-7h12M48 98h10', stroke: '#b3ebff', 'stroke-opacity': .35, 'stroke-width': 1.6, fill: 'none' }),
+    shape('polygon', { points: '32,66 41,44 50,37 60,31 70,37 79,42 88,66', fill: `url(#${id}i)` }),
+    shape('polygon', { points: '60,31 70,37 79,42 88,66 66,66', fill: '#4fc3f7', 'fill-opacity': .35 }),
+    shape('rect', { x: 46, y: 45, width: 28, height: 11, rx: 5.5, fill: '#06101d' }),
+    shape('circle', { cx: 53.5, cy: 50.5, r: 2.6, fill: '#4fc3f7' }), shape('circle', { cx: 66.5, cy: 50.5, r: 2.6, fill: '#4fc3f7' }),
+    shape('line', { x1: 60, y1: 31, x2: 60, y2: 19, stroke: '#b3ebff', 'stroke-width': 2.2 }), shape('circle', { cx: 60, cy: 15.5, r: 3.8, fill: '#4fc3f7' }),
+    shape('path', { d: 'M8 66q8-4 16 0t16 0 16 0 16 0 16 0 16 0 16 0', stroke: '#4fc3f7', 'stroke-width': 2.4, fill: 'none', 'stroke-linecap': 'round' }));
+}
 
-// La cuota en una línea (Monitor) o en dos tarjetas (Totales). Sin datos, Totales dice de dónde sale.
-// Las de Codex dicen cuánto duran (en minutos); una ventana ya renovada no se enseña.
-const windowName = m => m % 1440 === 0 ? m / 1440 + ' ' + t('daysUnit') : m % 60 === 0 ? m / 60 + ' ' + t('hours') : m + ' min';
-function quotaParts(q) {
-  return [['fiveHour', q.fiveHour], ['sevenDay', q.sevenDay]].filter(([, w]) => w)
-    .map(([name, w]) => ({ name: t(name), used: w.used, resets: w.resetsAt ? t('resets') + ' ' + until(w.resetsAt) : null }));
+// --- Formatos ---
+const decimal = n => n.toLocaleString(lang(), { maximumFractionDigits: 1 });
+const short = n => n >= 999.5e6 ? decimal(n / 1e9) + (lang() === 'es' ? ' mil M' : ' B') : n >= 999.5e3 ? decimal(n / 1e6) + ' M' : n >= 1e3 ? Math.round(n / 1e3) + ' k' : String(n);
+const span = s => s < 60 ? s + ' s' : s < 3600 ? Math.floor(s / 60) + ' min' : s < 172800 ? Math.floor(s / 3600) + ' h' + (s < 36000 && s % 3600 >= 60 ? ' ' + Math.floor(s % 3600 / 60) + ' min' : '') : Math.floor(s / 86400) + ' d';
+const seconds = ms => Math.max(0, Math.round(ms / 1000));
+const clock = ms => new Date(ms).toLocaleTimeString(lang(), { hour: '2-digit', minute: '2-digit', hour12: false });
+const isoDay = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const date = day => new Date(day + 'T12:00:00');
+const addDays = (day, n) => { const d = date(day); d.setDate(d.getDate() + n); return isoDay(d); };
+function dayName(day) {
+  const today = isoDay(new Date());
+  return day === today ? t('today') : day === addDays(today, -1) ? t('yesterday') : date(day).toLocaleDateString(lang(), { day: 'numeric', month: 'short', year: day.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric' });
 }
-function codexParts(q) {
-  return [q.primary, q.secondary].filter(w => w && !(w.resetsAt && w.resetsAt < Date.now()))
-    .map(w => ({ name: w.minutes ? windowName(w.minutes) : '?', used: w.used, resets: w.resetsAt ? t('resets') + ' ' + until(w.resetsAt) : null }));
+const agentName = a => ({ claude: 'Claude Code', codex: 'Codex' })[a] || a;
+// claude-opus-4-5-20251101 → Opus 4.5. Lo que no se reconoce se deja como viene.
+function modelName(m) {
+  const parts = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(m || '');
+  return parts ? parts[1][0].toUpperCase() + parts[1].slice(1) + ' ' + parts[2] + (parts[3] ? '.' + parts[3] : '') : m;
 }
-const allQuotas = () => !monitor ? [] : [
-  [t('quota'), monitor.quota ? quotaParts(monitor.quota) : []],
-  [t('codexQuota'), monitor.codexQuota ? codexParts(monitor.codexQuota) : []]
-].filter(([, parts]) => parts.length);
-function quotaLine() {
-  return allQuotas().map(([title, parts]) =>
-    el('p', { className: 'dim' }, title + ': ' + parts.map(p => p.name + ' ' + p.used + ' %').join(' · ')));
+const kinds = { Read: 'read', Edit: 'edit', MultiEdit: 'edit', NotebookEdit: 'edit', apply_patch: 'edit', Write: 'write', Bash: 'run', PowerShell: 'run', shell: 'run', exec_command: 'run',
+  Grep: 'search', Glob: 'search', WebFetch: 'web', WebSearch: 'web', Task: 'sub', Agent: 'sub', TodoWrite: 'plan', TaskCreate: 'plan', TaskUpdate: 'plan', AskUserQuestion: 'ask', ExitPlanMode: 'ask', compact: 'compact' };
+const toolName = tool => t('tools')[kinds[tool]] || tool.split('__').pop();
+const planets = ['#4fc3f7', '#8f9bff', '#5ee6a8', '#f29bd4', '#7fd6d0', '#c9a6ff'];
+const color = name => planets[[...(name || '')].reduce((h, c) => (h * 31 + c.codePointAt(0)) >>> 0, 7) % planets.length];
+const planet = (name, size) => el('span', { className: 'planet', style: { width: size + 'px', height: size + 'px', '--c': color(name) } });
+const level = p => p >= 85 ? 'var(--err)' : p >= 70 ? 'var(--warn)' : 'var(--glacier)';
+const bar = (percent, c) => el('div', { className: 'bar' }, el('i', { style: { width: Math.min(100, percent) + '%', '--c': c || level(percent) } }));
+const pill = (state, text) => el('span', { className: 'pill ' + state }, el('span', { className: 'dot' }), text || t(state));
+const title = (text, note) => el('div', { className: 'title' }, el('h2', {}, text), note ? el('span', { className: 'dim' }, note) : null);
+const fact = (name, value) => el('div', { className: 'col' }, el('span', { className: 'dim' }, name), el('b', {}, value || '—'));
+const head = (left, right) => el('header', {}, left, el('div', { className: 'right' }, right || []));
+const segments = (key, options, now, pick) => el('div', { className: 'seg', role: 'group' }, options.map(([value, text]) =>
+  el('button', { type: 'button', 'data-key': key + value, 'aria-pressed': String(value === now), onclick: () => { pick(value); render(); } }, text)));
+
+// --- Cuotas: las de Claude Code y las de Codex, que dicen cuánto duran. Una ventana ya renovada no se enseña. ---
+const windowName = m => !m ? '?' : m % 1440 === 0 ? m / 1440 + ' ' + t('days') : m % 60 === 0 ? m / 60 + ' ' + t('hours') : m + ' min';
+function quotas() {
+  const list = [];
+  const add = (name, w, codex) => {
+    if (!w || (w.resetsAt && w.resetsAt < Date.now())) return;
+    list.push({ name: codex ? 'Codex ' + name : name, label: t(codex ? 'codexQuotaOf' : 'quotaOf')(name), used: w.used, resets: w.resetsAt ? t('resets')(span(seconds(w.resetsAt - Date.now()))) : null });
+  };
+  add(t('fiveHour'), monitor?.quota?.fiveHour); add(t('sevenDay'), monitor?.quota?.sevenDay);
+  for (const w of [monitor?.codexQuota?.primary, monitor?.codexQuota?.secondary]) if (w) add(windowName(w.minutes), w, true);
+  return list;
 }
-function quotaCards() {
-  const quotas = allQuotas();
-  if (!quotas.length) return [el('p', { className: 'dim' }, t('quotaNone'))];
-  return quotas.flatMap(([title, parts]) => [el('h2', {}, title), el('div', { className: 'grid' }, ...parts.map(p => {
-    const card = stat(p.name, p.used + ' %', p.resets);
-    const bar = el('div', { className: 'bar' });
-    bar.style.width = Math.min(100, p.used) + '%';
-    card.append(bar);
-    return card;
-  }))]);
+const quotaLine = () => quotas().map(q => el('div', { className: 'quota dim', title: q.resets }, q.name, bar(q.used), el('span', { className: 'mono' }, q.used + '%')));
+
+// --- Monitor ---
+const projectOf = s => s.project || t('noProject');
+function doing(s) {
+  if (s.state === 'waiting') return s.detail === 'AskUserQuestion' ? t('asks') : s.detail === 'ExitPlanMode' ? t('plan') : s.detail ? t('permission') + ' · ' + toolName(s.detail) : t('waiting');
+  if (s.state === 'idle') return s.detail || t('ago')(span(seconds(Date.now() - s.since)));
+  const last = s.activity.find(a => !a.agent && a.tool === s.detail);
+  if (!s.detail) return t('working');
+  return toolName(s.detail) + (last?.what ? ' · ' + (kinds[s.detail] === 'run' ? last.what : last.what.split('/').pop()) : '');
+}
+function ring(s) {
+  const r = 22, length = 2 * Math.PI * r, p = s.contextPercent;
+  const circle = a => svg('circle', { cx: 25, cy: 25, r, 'stroke-width': 4, ...a });
+  const drawing = svg('svg', { width: 50, height: 50, 'aria-hidden': 'true' }, circle({ fill: '#101f36', stroke: '#1d3150' }));
+  if (p > 0) {
+    const arc = circle({ fill: 'none', 'stroke-linecap': 'round', 'stroke-dasharray': `${length * Math.min(100, p) / 100} ${length}`, transform: 'rotate(-90 25 25)' });
+    arc.style.stroke = level(p);
+    drawing.append(arc);
+  }
+  return el('span', { className: 'ring mono', title: t('context') }, drawing, el('span', {}, p != null ? p + '%' : s.context ? short(s.context).replace(' ', '') : '–'), el('span', { className: 'dot' }));
+}
+const sessionNode = (s, key, style, showProject) => el('button', { type: 'button', className: 'session ' + s.state, style, 'data-key': key + s.id, title: s.name, onclick: () => go('monitor', s.id) },
+  ring(s), el('span', { className: 'col' }, el('b', { className: 'cut' }, s.name),
+    el('span', { className: 'dim cut' }, [showProject ? projectOf(s) : null, agentName(s.agent), s.herdr ? 'herdr' : null, modelName(s.model)].filter(Boolean).join(' · ')),
+    el('span', { className: 'now cut' }, doing(s))));
+
+function tree(groups) {
+  const row = 82, half = 33, edges = svg('svg', { width: 830, 'aria-hidden': 'true' }), nodes = [];
+  const edge = (x1, y1, x2, y2, live) => {
+    const m = (x1 + x2) / 2;
+    edges.append(svg('path', { d: `M${x1} ${y1}C${m} ${y1} ${m} ${y2} ${x2} ${y2}`, class: live ? 'edge live' : 'edge' }));
+  };
+  let y = 14;
+  for (const [name, list] of groups) {
+    const rows = list.map(s => Math.max(1, s.subagents.length)), middle = y + rows.reduce((a, b) => a + b, 0) * row / 2;
+    nodes.push(el('div', { className: 'world', style: { top: middle - 24 + 'px' }, title: name }, planet(name, 48), el('span', { className: 'cut' }, name)));
+    list.forEach((s, i) => {
+      const at = y + rows[i] * row / 2;
+      edge(94, middle, 170, at, s.state === 'working');
+      nodes.push(sessionNode(s, 'tree', { top: at - half + 'px' }));
+      s.subagents.forEach((a, j) => {
+        const top = y + (j + .5) * row;
+        edge(500, at, 574, top, !a.done);
+        nodes.push(el('div', { className: 'sub ' + (a.done ? 'done' : 'working'), style: { top: top - 20 + 'px' } }, el('span', { className: 'moon' }),
+          el('span', { className: 'col' }, el('span', { className: 'cut' }, a.type), el('span', { className: 'dim cut' }, [t(a.done ? 'done' : 'working'), a.context ? short(a.context) : null].filter(Boolean).join(' · ')))));
+      });
+      y += rows[i] * row;
+    });
+  }
+  edges.setAttribute('height', y + 20);
+  return el('div', { className: 'tree', 'data-scroll': 'tree' }, el('div', { className: 'space', style: { height: y + 20 + 'px' } }, edges, nodes));
+}
+
+function notices() {
+  const m = monitor, text = [];
+  if (m.hooksProblem) text.push(t('hooks') + m.hooksProblem);
+  if (m.statusLineProblem) text.push(t('statusLine') + m.statusLineProblem);
+  if (m.codex === 'pending') text.push(t('codexPending'));
+  else if (m.codex && m.codex !== 'ok') text.push(t('codexHooks') + m.codex);
+  if (closed) text.push(t('closed'));
+  return text.map(x => el('p', { className: 'notice' }, x));
 }
 
 function monitorView() {
-  if (!monitor) return [el('p', {}, t('loading'))];
-  const cards = monitor.sessions.map(s => el('div', { className: 'card' },
-    el('div', { className: 'row' }, el('b', {}, s.name), el('span', { className: 'state ' + s.state }, t(s.state))),
-    el('div', { className: 'row dim' },
-      el('span', {}, [s.agent !== 'claude' ? s.agent : null, s.herdr ? 'herdr' : null, s.project, s.model, s.detail].filter(Boolean).join(' · ')),
-      el('span', {}, age(s.since))),
-    el('div', { className: 'dim' }, [
-      s.context || s.contextPercent != null ? t('context') + ' ' + [s.context ? short(s.context) : null, s.contextPercent != null ? s.contextPercent + ' %' : null].filter(Boolean).join(' · ') : null,
-      s.tokens ? short(s.tokens) + ' ' + t('tokens') : null,
-      s.subagents.length ? t('subagents') + ': ' + s.subagents.join(', ') : null
-    ].filter(Boolean).join(' · '))));
-  const notify = el('input', { type: 'checkbox', checked: monitor.notify, onchange: e => window.mymouse.send('notify', e.target.checked) });
-  // La casilla de herdr solo sale si está instalado.
-  const herdr = monitor.herdr ? el('label', { className: 'dim' },
-    el('input', { type: 'checkbox', checked: monitor.herdr !== 'off', onchange: e => window.mymouse.send('herdr', e.target.checked) }),
-    t('herdr') + (monitor.herdr === 'stopped' ? ' (' + t('herdrStopped') + ')' : '')) : null;
+  if (!monitor) return [head(el('h1', {}, t('monitor'))), el('p', { className: 'dim' }, t('loading'))];
+  const one = open && monitor.sessions.find(s => s.id === open);
+  if (one) return sessionView(one);
+  const all = monitor.sessions, groups = new Map();
+  for (const s of all) groups.set(projectOf(s), [...(groups.get(projectOf(s)) || []), s]);
+  if (project !== null && !groups.has(project)) project = null;
+  const header = head([el('h1', {}, t('monitor')), monitor.working ? pill('working', t('nWorking')(monitor.working)) : null, monitor.waiting ? pill('waiting', t('nWaiting')(monitor.waiting)) : null], quotaLine());
+  if (!all.length) return [header, ...notices(), el('div', { className: 'calm' }, logo(170), el('h2', {}, t('calm')), el('p', {}, t('calmText')),
+    el('div', { className: 'row' }, el('button', { type: 'button', className: 'action main', 'data-key': 'calmhistory', onclick: () => go('history') }, t('seeHistory')),
+      usage ? el('button', { type: 'button', className: 'action', 'data-key': 'calmtotals', onclick: () => { period = 'today'; go('totals'); } }, t('todayTokens')(short(usage.totals.today.total))) : null))];
+  const choice = (value, name, count, mark) => el('button', { type: 'button', 'data-key': 'project' + name, 'aria-pressed': String(project === value), onclick: () => { project = value; render(); } },
+    mark, el('span', { className: 'col' }, el('span', { className: 'cut' }, name), el('span', { className: 'dim' }, t('nSessions')(count))));
+  const shown = [...groups].filter(([name]) => project === null || name === project);
+  return [header, ...notices(), el('div', { className: 'monitor' },
+    el('div', { className: 'projects' }, choice(null, t('all'), all.length, el('span', { className: 'every' })), [...groups].map(([name, list]) => choice(name, name, list.length, planet(name, 32)))),
+    tree(shown),
+    el('div', { className: 'tiles' }, all.map(s => sessionNode(s, 'tile', null, true))))];
+}
+
+function sessionView(s) {
+  const n = s.tokens;
   return [
-    monitor.hooksProblem ? el('div', { className: 'card' }, t('hooks') + monitor.hooksProblem) : null,
-    monitor.statusLineProblem ? el('div', { className: 'card' }, t('statusLine') + monitor.statusLineProblem) : null,
-    monitor.codex === 'pending' ? el('p', { className: 'dim' }, t('codexPending')) : null,
-    monitor.codex && monitor.codex !== 'pending' && monitor.codex !== 'ok' ? el('div', { className: 'card' }, t('codexHooks') + monitor.codex) : null,
-    ...quotaLine(),
-    ...(cards.length ? cards : [el('p', {}, t('none'))]),
-    el('label', { className: 'dim' }, notify, t('notify')),
-    herdr
-  ];
+    head([el('button', { type: 'button', className: 'back', 'data-key': 'back', 'aria-label': t('back'), onclick: () => go('monitor') }, icon('back')), el('h1', {}, s.name), pill(s.state)],
+      [el('span', { className: 'row' }, planet(projectOf(s), 22), projectOf(s)), s.branch ? el('span', { className: 'mono', style: { color: 'var(--ok)' } }, t('branch') + ' ' + s.branch) : null]),
+    el('div', { className: 'detail' },
+      el('div', { className: 'col' },
+        el('section', { className: 'card' }, title(t('context'), s.context ? short(s.context) + ' tokens' : null),
+          s.contextPercent != null ? [el('span', { className: 'big', style: { 'font-size': '46px' } }, s.contextPercent + '%'), bar(s.contextPercent)]
+            : s.context ? el('span', { className: 'big' }, short(s.context)) : el('p', { className: 'dim' }, t('noContext'))),
+        el('section', { className: 'card' }, title(t('session'), doing(s)), el('div', { className: 'facts' },
+          fact(t('agent'), agentName(s.agent) + (s.herdr ? ' · herdr' : '')), fact(t('model'), modelName(s.model)),
+          fact(t('input'), short(n.input)), fact(t('output'), short(n.output)),
+          fact(t('cache'), short(n.cacheRead + n.cacheWrite)), fact(t('opened'), s.first ? dayName(isoDay(new Date(s.first))) + ' ' + clock(s.first) : null))),
+        el('section', { className: 'card' }, title(t('subagents'), s.subagents.length ? String(s.subagents.length) : null),
+          s.subagents.length ? s.subagents.map(a => el('div', { className: 'row ' + (a.done ? 'done' : 'working') }, el('span', { className: 'dot' }), el('span', { className: 'cut' }, a.type),
+            el('span', { className: 'dim end' }, [t(a.done ? 'done' : 'working'), a.context ? short(a.context) : null].filter(Boolean).join(' · ')))) : el('p', { className: 'dim' }, t('noSubagents')))),
+      el('section', { className: 'card' }, title(t('doing'), t('live')), s.activity.length ? el('ol', { className: 'feed' }, s.activity.map(a => el('li', {},
+        el('span', { className: 'mono dim' }, clock(a.at)), el('span', { className: 'tool cut', title: a.tool }, toolName(a.tool)),
+        el('span', { className: 'mono' }, a.what || '', a.agent ? el('span', { className: 'dim' }, (a.what ? ' · ' : '') + a.agent) : null)))) : el('p', { className: 'dim' }, t('noFeed'))))];
 }
 
-function bars(title, items) {
-  const max = Math.max(1, ...items.map(i => i.total));
-  return el('div', { className: 'card' }, el('h2', {}, title), ...items.map(i => {
-    const bar = el('div', { className: 'bar' });
-    bar.style.width = (100 * i.total / max) + '%';
-    return el('div', {}, el('div', { className: 'row' }, el('span', {}, i.name), el('span', { className: 'dim' }, short(i.total))), bar);
-  }));
-}
-
+// --- Totales ---
 function totalsView() {
-  const u = usage.totals;
-  const max = Math.max(1, ...u.days.map(d => d.total));
-  const days = el('div', { className: 'days' }, ...u.days.map(d => {
-    const bar = el('i', { title: d.day + ': ' + short(d.total) });
-    bar.style.height = (100 * d.total / max) + '%';
-    return bar;
-  }));
+  const u = usage.totals, now = u[period], max = Math.max(1, ...u.days.map(d => d.total)), size = { today: 1, week: 7 }[period] || 30;
+  const name = t({ all: 'ever' }[period] || period), kpi = (label, value, ...rest) => el('section', { className: 'card' }, el('span', { className: 'dim' }, label), el('span', { className: 'big' }, value), ...rest);
+  const small = text => text ? el('span', { className: 'dim' }, text) : null, limits = quotas();
+  const top = now.projects.slice(0, 5), biggest = Math.max(1, ...top.map(p => p.total));
+  const models = now.models.slice(0, 4), rest = now.total - models.reduce((a, m) => a + m.total, 0);
+  const slices = [...models.map((m, i) => [modelName(m.name), m.total, ['#4fc3f7', '#8f9bff', '#5ee6a8', '#ffc35a'][i]]), ...(rest > 0 ? [[t('others'), rest, '#5a7290']] : [])];
+  const r = 56, length = 2 * Math.PI * r, donut = svg('svg', { width: 150, height: 150, 'aria-hidden': 'true' });
+  let offset = 0;
+  for (const [, total, c] of slices) {
+    const part = length * total / Math.max(1, now.total);
+    donut.append(svg('circle', { cx: 75, cy: 75, r, fill: 'none', stroke: c, 'stroke-width': 20, 'stroke-dasharray': `${slices.length > 1 ? Math.max(1, part - 3) : part} ${length}`, 'stroke-dashoffset': -offset, transform: 'rotate(-90 75 75)' }));
+    offset += part;
+  }
+  const none = el('p', { className: 'dim' }, t('empty'));
   return [
-    ...quotaCards(),
-    el('div', { className: 'grid' }, ...['today', 'week', 'month', 'all'].map(k => stat(t(k), short(u[k].total),
-      `${t('input')} ${short(u[k].input)} · ${t('output')} ${short(u[k].output)} · ${t('cache')} ${short(u[k].cacheRead + u[k].cacheWrite)}`))),
-    el('div', { className: 'card' }, el('h2', {}, t('days')), days),
-    bars(t('models'), u.models),
-    bars(t('projects'), u.projects)
+    head(el('h1', {}, t('totals')), segments('period', [['today', t('today')], ['week', t('week')], ['month', t('month')], ['all', t('ever')]], period, v => { period = v; })),
+    el('div', { className: 'cards kpis' }, kpi(t('tokensIn')(name), short(now.total), small(t('parts'))), kpi(t('sessions'), String(now.sessions), small(t('inProjects')(now.projectCount))),
+      limits.map(q => kpi(q.label, q.used + '%', bar(q.used), small(q.resets)))),
+    limits.length ? null : el('p', { className: 'dim' }, t('quotaNone')),
+    el('section', { className: 'card' }, title(t('perDay'), t('last30')(short(u.month.total))),
+      el('div', { className: 'days', role: 'img', 'aria-label': t('perDay') }, u.days.map((d, i) => el('i', { title: dayName(d.day) + ': ' + short(d.total), className: (i >= 30 - size ? 'in' : '') + (i === 29 ? ' today' : ''), style: { height: 100 * d.total / max + '%' } }))),
+      el('div', { className: 'between dim' }, el('span', {}, dayName(u.days[0].day)), el('span', {}, dayName(u.days[14].day)), el('span', { style: { color: 'var(--ice)' } }, t('today') + ' · ' + short(u.today.total)))),
+    el('div', { className: 'cards' },
+      el('section', { className: 'card' }, title(t('projects'), name), top.length ? top.map(p => el('div', { className: 'col', style: { gap: '8px' } },
+        el('div', { className: 'row' }, planet(p.name, 20), el('span', { className: 'cut' }, p.name), el('span', { className: 'mono end' }, short(p.total))), bar(100 * p.total / biggest, color(p.name)))) : none),
+      el('section', { className: 'card' }, title(t('models'), name), slices.length ? el('div', { className: 'split' }, donut, el('div', { className: 'legend' }, slices.map(([label, total, c]) =>
+        el('div', { className: 'row' }, el('span', { className: 'chip', style: { '--c': c } }), el('span', { className: 'cut' }, label), el('span', { className: 'mono end' }, share(total, now.total)))))) : none.cloneNode(true)))
+  ];
+}
+const share = (part, all) => { const p = 100 * part / Math.max(1, all); return p > 0 && p < 1 ? '<1%' : Math.round(p) + '%'; };
+
+// --- Historial ---
+function historyView() {
+  const words = query.trim().toLowerCase();
+  const rows = usage.history.filter(s => (filter === 'all' || s.agent === filter) && (!words || [s.project, ...s.models, ...s.models.map(modelName)].some(x => x.toLowerCase().includes(words))));
+  const input = el('input', { type: 'search', value: query, placeholder: t('search'), 'aria-label': t('search'), 'data-key': 'search', oninput: e => { query = e.target.value; render(); } });
+  const header = head([el('h1', {}, t('history')), el('span', { className: 'dim' }, t('lastSessions'))],
+    [el('label', { className: 'search' }, icon('search', 18), input), segments('filter', [['all', t('all')], ['claude', 'Claude Code'], ['codex', 'Codex']], filter, v => { filter = v; })]);
+  if (!rows.length) return [header, el('p', { className: 'dim' }, t(usage.history.length ? 'nothing' : 'empty'))];
+  const cell = (tag, i, props, ...content) => el(tag, { className: i > 3 ? 'num' : '', ...props }, ...content);
+  return [header, el('div', { className: 'table', 'data-scroll': 'table' }, el('table', {},
+    el('thead', {}, el('tr', {}, ['start', 'project', 'agent', 'model', 'duration', 'tokens'].map((k, i) => cell('th', i, { scope: 'col', title: k === 'duration' ? t('durationHint') : null }, t(k))))),
+    el('tbody', {}, rows.map(s => el('tr', {},
+      cell('td', 0, {}, dayName(s.first ? isoDay(new Date(s.first)) : s.day), s.first ? el('span', { className: 'dim', style: { 'margin-left': '8px' } }, clock(s.first)) : null),
+      cell('td', 1, { title: s.project }, el('span', { className: 'row' }, planet(s.project, 20), el('span', { className: 'cut' }, s.project))),
+      cell('td', 2, {}, agentName(s.agent)), cell('td', 3, { title: s.models.join(', ') }, s.models.map(modelName).join(', ')),
+      cell('td', 4, {}, s.active == null ? '—' : span(s.active)), cell('td', 5, {}, short(s.total)))))))];
+}
+
+// --- Perfil ---
+function profileView() {
+  const p = usage.profile, a = p.activity, max = Math.max(...a.days);
+  const stat = (value, label) => el('div', { className: 'col' }, el('span', { className: 'big', style: { 'font-size': '30px' } }, value), el('span', { className: 'dim' }, label));
+  const count = kind => monitor ? monitor.sessions.filter(s => s.agent === kind).length : 0;
+  const agent = (name, state, text) => el('div', { className: 'row ' + state, style: { 'min-height': '40px' } }, el('span', { className: 'dot' }), name, el('span', { className: 'dim end' }, text));
+  const m = monitor || {}, limits = quotas();
+  const codex = !m.codex ? ['off', t('notInstalled')] : m.codex === 'pending' ? ['waiting', t('approve')] : m.codex === 'ok' ? ['working', t('nSessions')(count('codex'))] : ['bad', t('failed')];
+  const herdr = !m.herdr ? ['off', t('notInstalled')] : m.herdr === 'off' ? ['off', t('turnedOff')] : m.herdr === 'stopped' ? ['off', t('stopped')] : ['working', t('nSessions')(m.sessions.filter(s => s.herdr).length)];
+  const toggle = (name, hint, topic, on) => el('label', { className: 'toggle' }, el('span', { className: 'col' }, name, el('span', { className: 'dim' }, hint)),
+    el('input', { type: 'checkbox', role: 'switch', checked: on, 'data-key': topic, onchange: e => window.mymouse?.send(topic, e.target.checked) }));
+  return [
+    head([el('h1', {}, t('profile')), p.since ? el('span', { className: 'dim' }, t('since')(date(p.since).toLocaleDateString(lang(), { day: 'numeric', month: 'long', year: 'numeric' }))) : null]),
+    el('section', { className: 'card' }, title(t('activity'), t('weeks')), el('div', { className: 'profile' },
+      el('div', { className: 'heat', role: 'img', 'aria-label': t('activity') }, a.days.map((n, i) => el('i', { title: dayName(addDays(a.from, i)) + ': ' + short(n), className: n === 0 ? '' : n > max * .5 ? 'l3' : n > max * .15 ? 'l2' : 'l1' }))),
+      el('div', { className: 'col' },
+        el('div', { className: 'facts' }, stat(String(p.sessions), t('nSessionsLabel')), stat(String(p.activeDays), t('activeDays')), stat(t('nDays')(p.bestStreak), t('bestStreak')), stat(p.peakHour === null ? '—' : p.peakHour + ':00', t('peakHour'))),
+        el('div', { className: 'facts rule' }, fact(t('topProject'), p.topProject), fact(t('topModel'), modelName(p.topModel)))))),
+    el('div', { className: 'cards' },
+      el('section', { className: 'card' }, title(t('agents')), el('div', { className: 'col' }, agent('Claude Code', m.hooksProblem ? 'bad' : 'working', m.hooksProblem ? t('failed') : t('nSessions')(count('claude'))), agent('Codex', ...codex), agent('herdr', ...herdr))),
+      el('section', { className: 'card' }, title(t('quota')), limits.length ? limits.map(q => el('div', { className: 'col', style: { gap: '8px' } }, el('div', { className: 'between' }, q.name, el('span', { className: 'mono' }, q.used + '%')), bar(q.used), q.resets ? el('span', { className: 'dim' }, q.resets) : null)) : el('p', { className: 'dim' }, t('quotaNone'))),
+      // La casilla de herdr solo sale si está instalado.
+      el('section', { className: 'card' }, title(t('settings')), toggle(t('notify'), t('notifyHint'), 'notify', !!m.notify), m.herdr ? toggle(t('herdr'), t('herdrHint'), 'herdr', m.herdr !== 'off') : null))
   ];
 }
 
-function historyView() {
-  if (!usage.history.length) return [el('p', {}, t('empty'))];
-  return usage.history.map(s => el('div', { className: 'card' },
-    el('div', { className: 'row' }, el('b', {}, s.project), el('span', {}, short(s.total))),
-    el('div', { className: 'row dim' }, el('span', {}, s.models.join(', ')), el('span', {}, s.day))));
+// --- Pintar ---
+function go(name, session = null) {
+  open = session;
+  closed = false;
+  tab = name;
+  render();
+  scrollTo(0, 0);
 }
-
-function profileView() {
-  const p = usage.profile;
-  return [el('div', { className: 'grid' },
-    stat(t('sessions'), String(p.sessions)), stat(t('activeDays'), String(p.activeDays)), stat(t('bestStreak'), String(p.bestStreak)),
-    stat(t('since'), p.since || '—'), stat(t('topModel'), p.topModel || '—'), stat(t('topProject'), p.topProject || '—'),
-    stat(t('peakHour'), p.peakHour === null ? '—' : p.peakHour + ':00'))];
-}
-
 function render() {
-  document.getElementById('tabs').replaceChildren(...['monitor', 'totals', 'history', 'profile'].map(name => {
-    const button = el('button', { type: 'button', onclick: () => { tab = name; render(); } }, t(name));
-    button.setAttribute('aria-selected', name === tab);
-    return button;
-  }));
+  document.documentElement.lang = lang();
+  if (open && monitor && !monitor.sessions.some(s => s.id === open)) { open = null; closed = tab === 'monitor'; }
+  // Se repinta entero cada vez que cambia algo: se conservan el foco, lo escrito y los desplazamientos.
+  const active = document.activeElement, key = active?.dataset?.key, caret = active?.type === 'search' ? active.selectionStart : null;
+  const scrolls = [...document.querySelectorAll('[data-scroll]')].map(n => [n.dataset.scroll, n.scrollLeft]), y = scrollY;
+  const rail = document.getElementById('rail');
+  rail.setAttribute('aria-label', t('views'));
+  logos = 0;
+  rail.replaceChildren(logo(48), ...['monitor', 'totals', 'history', 'profile'].map(name => el('button', { type: 'button', 'data-key': 'rail' + name, title: t(name), 'aria-label': t(name),
+    'aria-current': name === tab ? 'page' : null, onclick: () => go(name) }, icon(name), el('span', {}, t(name)))), el('span', { className: 'mono clock' }, clock(Date.now())));
   const views = { monitor: monitorView, totals: totalsView, history: historyView, profile: profileView };
-  const content = tab !== 'monitor' && !usage ? [el('p', {}, t('loading'))] : views[tab]();
+  const content = tab !== 'monitor' && !usage ? [head(el('h1', {}, t(tab))), el('p', { className: 'dim' }, t('loading'))] : views[tab]();
   document.getElementById('view').replaceChildren(...content.filter(Boolean));
+  for (const [name, x] of scrolls) { const n = document.querySelector(`[data-scroll="${name}"]`); if (n) n.scrollLeft = x; }
+  if (scrollY !== y) scrollTo(0, y);
+  if (key) {
+    const again = [...document.querySelectorAll('[data-key]')].find(n => n.dataset.key === key);
+    again?.focus({ preventScroll: true });
+    if (again && caret !== null) again.setSelectionRange(caret, caret);
+  }
 }
 
+// El Monitor llega cada 2 s: solo se repinta si trae algo nuevo. Las horas («Hace 3 min») se ponen al día cada 30 s.
+function receive(topic, set) {
+  let before = null;
+  window.mymouse.on(topic, data => {
+    const text = JSON.stringify(data);
+    if (text === before) return;
+    before = text;
+    set(data);
+    render();
+  });
+}
 if (window.mymouse) {
-  window.mymouse.on('monitor', data => { monitor = data; if (tab === 'monitor' || tab === 'totals') render(); });
-  window.mymouse.on('usage', data => { usage = data; if (tab !== 'monitor') render(); });
+  receive('monitor', data => { monitor = data; });
+  receive('usage', data => { usage = data; });
   window.mymouse.addEventListener('langchange', render);
   window.mymouse.send('ready');
 }
+setInterval(render, 30000);
 render();
 </script>
 </body>

@@ -6,6 +6,8 @@ namespace AiVerse;
 /// <summary>Lo que se le manda a la página (Monitor, Totales, Historial y Perfil) y el texto de la tarjeta.</summary>
 public static class Views
 {
+    private const int ActivityWeeks = 18;
+
     public static string Card(int sessions, int working, int waiting, bool spanish)
     {
         if (sessions == 0) return spanish ? "AiVerse · sin sesiones" : "AiVerse · no sessions";
@@ -19,12 +21,13 @@ public static class Views
     public static JsonObject Monitor(Sessions sessions, Usage usage, StatusLines? lines = null)
     {
         lines ??= StatusLines.Empty;
-        var spent = usage.Buckets.GroupBy(p => p.Key.Session).ToDictionary(g => g.Key, g => g.Sum(p => p.Value.Total));
+        var spent = usage.Buckets.GroupBy(p => p.Key.Session).ToDictionary(g => g.Key, g => g.Aggregate(default(Tokens), (t, p) => t + p.Value));
         var list = sessions.All
             .OrderByDescending(s => s.State).ThenBy(s => Name(s), StringComparer.OrdinalIgnoreCase)
             .Select(s =>
             {
                 var context = usage.Context(s.Id);
+                var info = usage.Info(s.Id);
                 return (JsonNode)new JsonObject
                 {
                     ["id"] = s.Id,
@@ -38,9 +41,23 @@ public static class Views
                     ["context"] = context?.Context,
                     ["contextPercent"] = lines.Context.TryGetValue(s.Id, out var percent) ? Math.Round(percent)
                         : usage.ContextPercent(s.Id) is { } codex ? Math.Round(codex) : null,
-                    ["tokens"] = spent.GetValueOrDefault(s.Id),
+                    ["tokens"] = spent.GetValueOrDefault(s.Id).ToJson(),
+                    ["first"] = info?.First.ToUnixTimeMilliseconds(),
+                    ["branch"] = info?.Branch,
                     ["herdr"] = s.InHerdr,
-                    ["subagents"] =new JsonArray([.. s.Subagents.Values.Select(v => (JsonNode)v)]),
+                    ["subagents"] = new JsonArray([.. s.Subagents.Select(p => (JsonNode)new JsonObject
+                    {
+                        ["type"] = p.Value.Type,
+                        ["done"] = p.Value.Done,
+                        ["context"] = usage.SubagentContext(s.Id, p.Key),
+                    })]),
+                    ["activity"] = new JsonArray([.. s.Activity.AsEnumerable().Reverse().Select(a => (JsonNode)new JsonObject
+                    {
+                        ["at"] = a.At.ToUnixTimeMilliseconds(),
+                        ["tool"] = a.Tool,
+                        ["what"] = a.What,
+                        ["agent"] = a.Agent,
+                    })]),
                 };
             });
         return new JsonObject
@@ -102,38 +119,60 @@ public static class Views
             best = Math.Max(best, streak);
         }
         var history = all.GroupBy(p => p.Key.Session)
-            .Select(g => (
-                Day: g.Max(p => p.Key.Day),
-                Hour: g.OrderByDescending(p => p.Key.Day).ThenByDescending(p => p.Key.Hour).First().Key.Hour,
-                Project: g.First().Key.Project,
-                Models: g.Select(p => p.Key.Model).Distinct().Order().ToList(),
-                Total: Sum(g).Total))
-            .OrderByDescending(s => s.Day).ThenByDescending(s => s.Hour)
+            .Select(g =>
+            {
+                var start = g.OrderBy(p => p.Key.Day).ThenBy(p => p.Key.Hour).First().Key;
+                return (start.Day, start.Hour, Info: usage.Info(g.Key), Session: g.Key, start.Project,
+                    Models: g.GroupBy(p => p.Key.Model).OrderByDescending(m => Sum(m).Total).Select(m => m.Key).ToList(), Total: Sum(g).Total);
+            })
+            .OrderByDescending(s => s.Day).ThenByDescending(s => s.Hour).ThenByDescending(s => s.Info?.First)
             .Take(100)
             .Select(s => (JsonNode)new JsonObject
             {
                 ["day"] = Date(s.Day),
+                ["first"] = s.Info?.First.ToUnixTimeMilliseconds(),
+                ["active"] = (long?)s.Info?.Active.TotalSeconds,
+                ["agent"] = usage.IsCodex(s.Session) ? "codex" : "claude",
                 ["project"] = s.Project,
                 ["models"] = new JsonArray([.. s.Models.Select(m => (JsonNode)m)]),
                 ["total"] = s.Total,
             });
 
+        // Un periodo de Totales: sus tokens, sus sesiones y el reparto por modelo y por proyecto.
+        JsonObject Period(DateOnly? from)
+        {
+            var items = from is { } first ? all.Where(p => p.Key.Day >= first).ToList() : all;
+            var view = Sum(items).ToJson();
+            view["sessions"] = items.Select(p => p.Key.Session).Distinct().Count();
+            view["projectCount"] = items.Select(p => p.Key.Project).Distinct().Count();
+            view["models"] = By(items, k => k.Model);
+            view["projects"] = By(items, k => k.Project);
+            return view;
+        }
+
+        // La actividad del Perfil: semanas enteras, de lunes a domingo, hasta hoy.
+        var monday = today.AddDays(-((int)today.DayOfWeek + 6) % 7 - 7 * (ActivityWeeks - 1));
+
         return new JsonObject
         {
             ["totals"] = new JsonObject
             {
-                ["today"] = Sum(all.Where(p => p.Key.Day == today)).ToJson(),
-                ["week"] = Sum(all.Where(p => p.Key.Day > today.AddDays(-7))).ToJson(),
-                ["month"] = Sum(all.Where(p => p.Key.Day > today.AddDays(-30))).ToJson(),
-                ["all"] = Sum(all).ToJson(),
-                ["models"] = By(all, k => k.Model),
-                ["projects"] = By(all, k => k.Project),
+                ["today"] = Period(today),
+                ["week"] = Period(today.AddDays(-6)),
+                ["month"] = Period(today.AddDays(-29)),
+                ["all"] = Period(null),
                 ["days"] = new JsonArray([.. Enumerable.Range(0, 30).Select(i => today.AddDays(i - 29))
                     .Select(d => (JsonNode)new JsonObject { ["day"] = Date(d), ["total"] = byDay.GetValueOrDefault(d).Total })]),
             },
             ["history"] = new JsonArray([.. history]),
             ["profile"] = new JsonObject
             {
+                ["activity"] = new JsonObject
+                {
+                    ["from"] = Date(monday),
+                    ["days"] = new JsonArray([.. Enumerable.Range(0, today.DayNumber - monday.DayNumber + 1)
+                        .Select(i => (JsonNode)byDay.GetValueOrDefault(monday.AddDays(i)).Total)]),
+                },
                 ["sessions"] = all.Select(p => p.Key.Session).Distinct().Count(),
                 ["activeDays"] = days.Count,
                 ["bestStreak"] = best,

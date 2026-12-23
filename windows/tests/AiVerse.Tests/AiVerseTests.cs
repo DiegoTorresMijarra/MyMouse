@@ -52,9 +52,93 @@ public sealed class AiVerseTests : IDisposable
     {
         var sessions = new Sessions();
         sessions.Apply(Hook("SubagentStart", more: [("agent_id", "a1"), ("agent_type", "Explore")]), Now);
-        Assert.Equal("Explore", Assert.Single(Assert.Single(sessions.All).Subagents).Value);
+        var subagent = Assert.Single(Assert.Single(sessions.All).Subagents).Value;
+        Assert.Equal(("Explore", false), (subagent.Type, subagent.Done));
         sessions.Apply(Hook("SubagentStop", more: ("agent_id", "a1")), Now);
+        Assert.True(subagent.Done); // se queda a la vista, como terminado
+        sessions.Apply(Hook("UserPromptSubmit"), Now);
         Assert.Empty(Assert.Single(sessions.All).Subagents);
+    }
+
+    [Fact]
+    public void The_activity_says_what_each_tool_works_on_without_its_content()
+    {
+        var sessions = new Sessions();
+        void Use(string tool, JsonObject input, string? agent = null)
+        {
+            var hook = Hook("PreToolUse", more: ("tool_name", tool));
+            hook["cwd"] = @"C:\dev\demo";
+            hook["tool_input"] = input;
+            if (agent is not null) hook["agent_id"] = agent;
+            sessions.Apply(hook, Now);
+        }
+        sessions.Apply(Hook("SubagentStart", more: [("agent_id", "a1"), ("agent_type", "Explore")]), Now);
+        var session = Assert.Single(sessions.All);
+        session.Cwd = @"C:\dev\demo";
+        Use("Write", new JsonObject { ["content"] = "secreto", ["file_path"] = @"c:\dev\demo\src\a.cs" });
+        Use("shell", new JsonObject { ["command"] = new JsonArray("git", "status") }, agent: "a1");
+        Use("Bash", new JsonObject { ["command"] = "uno\ndos" });
+        Use("Raro", new JsonObject { ["content"] = "secreto" });
+        Assert.Equal(["src/a.cs", "git status", "uno…", null], session.Activity.Select(a => a.What));
+        Assert.Equal([null, "Explore", null, null], session.Activity.Select(a => a.Agent));
+        for (var i = 0; i < 50; i++) Use("Read", new JsonObject { ["file_path"] = "/otro/" + i });
+        Assert.Equal((30, "/otro/49"), (session.Activity.Count, session.Activity[^1].What));
+
+        var view = Views.Monitor(sessions, new Usage())["sessions"]![0]!;
+        Assert.Equal("/otro/49", (string?)view["activity"]![0]!["what"]);
+        Assert.Equal("Explore", (string?)view["subagents"]![0]!["type"]);
+    }
+
+    [Fact]
+    public void A_session_counts_its_active_time_without_the_pauses_and_keeps_its_branch()
+    {
+        var file = Path.Combine(_dir, "t.jsonl");
+        string At(string id, string time, string branch) =>
+            Line(id, 1, at: $"2026-12-16T{time}Z").Replace("\"sessionId\"", $"\"gitBranch\":\"{branch}\",\"sessionId\"");
+        File.WriteAllText(file, At("m1", "09:00:00", "master") + At("m2", "09:10:00", "master") + At("m3", "12:00:00", "rama")
+            + At("m4", "12:05:00", "rama") + Line("m5", 1, sidechain: true, at: "2026-12-16T12:06:00Z").Replace("\"sessionId\"", "\"agentId\":\"a1\",\"sessionId\""));
+        var usage = new Usage(t => t);
+        usage.Scan(_dir);
+        var info = usage.Info("s1")!.Value;
+        Assert.Equal((TimeSpan.FromMinutes(15), "rama"), (info.Active, info.Branch));
+        Assert.Equal(111, usage.SubagentContext("s1", "a1"));
+
+        var state = Path.Combine(_dir, "state.json");
+        usage.Save(state);
+        var again = new Usage(t => t);
+        again.Load(state);
+        Assert.False(again.Scan(_dir));
+        Assert.Equal(info, again.Info("s1"));
+
+        // Un estado de la 1.3: se relee para saber cuándo empezó, sin contar los tokens dos veces.
+        var root = Json.Object(File.ReadAllText(state))!;
+        root.Remove("info");
+        File.WriteAllText(state, root.ToJsonString());
+        var old = new Usage(t => t);
+        old.Load(state);
+        Assert.True(old.Scan(_dir)); // hay algo que guardar y enseñar, aunque no haya tokens nuevos
+        Assert.Equal(info, old.Info("s1"));
+        Assert.Equal(usage.Buckets, old.Buckets);
+        var history = Views.Consumption(old, new DateOnly(2026, 12, 16))["history"]![0]!;
+        Assert.Equal((900, "claude"), ((long)history["active"]!, (string?)history["agent"]));
+    }
+
+    [Fact]
+    public void Each_period_has_its_own_split_and_the_activity_starts_on_monday()
+    {
+        File.WriteAllText(Path.Combine(_dir, "t.jsonl"), Line("m1", 5)
+            + Line("m2", 5, at: "2026-12-01T09:00:00Z").Replace("\"modelo\"", "\"otro\"").Replace("\"s1\"", "\"s2\""));
+        var usage = new Usage(t => t);
+        usage.Scan(_dir);
+        var view = Views.Consumption(usage, new DateOnly(2026, 12, 16)); // miércoles
+        Assert.Equal((1, 2), ((int)view["totals"]!["week"]!["sessions"]!, (int)view["totals"]!["month"]!["sessions"]!));
+        Assert.Equal("modelo", (string?)Assert.Single(view["totals"]!["week"]!["models"]!.AsArray())!["name"]);
+        Assert.Equal(2, view["totals"]!["all"]!["models"]!.AsArray().Count);
+        var activity = view["profile"]!["activity"]!;
+        Assert.Equal(("2026-08-17", 17 * 7 + 3), ((string?)activity["from"], activity["days"]!.AsArray().Count));
+        Assert.Equal(116, (long)activity["days"]!.AsArray()[^1]!);
+        var sunday = Views.Consumption(usage, new DateOnly(2026, 12, 20))["profile"]!["activity"]!;
+        Assert.Equal(("2026-08-17", 18 * 7), ((string?)sunday["from"], sunday["days"]!.AsArray().Count));
     }
 
     [Fact]

@@ -24,7 +24,9 @@ public sealed class Session
     public string? Transcript { get; set; }
     /// <summary>Se ha visto en el registro de sesiones de Claude Code: cuando desaparece de él, está cerrada.</summary>
     public bool Registered { get; set; }
-    public Dictionary<string, string> Subagents { get; } = [];
+    public Dictionary<string, Subagent> Subagents { get; } = [];
+    /// <summary>Lo último que ha hecho, de lo más viejo a lo más nuevo. Solo en memoria.</summary>
+    public List<Activity> Activity { get; } = [];
     /// <summary>Está en un panel de herdr.</summary>
     public bool InHerdr { get; set; }
 }
@@ -37,6 +39,8 @@ public sealed class Sessions
 {
     // Sin registro que la confirme, una sesión de la que no se sabe nada en este tiempo se da por cerrada.
     private static readonly TimeSpan Forget = TimeSpan.FromHours(12);
+
+    private const int MaxActivity = 30;
 
     private readonly Dictionary<string, Session> _sessions = [];
 
@@ -64,12 +68,14 @@ public sealed class Sessions
         var agent = hook.Text("agent_id");
         var tool = hook.Text("tool_name");
         var before = session.State;
+        if (name == "PreToolUse" && tool is not null) Note(session, hook, tool, agent, now);
         switch (name)
         {
             case "SessionStart":
                 if (hook.Text("source") != "compact") Set(session, SessionState.Idle, null, now);
                 break;
             case "UserPromptSubmit":
+                foreach (var done in session.Subagents.Where(p => p.Value.Done).Select(p => p.Key).ToList()) session.Subagents.Remove(done);
                 Set(session, SessionState.Working, null, now);
                 break;
             case "PreToolUse" when tool is "AskUserQuestion" or "ExitPlanMode":
@@ -90,11 +96,11 @@ public sealed class Sessions
                     Set(session, SessionState.Idle, null, now);
                 break;
             case "SubagentStart" when agent is not null:
-                session.Subagents[agent] = hook.Text("agent_type") ?? "agent";
+                session.Subagents[agent] = new Subagent { Type = hook.Text("agent_type") ?? "agent" };
                 Set(session, SessionState.Working, session.Detail, now);
                 break;
             case "SubagentStop" when agent is not null:
-                session.Subagents.Remove(agent);
+                if (session.Subagents.TryGetValue(agent, out var stopped)) stopped.Done = true;
                 break;
             case "Stop":
             case "StopFailure":
@@ -179,6 +185,13 @@ public sealed class Sessions
         foreach (var gone in _sessions.Keys.Where(k => k.StartsWith(HerdrPrefix, StringComparison.Ordinal) && !seen.Contains(k)).ToList())
             _sessions.Remove(gone);
         return waiting;
+    }
+
+    private static void Note(Session session, JsonObject hook, string tool, string? agent, DateTimeOffset now)
+    {
+        var who = agent is null ? null : hook.Text("agent_type") ?? session.Subagents.GetValueOrDefault(agent)?.Type;
+        session.Activity.Add(new Activity(now, tool, AiVerse.Activity.Describe(hook["tool_input"], session.Cwd), who));
+        if (session.Activity.Count > MaxActivity) session.Activity.RemoveAt(0);
     }
 
     private Session Get(string id, DateTimeOffset now)

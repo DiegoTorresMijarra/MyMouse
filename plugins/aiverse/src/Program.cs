@@ -59,7 +59,7 @@ await socket.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/"), CancellationToken.
 await CallAsync("initialize", new JsonObject
 {
     ["api"] = 1,
-    ["client"] = new JsonObject { ["name"] = "aiverse", ["version"] = "1.3.0" },
+    ["client"] = new JsonObject { ["name"] = "aiverse", ["version"] = "1.4.0" },
     ["permissions"] = new JsonArray("notify", "toolbox", "pages"),
     ["token"] = token,
 });
