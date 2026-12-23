@@ -276,15 +276,18 @@ public static partial class ManifestReader
 
     /// <summary>
     /// ¿Se puede cargar en esta MyMouse? Null si sí; si no, el porqué: otra plataforma o una MyMouse más vieja que <c>minMyMouse</c>.
+    /// Las compilaciones de desarrollo (<c>0.0-dev</c>, <c>0.0-dev.N</c>) no llevan un número de versión real: no se comparan.
     /// </summary>
     public static string? Incompatibility(PluginManifest manifest, string myMouseVersion, string platform = "windows")
     {
         if (!manifest.Platforms.Contains(platform)) return $"Es para {string.Join(", ", manifest.Platforms)}, no para {platform}";
-        if (manifest.MinMyMouse is { } min && Version.TryParse(Pad(min), out var needed) && Version.TryParse(Pad(Core(myMouseVersion)), out var have)
+        if (!IsDevBuild(myMouseVersion) && manifest.MinMyMouse is { } min && Version.TryParse(Pad(min), out var needed) && Version.TryParse(Pad(Core(myMouseVersion)), out var have)
             && have < needed)
             return $"Necesita MyMouse {min} o más nueva";
         return null;
     }
+
+    private static bool IsDevBuild(string version) => version == "0.0-dev" || version.StartsWith("0.0-dev.", StringComparison.Ordinal);
 
     private static string Core(string version)
     {

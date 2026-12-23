@@ -83,6 +83,9 @@ public class ManifestTests
     [InlineData("8.1.2", "8.1.1", "Necesita MyMouse 8.1.2 o más nueva")]
     [InlineData("8.1", "8.2.0-beta", null)]
     [InlineData("9.0", "10.0.0", null)]
+    [InlineData("8.2", "0.0-dev", null)]
+    [InlineData("8.2", "0.0-dev.149", null)]
+    [InlineData("8.2", "8.1.0-dev.3", "Necesita MyMouse 8.2 o más nueva")]
     public void MinMyMouse_is_compared_as_a_version(string min, string have, string? why)
     {
         var m = ManifestReader.Parse(Minimal.Replace("\"api\":1", $"\"api\":1,\"minMyMouse\":\"{min}\"")).Manifest!;
