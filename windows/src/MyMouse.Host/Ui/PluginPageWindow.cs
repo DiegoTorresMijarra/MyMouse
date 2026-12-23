@@ -188,7 +188,8 @@ internal sealed class PluginPageWindow : Window
                 PlaceTray(Height);
             };
             Loaded += (_, _) => PlaceTray(Height); // WPF puede recolocarla al mostrarla
-            Deactivated += (_, _) => CloseTray();
+            // Cerrarla dentro del propio cambio de foco lo corta: Windows se lo da a otra aplicación y el panel recién abierto se queda detrás.
+            Deactivated += (_, _) => Dispatcher.BeginInvoke(CloseTray);
         }
         else
         {
