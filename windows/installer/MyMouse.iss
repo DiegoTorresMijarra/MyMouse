@@ -122,32 +122,35 @@ end;
 // No tiene ventana, así que el cierre automático de apps de Windows no puede con él, y el instalador fallaba con
 // "no se pudieron cerrar todas las aplicaciones". Se para aquí, solo el adb.exe de {app}, no el de otras carpetas
 // (el del SDK de Android Studio, por ejemplo). Se vuelve a arrancar solo cuando MyMouse lo necesita.
-procedure StopBundledAdb;
+//
+// Lo mismo pasa con el CLI, {app}\bin\mymouse.exe: "mymouse mcp" vive mientras esté abierto el agente que lo lanzó (Claude Code…) y
+// bloquea su propio exe. También se para solo el de {app}; el agente lo vuelve a lanzar al reconectar el servidor MCP.
+procedure StopBundledTools;
 var
   Dir, Params: String;
   Code: Integer;
 begin
   Dir := ExpandConstant('{app}');
-  if not FileExists(Dir + '\adb.exe') then Exit;
+  if not (FileExists(Dir + '\adb.exe') or FileExists(Dir + '\bin\mymouse.exe')) then Exit;
   StringChangeEx(Dir, '''', '''''', True);
   Params := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "' +
-    'Get-CimInstance Win32_Process | Where-Object { $_.Name -eq ''adb.exe'' -and $_.ExecutablePath -and ' +
-    '$_.ExecutablePath.StartsWith(''' + Dir + '\'', [StringComparison]::OrdinalIgnoreCase) } | ' +
+    'Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and ' +
+    '($_.ExecutablePath -eq ''' + Dir + '\adb.exe'' -or $_.ExecutablePath -eq ''' + Dir + '\bin\mymouse.exe'') } | ' +
     'ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"';
-  Log('Parando el adb de ' + Dir);
+  Log('Parando el adb y el CLI de ' + Dir);
   Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Params, '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
 // Se llama antes de que Setup compruebe qué ficheros están en uso.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-  StopBundledAdb;
+  StopBundledTools;
   Result := '';
 end;
 
 function InitializeUninstall: Boolean;
 begin
-  StopBundledAdb;
+  StopBundledTools;
   Result := True;
 end;
 
