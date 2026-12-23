@@ -9,10 +9,12 @@
   "permissions": ["notify", "toolbox", "pages", "agents.hooks", "files.read:%USERPROFILE%\\.claude", "files.write:%USERPROFILE%\\.claude\\settings.json", "files.read:%USERPROFILE%\\.codex", "files.write:%USERPROFILE%\\.codex\\hooks.json"],
   "service": { "command": ["AiVerse.exe"] },
   "tray": true,
+  "icon": "ui/aiverse.ico",
   "actions": [
     { "id": "open", "name": { "es": "Abrir AiVerse", "en": "Open AiVerse" } }
   ],
   "pages": {
-    "panel": { "path": "ui/index.html", "pc": true, "phone": true }
+    "panel": { "path": "ui/index.html", "pc": true, "phone": true },
+    "tray": { "path": "ui/index.html", "pc": true }
   }
 }

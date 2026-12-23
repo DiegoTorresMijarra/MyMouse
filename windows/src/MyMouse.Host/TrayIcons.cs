@@ -30,6 +30,60 @@ internal static class TrayIcons
         return plain;
     }
 
+    /// <summary>
+    /// El icono propio de un plugin, con <paramref name="badge"/> en un círculo ámbar arriba a la derecha si no es 0 (de 10 en adelante,
+    /// «+»: no cabe más). Sin .ico o si no se puede leer, el de MyMouse. Quien lo pide lo libera.
+    /// </summary>
+    public static Icon ForPlugin(string? path, int badge)
+    {
+        var size = TraySize();
+        try
+        {
+            using var stream = path is not null && File.Exists(path) ? new MemoryStream(File.ReadAllBytes(path)) : AppIcon.OpenStream();
+            if (stream is not null)
+            {
+                using var source = new Icon(stream, new Size(size, size));
+                using var bmp = source.ToBitmap();
+                using var canvas = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                using (var g = Graphics.FromImage(canvas))
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.Clear(Color.Transparent);
+                    g.DrawImage(bmp, new Rectangle(0, 0, size, size));
+                    if (badge > 0) DrawBadge(g, size, badge);
+                }
+                return FromBitmap(canvas);
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or ExternalException or IOException or UnauthorizedAccessException)
+        {
+            FileLog.Write($"No se pudo preparar el icono de un plugin: {ex.Message}");
+        }
+        return (Icon)Fallback().Clone();
+    }
+
+    private static void DrawBadge(Graphics g, int size, int badge)
+    {
+        var d = size * 0.66f;
+        var area = new RectangleF(size - d, 0, d, d);
+        using var outline = new SolidBrush(Color.FromArgb(235, 18, 16, 43));
+        using var fill = new SolidBrush(Color.FromArgb(0xFF, 0xC3, 0x5A));
+        g.FillEllipse(outline, area);
+        var inner = RectangleF.Inflate(area, -size / 24f, -size / 24f);
+        g.FillEllipse(fill, inner);
+        // Como trazado, para centrarlo por su dibujo y no por la caja de la letra.
+        using var glyph = new GraphicsPath();
+        using var family = new FontFamily("Segoe UI");
+        glyph.AddString(badge > 9 ? "+" : badge.ToString(System.Globalization.CultureInfo.InvariantCulture), family, (int)FontStyle.Bold, d * 0.86f, PointF.Empty, StringFormat.GenericTypographic);
+        var box = glyph.GetBounds();
+        using var move = new Matrix();
+        move.Translate(inner.X + (inner.Width - box.Width) / 2 - box.X, inner.Y + (inner.Height - box.Height) / 2 - box.Y);
+        glyph.Transform(move);
+        using var ink = new SolidBrush(Color.FromArgb(0x1A, 0x12, 0x05));
+        g.FillPath(ink, glyph);
+    }
+
     private static Icon Create(Color status, bool updateDot)
     {
         var size = TraySize();

@@ -93,6 +93,9 @@ public interface IPluginBackend
     /// <summary><c>page.open</c>: abre una página del plugin en el PC. <c>not_found</c> si no tiene esa página para el PC.</summary>
     void OpenPage(ClientIdentity plugin, string page);
 
+    /// <summary><c>tray.setBadge</c>: el número sobre su icono de la bandeja; 0 lo quita.</summary>
+    void SetBadge(ClientIdentity plugin, int count);
+
     IReadOnlyList<ApiPluginInfo> List();
 
     /// <summary>

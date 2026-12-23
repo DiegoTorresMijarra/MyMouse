@@ -144,6 +144,20 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
         }
     }
 
+    /// <summary>Los iconos propios de la bandeja: los plugins activados con <c>tray: true</c> y una página <c>tray</c> para el PC.</summary>
+    public IReadOnlyList<PluginTrayIcon> TrayIcons
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _plugins.Values.Where(e => e.Enabled && e.Manifest is { Tray: true } m && m.Page(TrayPage) is { Pc: true })
+                    .OrderBy(e => e.Id, StringComparer.Ordinal)
+                    .Select(e => new PluginTrayIcon(e.Id, NameOf(e), e.Manifest!.Icon is { } icon ? Path.Combine(e.Folder, icon) : null, e.Badge, e.Card?.Text))];
+            }
+        }
+    }
+
     /// <summary>Las acciones para el editor: (plugin, acción, «Plugin: Acción»), de todos los plugins válidos, activados o no.</summary>
     public IReadOnlyList<(string Plugin, string Action, string Name)> EditorActions
     {
@@ -308,6 +322,7 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
         lock (_gate)
         {
             entry.Card = null;
+            entry.Badge = 0;
             if (entry.Manifest is not null) entry.State = "disabled";
         }
         Write(entry, "desactivado");
@@ -737,6 +752,7 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
             peer = entry.Peer;
             entry.Peer = null;
             entry.Card = null;
+            entry.Badge = 0;
             if (code == 0)
             {
                 entry.State = "stopped";
@@ -811,6 +827,7 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
                 }
                 entry.Peer = null;
                 entry.Card = null;
+                entry.Badge = 0;
                 if (entry.Manifest is not null) entry.State = entry.Enabled ? "stopped" : "disabled";
             }
             Changed?.Invoke();
@@ -854,6 +871,7 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
             if (entry is null || entry.Peer != peer) return;
             entry.Peer = null;
             entry.Card = null;
+            entry.Badge = 0;
         }
         Write(entry, "servicio desconectado");
         Changed?.Invoke();
@@ -865,6 +883,16 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
         {
             if (plugin.PluginId is not { } id || !_plugins.TryGetValue(id, out var entry) || !entry.Enabled) return;
             entry.Card = card;
+        }
+        Changed?.Invoke();
+    }
+
+    public void SetBadge(ClientIdentity plugin, int count)
+    {
+        lock (_gate)
+        {
+            if (plugin.PluginId is not { } id || !_plugins.TryGetValue(id, out var entry) || !entry.Enabled || entry.Badge == count) return;
+            entry.Badge = count;
         }
         Changed?.Invoke();
     }
@@ -959,6 +987,9 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
 
     public const string PanelPage = "panel";
     public const string SettingsPage = "settings";
+
+    /// <summary>La que se abre junto a la barra de tareas al pulsar el icono propio del plugin.</summary>
+    public const string TrayPage = "tray";
 
     /// <summary>La página <paramref name="page"/> del plugin para el PC, si está activado y la tiene; si no, null.</summary>
     public PluginPageRequest? PageOf(string pluginId, string page)
@@ -1193,6 +1224,7 @@ public sealed class PluginManager : IPluginBackend, IPluginActions
         public int Generation { get; set; }
         public IApiPeer? Peer { get; set; }
         public ApiCard? Card { get; set; }
+        public int Badge { get; set; }
         public DateTimeOffset? LastCrash { get; set; }
         public bool Stopping { get; set; }
         public Queue<string> Log { get; set; } = new();

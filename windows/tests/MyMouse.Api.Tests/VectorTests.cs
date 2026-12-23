@@ -382,6 +382,8 @@ internal sealed class FixturePlugins(JsonObject fixture, FixtureBackend backend)
         backend.Record($"page open {plugin.PluginId} {page}");
     }
 
+    public void SetBadge(ClientIdentity plugin, int count) => backend.Record($"badge {plugin.PluginId} {count}");
+
     public IReadOnlyList<ApiPluginInfo> List() => [.. fixture["plugins"]!.AsArray().Select(p => Info(p!.AsObject()))];
 
     public Task<ApiPluginInfo> InstallAsync(string source, CancellationToken ct)

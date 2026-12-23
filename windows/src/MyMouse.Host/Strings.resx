@@ -294,6 +294,7 @@ If you do not see the icon next to the clock, drag it from the ˄ arrow to the t
   <data name="pl_log" xml:space="preserve"><value>Log</value></data>
   <data name="pl_open_page" xml:space="preserve"><value>Open</value></data>
   <data name="pl_settings" xml:space="preserve"><value>Settings</value></data>
+  <data name="pg_open" xml:space="preserve"><value>Open {0}</value></data>
   <data name="pg_settings_title" xml:space="preserve"><value>{0}: settings</value></data>
   <data name="pg_no_runtime" xml:space="preserve"><value>Plugin pages need the Microsoft Edge WebView2 runtime, which is missing on this PC. Click to download it.</value></data>
   <data name="pl_folder" xml:space="preserve"><value>Folder</value></data>

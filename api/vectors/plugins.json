@@ -171,6 +171,11 @@
         {"expect": {"jsonrpc": "2.0", "id": 5, "error": {"code": -32000, "data": {"code": "not_found"}}}},
         {"send": {"jsonrpc": "2.0", "id": 6, "method": "page.post", "params": {"data": 1}}},
         {"expect": {"jsonrpc": "2.0", "id": 6, "error": {"code": -32602}}},
+        {"send": {"jsonrpc": "2.0", "id": 7, "method": "tray.setBadge", "params": {"count": 2}}},
+        {"expect": {"jsonrpc": "2.0", "id": 7, "result": {}}},
+        {"calls": ["badge hola 2"]},
+        {"send": {"jsonrpc": "2.0", "id": 8, "method": "tray.setBadge", "params": {"count": -1}}},
+        {"expect": {"jsonrpc": "2.0", "id": 8, "error": {"code": -32602}}},
         {"toService": {"method": "page.event", "params": {"page": "panel", "topic": "plus", "data": null}}},
         {"expect": {"jsonrpc": "2.0", "method": "page.event", "params": {"page": "panel", "topic": "plus", "data": null}}}
       ]

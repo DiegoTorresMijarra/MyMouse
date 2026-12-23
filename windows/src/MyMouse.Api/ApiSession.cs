@@ -311,6 +311,7 @@ public sealed class ApiSession(ApiHost host, IMessageChannel channel, ClientProc
             case "plugin.uninstall":
             case "page.post":
             case "page.open":
+            case "tray.setBadge":
                 if (host.Plugins is not { } plugins) throw MethodNotFound(request.Method);
                 return await DispatchPluginAsync(plugins, request.Method, p, ct).ConfigureAwait(false);
 
@@ -373,6 +374,11 @@ public sealed class ApiSession(ApiHost host, IMessageChannel channel, ClientProc
             case "page.open":
                 Require(ApiPermissions.Pages);
                 plugins.OpenPage(_who!, p.RequiredString("page", 40));
+                return new JsonObject();
+
+            case "tray.setBadge":
+                Require(ApiPermissions.Pages);
+                plugins.SetBadge(_who!, p.RequiredInt("count", 0, 999));
                 return new JsonObject();
 
             case "plugin.list":

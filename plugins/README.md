@@ -256,6 +256,9 @@ Un plugin con el permiso `pages` puede traer páginas HTML, que MyMouse abre en 
 
 - `panel` se abre desde la bandeja (con `tray: true`), desde el botón «Abrir» de su tarjeta y desde la página «Plugins».
 - `settings` se abre desde «Ajustes» en la página «Plugins».
+- `tray` da al plugin **su propio icono junto al reloj** (con `tray: true`): al pulsarlo, la página sale junto a la barra de tareas, y se cierra
+  al pulsar fuera o con Esc. Mide 390 px de ancho y lo que mida su `<body>` de alto, así que no le pongas `height: 100%` ni `100vh`. El dibujo es el
+  `icon` del manifiesto, y el servicio puede ponerle un número encima con `tray.setBadge {count}`. En las MyMouse anteriores a la 8.3 se ignora.
 - El servicio puede abrir cualquiera con `page.open {page}`.
 
 La página habla **solo con su servicio**, con el objeto `window.mymouse` que pone MyMouse:
@@ -291,6 +294,7 @@ y se los mande a la página. El ejemplo completo es la página de [Hola](example
 | `permissions` | No | Lo que podrá hacer (abajo) |
 | `service` | No | `{ "command": [programa, args…] }` (§4) |
 | `tray` | No | `true` para salir en el menú de la bandeja. Necesita `service` o una página `panel` para el PC |
+| `icon` | No | Un `.ico` del plugin (con 16, 20, 24 y 32 px) para su icono propio de la bandeja. Sin él, sale el de MyMouse |
 | `actions` | No | Hasta 20: `{ id, name, command? }`. Sin `command`, hace falta `service` |
 | `events` | No | Hasta 20: `{ on, command }`, con un evento de la API |
 | `pages` | No | Hasta 10: `{ "<nombre>": { path, pc?, phone? } }`, cada una un `.html` del plugin. Van con el permiso `pages` |

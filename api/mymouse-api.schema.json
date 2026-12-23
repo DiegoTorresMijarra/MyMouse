@@ -362,6 +362,21 @@
         "failed"
       ]
     },
+    "tray.setBadge": {
+      "summary": "El número sobre el icono del plugin en la bandeja (el que tiene con tray: true y una página tray). 0 lo quita.",
+      "permission": "pages",
+      "who": "plugins",
+      "since": "8.3",
+      "params": {
+        "$ref": "#/$defs/tray.setBadge.params"
+      },
+      "result": {
+        "$ref": "#/$defs/tray.setBadge.result"
+      },
+      "errors": [
+        "not_allowed"
+      ]
+    },
     "plugin.list": {
       "summary": "Los plugins instalados, con su estado.",
       "permission": "plugins.manage",
@@ -1805,6 +1820,23 @@
       "additionalProperties": true
     },
     "page.open.result": {
+      "$ref": "#/$defs/Empty"
+    },
+    "tray.setBadge.params": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999
+        }
+      },
+      "required": [
+        "count"
+      ],
+      "additionalProperties": true
+    },
+    "tray.setBadge.result": {
       "$ref": "#/$defs/Empty"
     },
     "plugin.list.params": {

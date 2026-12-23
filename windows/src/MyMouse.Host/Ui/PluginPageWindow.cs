@@ -74,9 +74,28 @@ internal sealed class PluginPagesHost : IPluginPages
         _environment ??= CoreWebView2Environment.CreateAsync(null, UserDataFolder);
         var window = new PluginPageWindow(page, _environment, _theme(), _lang(), OnMessage);
         _open[(page.PluginId, page.Page)] = window;
-        window.Closed += (_, _) => _open.TryRemove(new KeyValuePair<(string, string), PluginPageWindow>((page.PluginId, page.Page), window));
+        window.Closed += (_, _) =>
+        {
+            _open.TryRemove(new KeyValuePair<(string, string), PluginPageWindow>((page.PluginId, page.Page), window));
+            if (page.Page == PluginManager.TrayPage) _trayClosed[page.PluginId] = DateTime.UtcNow;
+        };
         window.Show();
     });
+
+    private readonly Dictionary<string, DateTime> _trayClosed = [];
+
+    /// <summary>Clic en el icono propio de un plugin: abre su página <c>tray</c>, o la cierra si estaba abierta.</summary>
+    public void ToggleTray(string pluginId)
+    {
+        if (_open.TryGetValue((pluginId, PluginManager.TrayPage), out var window))
+        {
+            window.CloseTray();
+            return;
+        }
+        // Si se cerró hace un instante por perder el foco, el clic en el icono era para cerrarla (como la toolbox).
+        if (_trayClosed.TryGetValue(pluginId, out var at) && DateTime.UtcNow - at < TimeSpan.FromMilliseconds(300)) return;
+        if (_plugins.PageOf(pluginId, PluginManager.TrayPage) is { } page) Open(page);
+    }
 
     public int Post(string pluginId, string? page, string topic, JsonNode? data)
     {
@@ -133,6 +152,13 @@ internal sealed class PluginPageWindow : Window
     private string? _scriptId;
     private bool _loaded;
     private bool _closed;
+    private bool _closing;
+    private readonly bool _tray;
+
+    /// <summary>Lo que midió la última vez cada página de la bandeja, para abrirla ya con su tamaño.</summary>
+    private static readonly Dictionary<string, double> TrayHeights = [];
+    private const double TrayWidth = 390;
+    private const double TrayGap = 12;
     private readonly SemaphoreSlim _injecting = new(1, 1);
 
     public PluginPageWindow(PluginPageRequest page, Task<CoreWebView2Environment> environment, ApiTheme theme, string lang,
@@ -144,12 +170,35 @@ internal sealed class PluginPageWindow : Window
         _lang = lang;
         _onMessage = onMessage;
         Title = page.Page == PluginManager.SettingsPage ? Loc.F("pg_settings_title", page.PluginName) : page.PluginName;
-        Width = 480;
-        Height = 640;
-        MinWidth = 280;
-        MinHeight = 240;
         Background = Theme.Bg;
-        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        _tray = page.Page == PluginManager.TrayPage;
+        if (_tray)
+        {
+            // Junto a la barra de tareas, sin marco, y se va al pulsar fuera.
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            ShowInTaskbar = false;
+            Topmost = true;
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Width = TrayWidth;
+            Height = TrayHeights.GetValueOrDefault(page.PluginId, 420);
+            SourceInitialized += (_, _) =>
+            {
+                NativeUi.ApplySystemFrame(new System.Windows.Interop.WindowInteropHelper(this).Handle);
+                PlaceTray(Height);
+            };
+            Loaded += (_, _) => PlaceTray(Height); // WPF puede recolocarla al mostrarla
+            Deactivated += (_, _) => CloseTray();
+        }
+        else
+        {
+            Width = 480;
+            Height = 640;
+            MinWidth = 280;
+            MinHeight = 240;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        }
+        Closing += (_, _) => _closing = true;
         if (AppIcon.Frame is { } icon) Icon = icon;
         _web.DefaultBackgroundColor = ToColor(theme.Background[0]);
         Content = _web;
@@ -173,6 +222,25 @@ internal sealed class PluginPageWindow : Window
         };
     }
 
+    /// <summary>Cierra la de la bandeja. Al cerrarse pierde el foco y vuelve a pasar por aquí: solo vale la primera vez.</summary>
+    public void CloseTray()
+    {
+        if (!_closing) Close();
+    }
+
+    private void PlaceTray(double height)
+    {
+        if (_closing) return;
+        var area = NativeUi.GetTrayArea();
+        var s = area.Scale;
+        height = Math.Min(height, area.Work.Height / s * 0.85);
+        Height = height;
+        int w = (int)Math.Round(TrayWidth * s), h = (int)Math.Round(height * s), gap = (int)Math.Round(TrayGap * s);
+        var x = area.Edge == NativeUi.TaskbarEdge.Left ? area.Work.Left + gap : area.Work.Right - gap - w;
+        var y = area.Edge == NativeUi.TaskbarEdge.Top ? area.Work.Top + gap : area.Work.Bottom - gap - h;
+        NativeUi.SetWindowPos(new System.Windows.Interop.WindowInteropHelper(this).Handle, NativeUi.HWND_TOPMOST, x, y, w, h, NativeUi.SWP_NOACTIVATE);
+    }
+
     private async Task InitializeAsync()
     {
         await _web.EnsureCoreWebView2Async(await _environment);
@@ -184,6 +252,7 @@ internal sealed class PluginPageWindow : Window
         settings.IsGeneralAutofillEnabled = false;
         settings.IsPasswordAutosaveEnabled = false;
         settings.IsWebMessageEnabled = true;
+        if (_tray) settings.IsZoomControlEnabled = false; // su ventana mide lo que su contenido
 
         // Todo lo que pide la página pasa por aquí: lo de su origen sale de la carpeta del plugin y lo demás no se carga.
         core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
@@ -205,6 +274,12 @@ internal sealed class PluginPageWindow : Window
         core.WebMessageReceived += (_, e) =>
         {
             if (!PluginPageContent.IsOwn(_page.PluginId, e.Source)) return;
+            if (_tray && PluginPageContent.ParseTray(e.WebMessageAsJson) is { } own)
+            {
+                if (own.Close) CloseTray();
+                else if (own.Height is { } height) PlaceTray(TrayHeights[_page.PluginId] = height);
+                return;
+            }
             if (PluginPageContent.ParseMessage(e.WebMessageAsJson) is { } message) _onMessage(_page, message);
         };
         core.NavigationCompleted += (_, _) =>
@@ -212,6 +287,7 @@ internal sealed class PluginPageWindow : Window
             _loaded = true;
             foreach (var json in _pending) core.PostWebMessageAsJson(json);
             _pending.Clear();
+            if (_tray) _web.Focus(); // para el teclado y Esc
         };
 
         await InjectBridgeAsync();

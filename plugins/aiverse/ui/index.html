@@ -131,6 +131,16 @@
   .toggle input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--mist); }
   .toggle input:checked { background: var(--glacier); } .toggle input:checked::after { left: 23px; background: var(--abyss); }
 
+  /* El resumen de la bandeja: la misma página, abierta por MyMouse junto al reloj. Su ventana mide lo que mida esto. */
+  .tray { min-height: 0; background: var(--deep); } .tray .rail { display: none; } .tray main { padding: 18px; gap: 14px; }
+  .tray h1 { font-size: 20px; } .tray header { min-height: 34px; flex-wrap: nowrap; }
+  .brief { display: flex; flex-direction: column; gap: 2px; margin: 0 -6px; }
+  .brief button { display: flex; align-items: center; gap: 13px; padding: 9px 12px; border-radius: 12px; font-size: 14px; }
+  .brief button:hover { background: var(--trench); } .brief .waiting { background: #2b2413; } .brief .waiting:hover { background: #3a3018; }
+  .brief b { font-weight: 500; } .brief .end { flex: none; } .brief .waiting .end { color: var(--c); }
+  .tray .rule { padding-top: 14px; display: flex; flex-direction: column; gap: 9px; font-size: 14px; }
+  .tray .action { border: 0; background: var(--on); text-align: center; font-weight: 500; } .tray .action:hover { background: #1a4262; }
+
   @media (prefers-reduced-motion: no-preference) {
     .working .dot, .working .moon::after { animation: pulse 1.8s ease-in-out infinite; }
     @keyframes pulse { 50% { opacity: .45; } }
@@ -158,7 +168,7 @@ const texts = {
         all: 'Todos', noProject: 'Sin proyecto', ago: s => 'Hace ' + s, back: 'Volver al Monitor',
         asks: 'Te pregunta algo', plan: 'Espera que apruebes el plan', permission: 'Pide permiso',
         calm: 'Todo en calma', calmText: 'Abre Claude Code o Codex en cualquier terminal y la sesión aparecerá aquí sola.',
-        seeHistory: 'Ver historial', todayTokens: n => 'Hoy: ' + n + ' tokens', closed: 'Esa sesión ya se ha cerrado.',
+        seeHistory: 'Ver historial', openApp: 'Abrir AiVerse', more: n => n === 1 ? 'y 1 sesión más' : 'y ' + n + ' sesiones más', todayTokens: n => 'Hoy: ' + n + ' tokens', closed: 'Esa sesión ya se ha cerrado.',
         context: 'Contexto', noContext: 'Llega con la primera respuesta.', session: 'Sesión', agent: 'Agente', model: 'Modelo',
         input: 'Tokens de entrada', output: 'Tokens de salida', cache: 'Tokens de caché', opened: 'Primera respuesta', subagents: 'Subagentes',
         noSubagents: 'Ninguno ahora.', branch: 'rama', doing: 'Qué está haciendo', live: 'En directo',
@@ -187,7 +197,7 @@ const texts = {
         all: 'All', noProject: 'No project', ago: s => s + ' ago', back: 'Back to Monitor',
         asks: 'Has a question for you', plan: 'Waiting for you to approve the plan', permission: 'Asks for permission',
         calm: 'All quiet', calmText: 'Open Claude Code or Codex in any terminal and the session will show up here.',
-        seeHistory: 'See history', todayTokens: n => 'Today: ' + n + ' tokens', closed: 'That session has closed.',
+        seeHistory: 'See history', openApp: 'Open AiVerse', more: n => n === 1 ? 'and 1 more session' : 'and ' + n + ' more sessions', todayTokens: n => 'Today: ' + n + ' tokens', closed: 'That session has closed.',
         context: 'Context', noContext: 'Comes with the first response.', session: 'Session', agent: 'Agent', model: 'Model',
         input: 'Input tokens', output: 'Output tokens', cache: 'Cache tokens', opened: 'First response', subagents: 'Subagents',
         noSubagents: 'None right now.', branch: 'branch', doing: 'What it is doing', live: 'Live',
@@ -413,6 +423,23 @@ function sessionView(s) {
         el('span', { className: 'mono' }, a.what || '', a.agent ? el('span', { className: 'dim' }, (a.what ? ' · ' : '') + a.agent) : null)))) : el('p', { className: 'dim' }, t('noFeed'))))];
 }
 
+// --- Resumen de la bandeja ---
+const inTray = window.mymouse?.page === 'tray', trayRows = 6;
+const openPanel = session => window.mymouse.send('panel', { session: session || null });
+function trayView() {
+  const all = [...(monitor?.sessions || [])].sort((a, b) => ['waiting', 'working', 'idle'].indexOf(a.state) - ['waiting', 'working', 'idle'].indexOf(b.state));
+  const m = monitor, quota = quotas()[0], today = usage ? t('todayTokens')(short(usage.totals.today.total)) : null;
+  return [el('header', {}, logo(34), el('h1', {}, 'AiVerse'), el('span', { className: 'end' }, m?.working ? pill('working', t('nWorking')(m.working)) : m?.waiting ? pill('waiting', t('nWaiting')(m.waiting)) : null)),
+    !m ? el('p', { className: 'dim' }, t('loading')) : !all.length ? el('div', { className: 'col' }, el('b', {}, t('calm')), el('p', { className: 'dim' }, t('calmText')))
+      : el('div', { className: 'brief' }, all.slice(0, trayRows).map(s => el('button', { type: 'button', className: s.state, 'data-key': 'brief' + s.id, title: s.name + ' · ' + doing(s), onclick: () => openPanel(s.id) },
+        el('span', { className: 'dot' }), el('span', { className: 'col' }, el('b', { className: 'cut' }, s.name), el('span', { className: 'dim cut' }, projectOf(s))),
+        el('span', { className: s.state === 'waiting' ? 'end' : 'end dim', title: s.state === 'waiting' ? null : t('context') }, s.state === 'waiting' ? t('waiting') : s.contextPercent != null ? s.contextPercent + '%' : s.context ? short(s.context) : ''))),
+        all.length > trayRows ? el('button', { type: 'button', className: 'dim', 'data-key': 'more', onclick: () => openPanel() }, t('more')(all.length - trayRows)) : null),
+    quota || today ? el('div', { className: 'rule' }, quota ? [el('div', { className: 'between' }, quota.label, el('span', { className: 'mono' }, quota.used + '%')), bar(quota.used)] : null,
+      el('div', { className: 'between dim' }, el('span', {}, quota?.resets || ''), el('span', {}, today || ''))) : null,
+    el('button', { type: 'button', className: 'action', 'data-key': 'openapp', onclick: () => openPanel() }, t('openApp'))];
+}
+
 // --- Totales ---
 function totalsView() {
   const u = usage.totals, now = u[period], max = Math.max(1, ...u.days.map(d => d.total)), size = { today: 1, week: 7 }[period] || 30;
@@ -529,7 +556,7 @@ function render() {
   rail.replaceChildren(logo(48), ...['monitor', 'totals', 'history', 'profile'].map(name => el('button', { type: 'button', 'data-key': 'rail' + name, title: t(name), 'aria-label': t(name),
     'aria-current': name === tab ? 'page' : null, onclick: () => go(name) }, icon(name), el('span', {}, t(name)))), el('span', { className: 'mono clock' }, clock(Date.now())));
   const views = { monitor: monitorView, totals: totalsView, history: historyView, profile: profileView };
-  const content = tab !== 'monitor' && !usage ? [head(el('h1', {}, t(tab))), el('p', { className: 'dim' }, t('loading'))] : views[tab]();
+  const content = inTray ? trayView() : tab !== 'monitor' && !usage ? [head(el('h1', {}, t(tab))), el('p', { className: 'dim' }, t('loading'))] : views[tab]();
   document.getElementById('view').replaceChildren(...content.filter(Boolean));
   for (const [name, x] of scrolls) { const n = document.querySelector(`[data-scroll="${name}"]`); if (n) n.scrollLeft = x; }
   if (scrollY !== y) scrollTo(0, y);
@@ -554,10 +581,12 @@ function receive(topic, set) {
 if (window.mymouse) {
   receive('monitor', data => { monitor = data; });
   receive('usage', data => { usage = data; });
+  window.mymouse.on('go', id => go('monitor', id));
   window.mymouse.on('opened', data => { opening = null; opened = data; render(); });
   window.mymouse.addEventListener('langchange', render);
   window.mymouse.send('ready');
 }
+document.body.classList.toggle('tray', inTray);
 setInterval(render, 30000);
 render();
 </script>

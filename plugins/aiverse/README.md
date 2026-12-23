@@ -5,6 +5,7 @@
 Plugin de MyMouse para ver las sesiones de tus agentes de código: cuáles trabajan, cuáles te esperan y cuánto consumen. Hoy lee **Claude Code**, **Codex CLI** (sin probar todavía con un Codex real) y, si usas [herdr](https://herdr.dev), los agentes de sus paneles. No responde a las sesiones ni cambia nada en ellas; si se lo pides, vuelve a abrir una del Historial.
 
 - **Tarjeta** en la caja de herramientas: «N trabajando · M te esperan».
+- **Icono propio junto al reloj**, con el número de sesiones que te esperan. Al pulsarlo sale un **resumen**: tus sesiones (primero las que te esperan), la cuota y los tokens de hoy; al pulsar una sesión, se abre en el Monitor. Necesita una MyMouse posterior a la 8.2.1; en las anteriores, AiVerse solo está en el menú de la bandeja.
 - **Página** (desde la bandeja o el botón «Abrir»), con el diseño y los colores propios de AiVerse:
   - **Monitor:** el árbol de proyectos, sesiones y subagentes, con el contexto de cada sesión. En una ventana estrecha, tarjetas.
   - **Detalle de sesión** (al pulsar una): contexto, tokens, rama, subagentes y las últimas 30 cosas que ha hecho.

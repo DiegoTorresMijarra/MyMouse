@@ -294,6 +294,7 @@ Si no ves el icono junto al reloj, arrástralo desde la flecha ˄ a la barra de 
   <data name="pl_log" xml:space="preserve"><value>Log</value></data>
   <data name="pl_open_page" xml:space="preserve"><value>Abrir</value></data>
   <data name="pl_settings" xml:space="preserve"><value>Ajustes</value></data>
+  <data name="pg_open" xml:space="preserve"><value>Abrir {0}</value></data>
   <data name="pg_settings_title" xml:space="preserve"><value>{0}: ajustes</value></data>
   <data name="pg_no_runtime" xml:space="preserve"><value>Las páginas de los plugins necesitan el runtime de Microsoft Edge WebView2, que falta en este PC. Pulsa para descargarlo.</value></data>
   <data name="pl_folder" xml:space="preserve"><value>Carpeta</value></data>

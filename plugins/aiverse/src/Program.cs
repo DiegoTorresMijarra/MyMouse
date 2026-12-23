@@ -49,6 +49,8 @@ var stop = new CancellationTokenSource();
 var herdrNow = new SemaphoreSlim(0); // al cambiar la casilla de herdr, se lee enseguida
 var nextId = 0;
 string? card = null;
+var badge = 0; // cuántas te esperan, sobre el icono de la bandeja
+(string? Session, DateTime Until) goTo = default; // la sesión que se pulsó en el resumen de la bandeja, hasta que cargue el panel
 string? hooksProblem = null;
 string? statusLineProblem = null;
 // null: no hay Codex · "pending": hooks puestos, sin ningún evento todavía (hay que aprobarlos con /hooks) · "ok" · o el problema
@@ -132,6 +134,17 @@ while (await ReceiveAsync() is { } message)
         case "page.event" when data.Text("topic") == "ready":
             await PublishMonitorAsync(force: true);
             await PublishUsageAsync();
+            if (data.Text("page") == "panel" && goTo.Session is not null)
+            {
+                if (DateTime.UtcNow < goTo.Until) await GoAsync(goTo.Session);
+                goTo = default;
+            }
+            break;
+        case "page.event" when data.Text("topic") == "panel": // del resumen de la bandeja: abrir el panel, quizá en una sesión
+            goTo = (data!["data"].Text("session"), DateTime.UtcNow.AddSeconds(15));
+            await NotifyServerAsync("page.open", new JsonObject { ["page"] = "panel" });
+            // Si ya estaba abierto, no vuelve a mandar «ready»: se le dice ahora.
+            if (goTo.Session is not null) await GoAsync(goTo.Session);
             break;
         case "page.event" when data.Text("topic") == "notify" && data!["data"] is JsonValue value && value.TryGetValue<bool>(out var wanted):
             notifyWhenWaiting = wanted;
@@ -319,6 +332,8 @@ async Task OpenAsync(string id, bool inHerdr)
     });
 }
 
+Task GoAsync(string id) => NotifyServerAsync("page.post", new JsonObject { ["page"] = "panel", ["topic"] = "go", ["data"] = id });
+
 Task WarnAsync(Session s) => notifyWhenWaiting
     ? NotifyServerAsync("notify.show", new JsonObject
     {
@@ -332,10 +347,12 @@ async Task PublishMonitorAsync(bool force = false)
 {
     JsonObject view;
     string text;
+    int waiting;
     lock (gate)
     {
         view = Views.Monitor(sessions, usage, statusLines);
         text = Views.Card(sessions.All.Count, sessions.Count(SessionState.Working), sessions.Count(SessionState.Waiting), spanish);
+        waiting = sessions.Count(SessionState.Waiting);
     }
     view["notify"] = notifyWhenWaiting;
     view["hooksProblem"] = hooksProblem;
@@ -346,6 +363,11 @@ async Task PublishMonitorAsync(bool force = false)
     {
         card = text;
         await NotifyServerAsync("toolbox.setCard", new JsonObject { ["text"] = text });
+    }
+    if (waiting != badge)
+    {
+        badge = waiting;
+        await NotifyServerAsync("tray.setBadge", new JsonObject { ["count"] = Math.Min(waiting, 999) });
     }
     await NotifyServerAsync("page.post", new JsonObject { ["topic"] = "monitor", ["data"] = view });
 }

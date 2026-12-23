@@ -94,7 +94,7 @@ Los permisos desconocidos se ignoran: los traerá una versión más nueva de la 
 | `app.list` | `plugins.manage` | → `{apps:[{name, path, sha256, permissions, approvedAt}]}` |
 | `app.revoke` | `plugins.manage` | `{app}` (ruta o nombre) → `{removed}` |
 | `toolbox.setCard` · `toolbox.clearCard` | `toolbox` | Solo el servicio de un plugin (§12) |
-| `page.post` · `page.open` | `pages` | Solo los plugins: sus páginas HTML (§13) |
+| `page.post` · `page.open` · `tray.setBadge` | `pages` | Solo los plugins: sus páginas HTML (§13) |
 | `plugin.send` | `actions` | `{plugin, topic, data?}` → `{}`: le llega al servicio del plugin como `plugin.message` |
 | `plugin.list` · `plugin.install` · `plugin.link` · `plugin.enable` · `plugin.disable` · `plugin.uninstall` | `plugins.manage` | La gestión de plugins (§12) |
 
@@ -259,7 +259,7 @@ Lo que puede llamar, además de lo de §6:
 |---|---|---|
 | `toolbox.setCard` | `toolbox` | `{text, buttons?:[{id, text}]}` → `{}`. Texto hasta 120 caracteres; hasta 3 botones de 24 |
 | `toolbox.clearCard` | `toolbox` | → `{}` |
-| `page.post` · `page.open` | `pages` | Sus páginas HTML (§13) |
+| `page.post` · `page.open` · `tray.setBadge` | `pages` | Sus páginas HTML (§13) |
 
 Lo que MyMouse le manda (notificaciones):
 
@@ -299,6 +299,7 @@ La [guía](../plugins/README.md) lo explica paso a paso, con los ejemplos [`fech
 Un plugin con el permiso `pages` declara sus páginas en `pages` ([spec §8](../docs/spec-v8-plugins-aiverse.md)). En el PC, las que tienen `pc: true` se abren en una ventana de MyMouse con WebView2:
 - **`panel`** se abre desde la bandeja (si el plugin tiene `tray: true`), desde el botón «Abrir» de su tarjeta y desde la página «Plugins».
 - **`settings`** se abre desde el botón «Ajustes» de la página «Plugins».
+- **`tray`** (v8.3), con `tray: true`, da al plugin un icono propio en la bandeja, con el `icon` de su manifiesto (un `.ico`; sin él, el de MyMouse). Al pulsarlo, la página se abre sin marco junto a la barra de tareas, con 390 px de ancho y el alto de su `<body>` (como mucho, el 85 % de la pantalla), y se cierra al perder el foco o con Esc.
 - Cualquiera, desde su servicio con `page.open`.
 
 Solo se abren con el plugin activado, y se cierran al desactivarlo, actualizarlo o desinstalarlo.
@@ -327,6 +328,7 @@ El tema también está en variables CSS en `<html>`: `--mm-bg`, `--mm-bg-2`, `--
 |---|---|
 | `page.post` | `{page?, topic, data?}` → `{delivered}`: a sus páginas abiertas (todas, o solo `page`). `delivered` es a cuántas llegó; 0 si no hay ninguna |
 | `page.open` | `{page}` → `{}`. `not_found` si no tiene esa página para el PC o el plugin está desactivado |
+| `tray.setBadge` | `{count}` → `{}` (v8.3): el número sobre su icono de la bandeja, de 0 a 999; 0 lo quita. De 10 en adelante sale «+». Se quita solo si el servicio se para |
 
 Un mensaje de la página pesa como mucho 64 KB y su `topic`, como en `plugin.send`, hasta 64 caracteres. Una convención útil, la que sigue «Hola»: la página manda `ready` al cargar y el servicio le contesta con su estado.
 

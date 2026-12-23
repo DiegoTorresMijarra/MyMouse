@@ -35,6 +35,7 @@ internal sealed class HostApp : IDisposable
     private readonly WinForms.NotifyIcon _icon;
     private readonly WinForms.ToolStripMenuItem _pauseItem;
     private readonly WinForms.ContextMenuStrip _menu;
+    private PluginTrayIcons? _pluginIcons;
     private readonly HookingActionExecutor _hookingExecutor;
     private readonly CancellationTokenSource _cts = new();
     private readonly AdbReverseKeeper _adb;
@@ -213,8 +214,10 @@ internal sealed class HostApp : IDisposable
         });
         Plugins.Warning += (plugin, text) => Post(() => Notify(plugin, text, OpenPlugins));
         // Sus páginas HTML en el PC (§8), con WebView2.
-        Plugins.Pages = new PluginPagesHost(_ui, Plugins, _api.Backend.Events, _api.Backend.GetTheme, () => ApiController.Lang,
+        var pages = new PluginPagesHost(_ui, Plugins, _api.Backend.Events, _api.Backend.GetTheme, () => ApiController.Lang,
             (title, text, click) => Post(() => Notify(title, text, click)));
+        Plugins.Pages = pages;
+        _pluginIcons = new PluginTrayIcons(Plugins, pages.ToggleTray, OpenPluginFromTray);
         _api.Plugins = Plugins;
         _api.Backend.Plugins = Plugins;
         _hookingExecutor.Plugins = Plugins;
@@ -542,13 +545,20 @@ internal sealed class HostApp : IDisposable
         {
             var pluginId = id;
             var pluginName = name;
-            var item = new WinForms.ToolStripMenuItem(name, null, (_, _) =>
-            {
-                if (!Plugins.OpenFromTray(pluginId)) Notify(Loc.F("pl_not_running", pluginName), OpenPlugins);
-            })
-            { Tag = "plugin" };
+            var item = new WinForms.ToolStripMenuItem(name, null, (_, _) => OpenPluginFromTray(pluginId, pluginName)) { Tag = "plugin" };
             _menu.Items.Insert(at++, item);
         }
+        // Un icono nuevo también se queda a la vista si el usuario lo eligió. Windows tarda un poco en apuntarlo.
+        if (_pluginIcons?.Update() == true && Layout.AlwaysShowIcon)
+            _ = Task.Delay(TimeSpan.FromSeconds(3)).ContinueWith(_ => Post(() =>
+            {
+                if (!_disposed && Layout.AlwaysShowIcon) ApplyIconPromotion(true);
+            }), TaskScheduler.Default);
+    }
+
+    private void OpenPluginFromTray(string id, string name)
+    {
+        if (!Plugins.OpenFromTray(id)) Notify(Loc.F("pl_not_running", name), OpenPlugins);
     }
 
     /// <summary>Ajustes → Tema… (docs/spec-v4.8-temas.md §3).</summary>
@@ -707,6 +717,7 @@ internal sealed class HostApp : IDisposable
         _widgets.Dispose();
         Media.Dispose();
         Volume.Dispose();
+        _pluginIcons?.Dispose();
         _icon.Visible = false;
         _icon.Dispose();
     }

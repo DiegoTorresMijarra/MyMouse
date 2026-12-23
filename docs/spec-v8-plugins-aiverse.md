@@ -332,6 +332,8 @@ Las páginas no tienen acceso al disco ni a la API completa: solo hablan con su 
 > - **Seguridad:** cada plugin tiene su origen, `https://<id>.plugin.mymouse/`, que MyMouse contesta con los ficheros de su carpeta (nada fuera de ella ni ocultos). Cualquier otra petición se bloquea; además cada fichero lleva la política `default-src 'self'`, que permite los scripts y estilos en línea de la propia página pero no los de fuera, ni marcos, ni formularios. Sin descargas, cámara, micrófono ni objetos del host. Los enlaces a webs se abren en el navegador. Un mensaje de la página pesa como mucho 64 KB.
 > - **WebView2:** sus datos van en `%LOCALAPPDATA%\MyMouse\WebView2` (nunca junto al `.exe`). Si falta el runtime, MyMouse avisa con el enlace de descarga (§14.5).
 
+> **Icono propio en la bandeja, en la v8.3 (23-12-2026)** *(decisión, para el resumen de AiVerse que aprobó Diego en los mocks)*: un plugin con `tray: true` y una página `tray` tiene su icono, que abre esa página junto a la barra de tareas. El dibujo es el `icon` del manifiesto y `tray.setBadge {count}` le pone un número. Su entrada en el menú de MyMouse sigue estando. Va con el permiso `pages`, sin uno nuevo, y las MyMouse anteriores lo ignoran. Seguimiento: tarea COOP-42.
+
 ## 9. Instalar y gestionar
 *(Diego)* Tres caminos, desde la página «Plugins» y desde el CLI:
 - **Desde un `.zip`:** el plugin ya compilado. AiVerse se publica así en las releases *(Diego)*.

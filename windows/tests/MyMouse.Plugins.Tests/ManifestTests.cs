@@ -116,6 +116,8 @@ public class ManifestTests
     [InlineData("\"permissions\":[\"pages\"],\"pages\":{\"panel\":{\"path\":\"../index.html\",\"pc\":true}}", "pages")]
     [InlineData("\"permissions\":[\"pages\"],\"pages\":{\"Panel\":{\"path\":\"ui/index.html\",\"pc\":true}}", "pages")]
     [InlineData("\"permissions\":[\"pages\"]", "pages")]
+    [InlineData("\"icon\":\"../x.ico\"", "icon")]
+    [InlineData("\"icon\":\"ui/x.png\"", "icon")]
     public void Wrong_fields_are_reported(string extra, string field)
     {
         var r = ManifestReader.Parse(Minimal.Replace("\"api\":1", "\"api\":1," + extra));

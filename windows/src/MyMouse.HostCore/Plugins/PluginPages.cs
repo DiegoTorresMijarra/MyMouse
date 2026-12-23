@@ -13,6 +13,9 @@ public sealed record PluginPageRequest(string PluginId, string PluginName, strin
     public string StartUri => Origin + string.Join('/', Path.Split('/').Select(Uri.EscapeDataString));
 }
 
+/// <summary>El icono propio de un plugin en la bandeja: su .ico (null: el de MyMouse), el número que lleva encima (0: ninguno) y el texto de su tarjeta.</summary>
+public sealed record PluginTrayIcon(string Id, string Name, string? IconPath, int Badge, string? Card);
+
 /// <summary>
 /// Las ventanas de las páginas de los plugins (docs/spec-v8-plugins-aiverse.md §8). Lo implementa MyMouse para Windows con WebView2;
 /// sin ellas (<see cref="PluginManager.Pages"/> null), la bandeja manda <c>plugin.open</c> y <c>page.open</c> falla.
@@ -148,6 +151,29 @@ public static class PluginPageContent
         return new PageMessage(topic, data);
     }
 
+    /// <summary>
+    /// Lo que el puente de una página <c>tray</c> le dice a su ventana, no al servicio: cuánto mide su contenido (en px de CSS) o que
+    /// se cierre. Null si el mensaje es otro.
+    /// </summary>
+    public static (double? Height, bool Close)? ParseTray(string? json)
+    {
+        if (json is null || json.Length > 200) return null;
+        try
+        {
+            if (JsonNode.Parse(json) is not JsonObject o || o["topic"] is not null || o["type"] is not JsonValue v || !v.TryGetValue(out string? type)) return null;
+            return type switch
+            {
+                "close" => (null, true),
+                "size" when o["height"] is JsonValue h && h.TryGetValue(out double height) && height is > 0 and < 10000 => (height, false),
+                _ => null,
+            };
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Lo que el servicio manda con <c>page.post</c>, para la página.</summary>
     public static string MessageJson(string topic, JsonNode? data) =>
         new JsonObject { ["type"] = "message", ["topic"] = topic, ["data"] = data?.DeepClone() }.ToJsonString();
@@ -248,6 +274,21 @@ public static class PluginPageContent
 
           applyTheme();
           document.addEventListener('DOMContentLoaded', applyTheme, { once: true });
+
+          // La de la bandeja: su ventana mide lo que su contenido y se cierra con Esc.
+          if (init.page === 'tray') {
+            document.addEventListener('DOMContentLoaded', () => {
+              const body = document.body;
+              new ResizeObserver(() => {
+                const style = getComputedStyle(body);
+                const height = body.getBoundingClientRect().height + parseFloat(style.marginTop) + parseFloat(style.marginBottom);
+                webview.postMessage({ type: 'size', height: Math.ceil(height) });
+              }).observe(body);
+            }, { once: true });
+            document.addEventListener('keydown', (e) => {
+              if (e.key === 'Escape' && !e.defaultPrevented) webview.postMessage({ type: 'close' });
+            });
+          }
         })();
         """;
 }

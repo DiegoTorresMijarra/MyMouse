@@ -849,6 +849,36 @@ public sealed class PluginTests : IDisposable
     }
 
     [Fact]
+    public async Task A_tray_page_gives_the_plugin_its_own_icon_with_a_badge()
+    {
+        var (m, _) = await WithPagesAsync();
+        Assert.Empty(m.TrayIcons); // con tray: true pero sin página tray, solo la entrada del menú
+
+        await m.InstallAsync(Zip(WithPages(Hola).Replace("\"tray\": true,", "\"tray\": true, \"icon\": \"ui/hola.ico\",")
+            .Replace("\"movil\"", "\"tray\": { \"path\": \"ui/index.html\", \"pc\": true }, \"movil\"")), default);
+        await m.EnableAsync("hola", default);
+        var peer = new FakePeer();
+        m.ServiceConnected(Service(), peer);
+        m.SetCard(Service(), new ApiCard("1 te espera", []));
+        m.SetBadge(Service(), 1);
+        Assert.Equal(new PluginTrayIcon("hola", "Hola", Path.Combine(_paths.Folder("hola"), "ui/hola.ico"), 1, "1 te espera"), Assert.Single(m.TrayIcons));
+
+        m.ServiceDisconnected(Service(), peer);
+        Assert.Equal((0, null), (m.TrayIcons[0].Badge, m.TrayIcons[0].Card)); // sin servicio, el número ya no vale
+        await m.DisableAsync("hola", default);
+        Assert.Empty(m.TrayIcons);
+    }
+
+    [Fact]
+    public void The_tray_page_talks_to_its_window()
+    {
+        Assert.Equal((512.0, false), PluginPageContent.ParseTray("""{"type":"size","height":512}"""));
+        Assert.Equal((null, true), PluginPageContent.ParseTray("""{"type":"close"}"""));
+        foreach (var other in new[] { """{"topic":"ready","data":null}""", """{"type":"size","height":-1}""", "[]", "{", null })
+            Assert.Null(PluginPageContent.ParseTray(other));
+    }
+
+    [Fact]
     public async Task Pages_open_only_for_the_pc_and_while_enabled()
     {
         var (m, pages) = await WithPagesAsync();

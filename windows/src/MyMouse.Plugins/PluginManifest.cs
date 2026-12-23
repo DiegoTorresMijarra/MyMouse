@@ -56,7 +56,8 @@ public sealed record PluginManifest(
     bool Tray,
     IReadOnlyList<ManifestAction> Actions,
     IReadOnlyList<ManifestEvent> Events,
-    IReadOnlyList<ManifestPage> Pages)
+    IReadOnlyList<ManifestPage> Pages,
+    string? Icon = null)
 {
     public bool Has(string permission) => Permissions.Contains(permission, StringComparer.Ordinal);
 
@@ -255,6 +256,14 @@ public static partial class ManifestReader
         if ((pages.Count > 0) != permissions.Contains(ApiPermissions.Pages))
             Fail("pages", "pages y el permiso pages van juntos");
 
+        string? icon = null;
+        if (root["icon"] is not null)
+        {
+            icon = Str(root, "icon");
+            if (!IsInsideFolder(icon) || !icon!.EndsWith(".ico", StringComparison.OrdinalIgnoreCase))
+                Fail("icon", "icon: un .ico dentro de la carpeta del plugin");
+        }
+
         if (tray && service is null && pages.All(p => p.Name != "panel" || !p.Pc))
             Fail("tray", "tray: hace falta un service o una página panel para el PC");
 
@@ -262,7 +271,7 @@ public static partial class ManifestReader
             Fail("api_unknown", $"api: esta MyMouse no conoce la versión {api}");
 
         if (errors.Count > 0) return new(null, errors);
-        return new(new PluginManifest(id!, name!, version!, api, minMyMouse, author!, platforms, permissions, service, tray, actions, events, pages), errors);
+        return new(new PluginManifest(id!, name!, version!, api, minMyMouse, author!, platforms, permissions, service, tray, actions, events, pages, icon), errors);
     }
 
     /// <summary>
