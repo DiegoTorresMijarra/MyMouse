@@ -123,17 +123,24 @@ internal sealed class StrokeCanvas : FrameworkElement
 /// <summary>
 /// La tarjeta del gesto en vivo (docs/spec-v4-toolbox.md §3): 260 × 300, siempre encima, sin foco y transparente para el ratón
 /// (salvo el botón Asignar, cuando lo hay). Sube desde la esquina de la bandeja al activarse el modo gestos y baja al terminar.
+/// Los avisos de cambio de modo («⌨ Teclado», «🖱 Mouse») no llevan lienzo: la tarjeta mide solo lo que su texto.
 /// </summary>
 internal sealed class LiveGestureWindow : FloatingWindow
 {
     private const double CardWidth = 260;
     private const double CardHeight = 300;
+    private const double ResultHeight = 104;
+    private static readonly Thickness ResultMargin = new(16, 6, 16, 12);
+    private static readonly Thickness ChipPadding = new(10, 3, 10, 4);
 
     private readonly LiveStrokeModel _model;
     private readonly Func<double> _liftDip;
     private readonly Action<string> _assign;
     private readonly StrokeCanvas _canvas;
     private readonly Border _countdown;
+    private readonly StackPanel _result;
+    private readonly RowDefinition _resultRow = new() { Height = new GridLength(ResultHeight) };
+    private bool _compact;
     private readonly TextBlock _headline;
     private readonly Border _chip;
     private readonly TextBlock _detail;
@@ -164,7 +171,7 @@ internal sealed class LiveGestureWindow : FloatingWindow
         _headline.TextTrimming = TextTrimming.None;
         _headline.FontFamily = Theme.DisplayFont;
         // El resultado va en un chip de color (el color del resultado al 22 % de opacidad).
-        _chip = new Border { CornerRadius = new CornerRadius(Theme.RowRadius), Padding = new Thickness(10, 3, 10, 4), HorizontalAlignment = HorizontalAlignment.Left, Child = _headline };
+        _chip = new Border { CornerRadius = new CornerRadius(Theme.RowRadius), Padding = ChipPadding, HorizontalAlignment = HorizontalAlignment.Left, Child = _headline };
         _detail = Theme.Label("", 12, Theme.Dim);
         _detail.TextWrapping = TextWrapping.Wrap;
         _detail.Margin = new Thickness(2, 6, 0, 0);
@@ -178,22 +185,22 @@ internal sealed class LiveGestureWindow : FloatingWindow
             _model.Hide();
         };
 
-        var result = new StackPanel { Margin = new Thickness(16, 6, 16, 12), VerticalAlignment = VerticalAlignment.Top };
-        result.Children.Add(_chip);
-        result.Children.Add(_detail);
-        result.Children.Add(_assignButton);
+        _result = new StackPanel { Margin = ResultMargin, VerticalAlignment = VerticalAlignment.Top };
+        _result.Children.Add(_chip);
+        _result.Children.Add(_detail);
+        _result.Children.Add(_assignButton);
 
         var grid = new Grid();
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(104) });
+        grid.RowDefinitions.Add(_resultRow);
         _countdown.Margin = new Thickness(14, 12, 14, 0);
         Grid.SetRow(_countdown, 0);
         Grid.SetRow(_canvas, 1);
-        Grid.SetRow(result, 2);
+        Grid.SetRow(_result, 2);
         grid.Children.Add(_countdown);
         grid.Children.Add(_canvas);
-        grid.Children.Add(result);
+        grid.Children.Add(_result);
         CardContent = grid;
 
         _timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) };
@@ -213,6 +220,9 @@ internal sealed class LiveGestureWindow : FloatingWindow
     {
         if (_model.Visible)
         {
+            // Antes de colocarla: el tamaño depende de lo que enseña.
+            var resized = SetCompact(_model.Phase == LivePhase.Finished && _model.Result.Kind == LiveResultKind.Notice);
+            Update();
             if (!IsVisible)
             {
                 CancelPendingHide();
@@ -229,7 +239,10 @@ internal sealed class LiveGestureWindow : FloatingWindow
                 AnimateIn();
                 _timer.Start();
             }
-            Update();
+            else if (resized || _compact) // dos avisos seguidos pueden tener distinto alto
+            {
+                Place(_liftDip());
+            }
         }
         else if (IsVisible && !_closing)
         {
@@ -240,6 +253,19 @@ internal sealed class LiveGestureWindow : FloatingWindow
     }
 
     private bool _closing;
+
+    /// <summary>Sin lienzo ni cuenta atrás, y con el alto del texto (los avisos de modo). Devuelve si ha cambiado.</summary>
+    private bool SetCompact(bool compact)
+    {
+        if (_compact == compact) return false;
+        _compact = compact;
+        _canvas.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        _resultRow.Height = compact ? GridLength.Auto : new GridLength(ResultHeight);
+        _result.Margin = compact ? new Thickness(16, 12, 16, 14) : ResultMargin;
+        _chip.Padding = compact ? new Thickness(2, 0, 0, 0) : ChipPadding;
+        Card.Height = compact ? double.NaN : CardHeight;
+        return true;
+    }
 
     private void OnTick(object? sender, EventArgs e)
     {
@@ -254,7 +280,7 @@ internal sealed class LiveGestureWindow : FloatingWindow
         var clickable = _model.CanAssign;
         NativeUi.SetExStyle(Handle, NativeUi.WS_EX_TRANSPARENT, !clickable);
         _assignButton.Visibility = clickable ? Visibility.Visible : Visibility.Collapsed;
-        _countdown.Visibility = _model.Phase == LivePhase.Waiting ? Visibility.Visible : Visibility.Hidden;
+        _countdown.Visibility = _model.Phase == LivePhase.Waiting ? Visibility.Visible : _compact ? Visibility.Collapsed : Visibility.Hidden;
 
         var r = _model.Result;
         (string head, string detail, Brush color) = _model.Phase switch
