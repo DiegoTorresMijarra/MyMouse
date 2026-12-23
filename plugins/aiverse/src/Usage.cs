@@ -91,6 +91,20 @@ public sealed class Usage
 
     public bool IsCodex(string session) => _messages.ContainsKey(CodexPrefix + session);
 
+    /// <summary>La transcripción de cada sesión. Puede que ya no esté: Claude Code borra las viejas.</summary>
+    public Dictionary<string, (string File, bool Codex)> Files()
+    {
+        // La de Claude Code se llama como la sesión; la de Codex dice dentro de cuál es.
+        var files = _codexFiles.ToDictionary(p => p.Key, p => p.Value.Session);
+        Dictionary<string, (string File, bool Codex)> found = [];
+        foreach (var file in _offsets.Keys)
+        {
+            var codex = files.TryGetValue(file, out var session);
+            found[session ?? Path.GetFileNameWithoutExtension(file)] = (file, codex);
+        }
+        return found;
+    }
+
     private const string CodexPrefix = "codex:";
 
     // Devuelve si dice algo nuevo de la sesión.

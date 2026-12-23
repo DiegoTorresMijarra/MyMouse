@@ -129,6 +129,7 @@ public static class Views
             .Take(100)
             .Select(s => (JsonNode)new JsonObject
             {
+                ["id"] = s.Session,
                 ["day"] = Date(s.Day),
                 ["first"] = s.Info?.First.ToUnixTimeMilliseconds(),
                 ["active"] = (long?)s.Info?.Active.TotalSeconds,

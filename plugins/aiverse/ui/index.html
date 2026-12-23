@@ -111,12 +111,16 @@
 
   .search { display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 14px; border-radius: 12px; background: var(--deep); border: 1px solid var(--soft); color: var(--mist); }
   .search:focus-within { border-color: var(--glacier); }
-  .search input { width: 210px; border: 0; outline: 0; background: transparent; color: var(--frost); } .search input::placeholder { color: var(--mist); }
+  .search input { width: 260px; border: 0; outline: 0; background: transparent; color: var(--frost); } .search input::placeholder { color: var(--mist); }
   .table { overflow-x: auto; border: 1px solid var(--soft); border-radius: 14px; background: var(--deep); }
-  table { width: 100%; min-width: 760px; border-collapse: separate; border-spacing: 0; }
+  table { width: 100%; min-width: 1040px; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
   th { text-align: left; font-size: 13px; font-weight: 500; color: var(--mist); background: #0d1b2e; border-bottom: 1px solid var(--line); }
-  th, td { padding: 13px 18px; white-space: nowrap; } td { border-bottom: 1px solid var(--soft); max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+  th, td { padding: 11px 14px; white-space: nowrap; } td { border-bottom: 1px solid var(--soft); overflow: hidden; text-overflow: ellipsis; }
   tr:last-child td { border-bottom: 0; } .num { text-align: right; } td.num { font: 14px "JetBrains Mono", Consolas, monospace; }
+
+  .open { min-height: 34px; padding: 0 11px; border-radius: 9px; font-size: 13px; color: var(--ice); background: var(--on); }
+  .open:hover:not(:disabled) { background: #1a4262; } .open:disabled { opacity: .45; cursor: default; }
+  .notice.good { background: #0f2a26; border-color: #5ee6a866; }
 
   .heat { flex: 1 1 440px; max-width: 520px; display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, auto); grid-auto-columns: 1fr; gap: 5px; }
   .heat i { aspect-ratio: 1; border-radius: 5px; background: #14263f; } .heat .l1 { background: #1b4a6b; } .heat .l2 { background: #2d7fb0; } .heat .l3 { background: var(--glacier); }
@@ -165,8 +169,11 @@ const texts = {
         fiveHour: '5 horas', sevenDay: '7 días', hours: 'horas', days: 'días', resets: s => 'Se renueva en ' + s,
         quotaNone: 'La cuota llega con la línea de estado de Claude Code, tras la primera respuesta (planes Pro, Max y Ultra).',
         perDay: 'Tokens por día', last30: n => 'Últimos 30 días · ' + n, projects: 'Por proyecto', models: 'Por modelo', others: 'Otros', empty: 'Aún no hay consumo.',
-        lastSessions: 'Últimas 100 sesiones', search: 'Buscar proyecto o modelo', nothing: 'Nada coincide con la búsqueda.',
-        start: 'Inicio', project: 'Proyecto', duration: 'Tiempo activo', durationHint: 'Sin contar las pausas de más de 15 minutos', tokens: 'Tokens',
+        lastSessions: 'Últimas 100 sesiones', search: 'Buscar proyecto, modelo o mensaje', nothing: 'Nada coincide con la búsqueda.',
+        start: 'Inicio', project: 'Proyecto', talk: 'Primer y último mensaje', you: 'Tú:', it: 'Agente:', erased: 'La transcripción ya no está guardada', noMessages: 'Sin mensajes', open: 'Abrir', isOpen: 'Ya abierta · ver',
+        openIn: x => 'Abrir en ' + x, openedIn: x => 'Sesión abierta en ' + x + '.', herdrFirst: 'Abre herdr primero', whyGone: 'Sin su transcripción, el agente no puede retomarla', whyFolder: 'Su carpeta ya no existe',
+        problems: { live: 'Esa sesión ya está abierta.', gone: 'No se puede abrir: su transcripción ya no está guardada.', folder: 'No se puede abrir: su carpeta ya no existe.', herdr: 'herdr no ha contestado. Comprueba que está abierto.', failed: 'No se pudo abrir. El motivo está en el registro del plugin.' },
+        duration: 'Activo', durationHint: 'Sin contar las pausas de más de 15 minutos', tokens: 'Tokens',
         since: d => 'Desde el ' + d, activity: 'Tu actividad', weeks: 'Últimas 18 semanas', nSessionsLabel: 'sesiones', activeDays: 'días activos', bestStreak: 'mejor racha',
         nDays: n => n + (n === 1 ? ' día' : ' días'), peakHour: 'hora punta', topProject: 'Proyecto principal', topModel: 'Modelo que más escribe',
         agents: 'Agentes conectados', quota: 'Plan', settings: 'Ajustes', notInstalled: 'No está instalado', approve: 'Falta aprobarlo con /hooks', failed: 'Con problemas',
@@ -191,8 +198,11 @@ const texts = {
         fiveHour: '5 hours', sevenDay: '7 days', hours: 'hours', days: 'days', resets: s => 'Resets in ' + s,
         quotaNone: 'The quota comes from the Claude Code status line, after the first response (Pro, Max and Ultra plans).',
         perDay: 'Tokens per day', last30: n => 'Last 30 days · ' + n, projects: 'By project', models: 'By model', others: 'Others', empty: 'No usage yet.',
-        lastSessions: 'Last 100 sessions', search: 'Search project or model', nothing: 'Nothing matches the search.',
-        start: 'Start', project: 'Project', duration: 'Active time', durationHint: 'Without pauses longer than 15 minutes', tokens: 'Tokens',
+        lastSessions: 'Last 100 sessions', search: 'Search project, model or message', nothing: 'Nothing matches the search.',
+        start: 'Start', project: 'Project', talk: 'First and last message', you: 'You:', it: 'Agent:', erased: 'The transcript is no longer stored', noMessages: 'No messages', open: 'Open', isOpen: 'Already open · see',
+        openIn: x => 'Open in ' + x, openedIn: x => 'Session opened in ' + x + '.', herdrFirst: 'Open herdr first', whyGone: 'Without its transcript, the agent cannot resume it', whyFolder: 'Its folder no longer exists',
+        problems: { live: 'That session is already open.', gone: 'It cannot be opened: its transcript is no longer stored.', folder: 'It cannot be opened: its folder no longer exists.', herdr: 'herdr did not answer. Check that it is running.', failed: 'It could not be opened. The reason is in the plugin log.' },
+        duration: 'Active', durationHint: 'Without pauses longer than 15 minutes', tokens: 'Tokens',
         since: d => 'Since ' + d, activity: 'Your activity', weeks: 'Last 18 weeks', nSessionsLabel: 'sessions', activeDays: 'active days', bestStreak: 'best streak',
         nDays: n => n + (n === 1 ? ' day' : ' days'), peakHour: 'peak hour', topProject: 'Main project', topModel: 'Model that writes most',
         agents: 'Connected agents', quota: 'Plan', settings: 'Settings', notInstalled: 'Not installed', approve: 'Approve it with /hooks', failed: 'Has problems',
@@ -204,6 +214,7 @@ const lang = () => texts[window.mymouse?.lang] ? window.mymouse.lang : 'es';
 const t = key => texts[lang()][key];
 let tab = 'monitor', monitor = null, usage = null;
 let open = null, project = null, period = 'week', query = '', filter = 'all', closed = false;
+let opening = null, opened = null; // la sesión del Historial que se está abriendo y cómo fue la última
 
 // Todo lo que viene de fuera (nombres, proyectos, comandos) se pone como texto, nunca como HTML.
 function el(tag, props, ...children) {
@@ -438,19 +449,37 @@ const share = (part, all) => { const p = 100 * part / Math.max(1, all); return p
 // --- Historial ---
 function historyView() {
   const words = query.trim().toLowerCase();
-  const rows = usage.history.filter(s => (filter === 'all' || s.agent === filter) && (!words || [s.project, ...s.models, ...s.models.map(modelName)].some(x => x.toLowerCase().includes(words))));
+  const rows = usage.history.filter(s => (filter === 'all' || s.agent === filter) && (!words || [s.project, ...s.models, ...s.models.map(modelName), s.firstMessage?.text || '', s.lastMessage?.text || ''].some(x => x.toLowerCase().includes(words))));
   const input = el('input', { type: 'search', value: query, placeholder: t('search'), 'aria-label': t('search'), 'data-key': 'search', oninput: e => { query = e.target.value; render(); } });
   const header = head([el('h1', {}, t('history')), el('span', { className: 'dim' }, t('lastSessions'))],
     [el('label', { className: 'search' }, icon('search', 18), input), segments('filter', [['all', t('all')], ['claude', 'Claude Code'], ['codex', 'Codex']], filter, v => { filter = v; })]);
   if (!rows.length) return [header, el('p', { className: 'dim' }, t(usage.history.length ? 'nothing' : 'empty'))];
-  const cell = (tag, i, props, ...content) => el(tag, { className: i > 3 ? 'num' : '', ...props }, ...content);
-  return [header, el('div', { className: 'table', 'data-scroll': 'table' }, el('table', {},
-    el('thead', {}, el('tr', {}, ['start', 'project', 'agent', 'model', 'duration', 'tokens'].map((k, i) => cell('th', i, { scope: 'col', title: k === 'duration' ? t('durationHint') : null }, t(k))))),
+  const live = new Set((monitor?.sessions || []).map(s => s.id));
+  const said = m => el('span', { className: 'cut' + (m.user ? '' : ' dim'), title: m.text }, el('span', { className: 'dim' }, t(m.user ? 'you' : 'it') + ' '), m.text);
+  const talk = s => {
+    if (!s.firstMessage && !s.lastMessage) return el('span', { className: 'dim' }, t(s.canOpen === undefined ? 'erased' : 'noMessages'));
+    const same = s.firstMessage && s.lastMessage && s.firstMessage.user === s.lastMessage.user && s.firstMessage.text === s.lastMessage.text;
+    return el('div', { className: 'col' }, s.firstMessage ? said(s.firstMessage) : null, s.lastMessage && !same ? said(s.lastMessage) : null);
+  };
+  const button = (s, where, text, off) => el('button', { type: 'button', className: 'open', 'data-key': where + s.id, disabled: !!off || opening === s.id, title: off || t('openIn')(text),
+    'aria-label': t('openIn')(text) + ': ' + s.project, onclick: () => { opening = s.id; opened = null; window.mymouse?.send('open', { id: s.id, where }); render(); } }, text);
+  const actions = s => {
+    if (live.has(s.id)) return el('button', { type: 'button', className: 'open', 'data-key': 'see' + s.id, onclick: () => go('monitor', s.id) }, t('isOpen'));
+    if (!s.canOpen) return el('span', { className: 'dim', title: t(s.canOpen === undefined ? 'whyGone' : 'whyFolder') }, '—');
+    return el('div', { className: 'row' }, button(s, 'powershell', 'PowerShell'),
+      monitor?.herdr ? button(s, 'herdr', 'herdr', monitor.herdr === 'stopped' ? t('herdrFirst') : null) : null);
+  };
+  const columns = [['start', 13], ['project', 15], ['talk', 0], ['agent', 14], ['duration', 9, 1], ['tokens', 7, 1], ['open', 17]];
+  const cell = (tag, i, props, ...content) => el(tag, { className: columns[i][2] ? 'num' : '', ...props }, ...content);
+  return [header, opened ? el('p', { className: 'notice' + (opened.problem ? '' : ' good'), role: 'status' }, opened.problem ? t('problems')[opened.problem] || t('problems').failed : t('openedIn')(opened.where === 'herdr' ? 'herdr' : 'PowerShell')) : null,
+    el('div', { className: 'table', 'data-scroll': 'table' }, el('table', {},
+    el('thead', {}, el('tr', {}, columns.map(([k, width], i) => cell('th', i, { scope: 'col', style: width ? { width: width + '%' } : {}, title: k === 'duration' ? t('durationHint') : null }, t(k))))),
     el('tbody', {}, rows.map(s => el('tr', {},
       cell('td', 0, {}, dayName(s.first ? isoDay(new Date(s.first)) : s.day), s.first ? el('span', { className: 'dim', style: { 'margin-left': '8px' } }, clock(s.first)) : null),
       cell('td', 1, { title: s.project }, el('span', { className: 'row' }, planet(s.project, 20), el('span', { className: 'cut' }, s.project))),
-      cell('td', 2, {}, agentName(s.agent)), cell('td', 3, { title: s.models.join(', ') }, s.models.map(modelName).join(', ')),
-      cell('td', 4, {}, s.active == null ? '—' : span(s.active)), cell('td', 5, {}, short(s.total)))))))];
+      cell('td', 2, {}, talk(s)),
+      cell('td', 3, { title: s.models.join(', ') }, el('div', { className: 'col' }, agentName(s.agent), el('span', { className: 'dim cut' }, s.models.map(modelName).join(', ')))),
+      cell('td', 4, {}, s.active == null ? '—' : span(s.active)), cell('td', 5, {}, short(s.total)), cell('td', 6, {}, actions(s)))))))];
 }
 
 // --- Perfil ---
@@ -483,6 +512,7 @@ function profileView() {
 function go(name, session = null) {
   open = session;
   closed = false;
+  opened = null;
   tab = name;
   render();
   scrollTo(0, 0);
@@ -524,6 +554,7 @@ function receive(topic, set) {
 if (window.mymouse) {
   receive('monitor', data => { monitor = data; });
   receive('usage', data => { usage = data; });
+  window.mymouse.on('opened', data => { opening = null; opened = data; render(); });
   window.mymouse.addEventListener('langchange', render);
   window.mymouse.send('ready');
 }

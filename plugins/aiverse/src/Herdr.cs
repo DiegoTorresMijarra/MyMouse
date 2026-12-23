@@ -13,14 +13,14 @@ public sealed record HerdrAgent(string PaneId, string? Kind, string Agent, strin
 /// </summary>
 public static class Herdr
 {
-    /// <summary>El <c>herdr.exe</c> del PATH, o <c>null</c> si no está instalado.</summary>
-    public static string? Find()
+    /// <summary>El <c>herdr.exe</c> del PATH (u otro programa), o <c>null</c> si no está instalado.</summary>
+    public static string? Find(string name = "herdr")
     {
         foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
         {
             try
             {
-                var exe = Path.Combine(dir.Trim('"'), OperatingSystem.IsWindows() ? "herdr.exe" : "herdr");
+                var exe = Path.Combine(dir.Trim('"'), OperatingSystem.IsWindows() ? name + ".exe" : name);
                 if (File.Exists(exe)) return exe;
             }
             catch (ArgumentException)
@@ -35,11 +35,14 @@ public static class Herdr
     /// Lanza <c>herdr api snapshot</c> y devuelve lo que contesta: la foto de la sesión, o <c>null</c> si su servidor no está en marcha
     /// o no contesta a tiempo.
     /// </summary>
-    public static async Task<JsonObject?> SnapshotAsync(string exe, CancellationToken cancel)
+    public static async Task<JsonObject?> SnapshotAsync(string exe, CancellationToken cancel) =>
+        await RunAsync(exe, ["api", "snapshot"], cancel) is { Output: var output } ? Snapshot(Json.Object(output)) : null;
+
+    /// <summary>Lanza el CLI de herdr y devuelve lo que escribe y si fue bien, o <c>null</c> si no contesta en 5 s.</summary>
+    public static async Task<(string Output, bool Ok)?> RunAsync(string exe, string[] arguments, CancellationToken cancel)
     {
         var start = new ProcessStartInfo(exe) { RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
-        start.ArgumentList.Add("api");
-        start.ArgumentList.Add("snapshot");
+        foreach (var a in arguments) start.ArgumentList.Add(a);
         using var process = Process.Start(start);
         if (process is null) return null;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
@@ -49,7 +52,7 @@ public static class Herdr
             var reading = process.StandardOutput.ReadToEndAsync(timeout.Token);
             _ = process.StandardError.ReadToEndAsync(timeout.Token);
             await process.WaitForExitAsync(timeout.Token);
-            return Snapshot(Json.Object(await reading));
+            return (await reading, process.ExitCode == 0);
         }
         catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
         {

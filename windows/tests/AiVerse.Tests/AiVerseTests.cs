@@ -257,6 +257,73 @@ public sealed class AiVerseTests : IDisposable
         Assert.Equal(1, (int)view["profile"]!["sessions"]!);
     }
 
+    [Fact]
+    public void The_history_carries_the_first_and_last_message_and_whether_it_opens()
+    {
+        string Say(string type, JsonNode content, string more = "") =>
+            $$"""{"type":"{{type}}","sessionId":"s1","cwd":{{System.Text.Json.JsonSerializer.Serialize(_dir)}},"message":{"content":{{content.ToJsonString()}}}{{more}}}""" + "\n";
+        JsonArray Text(string text) => [new JsonObject { ["type"] = "text", ["text"] = text }];
+        var file = Path.Combine(_dir, "s1.jsonl");
+        File.WriteAllText(file, Say("user", "algo interno", ",\"isMeta\":true") + Say("user", "<command-name>/clear</command-name>")
+            + Say("user", Text("Arregla\n el   login")) + Line("m1", 5)
+            + Say("assistant", Text(new string('x', 200_000))) + Say("assistant", Text("Hecho: ya entra"))
+            + Say("user", new JsonArray(new JsonObject { ["type"] = "tool_result", ["content"] = new string('y', 200_000) }))
+            + Say("assistant", Text("de un subagente"), ",\"isSidechain\":true") + "{a medias");
+        var usage = new Usage(t => t);
+        usage.Scan(_dir);
+        var transcripts = new Transcripts();
+        JsonNode History()
+        {
+            var view = Views.Consumption(usage, new DateOnly(2026, 12, 16));
+            transcripts.Complete(view, usage.Files());
+            return Assert.Single(view["history"]!.AsArray())!;
+        }
+        var item = History();
+        Assert.Equal(("Arregla el login", true), ((string?)item["firstMessage"]!["text"], (bool)item["firstMessage"]!["user"]!));
+        Assert.Equal(("Hecho: ya entra", false), ((string?)item["lastMessage"]!["text"], (bool)item["lastMessage"]!["user"]!));
+        Assert.True((bool)item["canOpen"]!);
+
+        File.AppendAllText(file, "\n" + Say("user", "gracias"));
+        Assert.Equal("gracias", (string?)History()["lastMessage"]!["text"]);
+        File.Delete(file); // Claude Code borra las viejas: se queda en el historial, pero ya no se abre
+        Assert.Null(History()["canOpen"]);
+    }
+
+    [Fact]
+    public void Codex_messages_come_from_its_events()
+    {
+        var file = Path.Combine(_dir, "rollout-x-c1.jsonl");
+        File.WriteAllText(file, CodexLine("session_meta", new JsonObject { ["id"] = "c1", ["cwd"] = _dir })
+            + CodexLine("event_msg", new JsonObject { ["type"] = "user_message", ["message"] = "hola" })
+            + CodexLine("event_msg", new JsonObject { ["type"] = "agent_message", ["message"] = "qué tal" }));
+        var usage = new Usage(t => t);
+        usage.Scan(_dir, codex: true);
+        Assert.Equal((file, true), usage.Files()["c1"]);
+        Assert.Equal(new SessionText(_dir, new SessionMessage(true, "hola"), new SessionMessage(false, "qué tal")), new Transcripts().Read(file, codex: true));
+    }
+
+    [Fact]
+    public async Task A_session_opens_in_PowerShell_or_in_a_herdr_workspace()
+    {
+        Assert.Equal("claude --resume 0f3a-9c", Opener.Command("0f3a-9c", codex: false));
+        Assert.Equal("codex resume c1", Opener.Command("c1", codex: true));
+        foreach (var bad in new[] { "", "a b", "a;calc", "--x", "$(x)", "a\"b" }) Assert.Null(Opener.Command(bad, codex: false));
+
+        var window = Opener.PowerShell("claude --resume s1", _dir);
+        Assert.Equal((_dir, true), (window.WorkingDirectory, window.UseShellExecute));
+        Assert.Equal(["-NoLogo", "-NoExit", "-Command", "claude --resume s1"], window.ArgumentList);
+
+        List<string> calls = [];
+        Task<string?> Run(string[] a)
+        {
+            calls.Add(string.Join(' ', a));
+            return Task.FromResult<string?>(a[0] == "workspace" ? """{"id":"1","result":{"workspace":{"workspace_id":"w2"},"root_pane":{"pane_id":"w2:p1"}}}""" : "");
+        }
+        Assert.True(await Opener.InHerdrAsync(Run, "claude --resume s1", "/x", "demo"));
+        Assert.Equal(["workspace create --cwd /x --focus --label demo", "pane run w2:p1 claude --resume s1"], calls);
+        Assert.False(await Opener.InHerdrAsync(_ => Task.FromResult<string?>(null), "claude --resume s1", "/x", "demo")); // parado
+    }
+
     private static string? Command(JsonObject root) => (string?)root["statusLine"]?["command"];
 
     [Fact]

@@ -43,6 +43,7 @@ string? herdrState = null; // null: no instalado · "off" · "stopped" · "on"
 var gate = new object(); // protege sessions y usage
 var sessions = new Sessions();
 var usage = new Usage();
+var transcripts = new Transcripts();
 var sending = new SemaphoreSlim(1, 1);
 var stop = new CancellationTokenSource();
 var herdrNow = new SemaphoreSlim(0); // al cambiar la casilla de herdr, se lee enseguida
@@ -86,6 +87,10 @@ if (Directory.Exists(codex) && cli is not null)
         ?? (Flag("codexSeen", false) ? "ok" : "pending");
     if (codexState is not ("ok" or "pending")) Console.WriteLine($"No se pusieron los hooks de Codex: {codexState}");
 }
+
+// Lo que se abre desde el Historial hereda el entorno: que no se lleve el token de MyMouse.
+foreach (var name in Environment.GetEnvironmentVariables().Keys.Cast<string>().Where(n => n.StartsWith("MYMOUSE_", StringComparison.OrdinalIgnoreCase)).ToList())
+    Environment.SetEnvironmentVariable(name, null);
 
 lock (gate) usage.Load(usageFile);
 var watching = Task.Run(WatchSessionsAsync);
@@ -139,6 +144,9 @@ while (await ReceiveAsync() is { } message)
             config["herdr"] = wanted;
             Json.WriteFile(configFile, config);
             herdrNow.Release();
+            break;
+        case "page.event" when data.Text("topic") == "open" && data!["data"].Text("id") is { } session:
+            _ = OpenAsync(session, data["data"].Text("where") == "herdr");
             break;
         case "lang.changed":
             spanish = (data.Text("lang") ?? "es").StartsWith("es", StringComparison.Ordinal);
@@ -272,6 +280,45 @@ async Task CountUsageAsync()
     }
 }
 
+// Vuelve a abrir una sesión del Historial y le dice a la página cómo fue. La página solo manda el id: la carpeta y el agente salen de la
+// transcripción.
+async Task OpenAsync(string id, bool inHerdr)
+{
+    string? problem = null;
+    try
+    {
+        (string File, bool Codex) where;
+        bool known, live;
+        lock (gate)
+        {
+            known = usage.Files().TryGetValue(id, out where);
+            live = sessions.All.Any(s => s.Id == id);
+        }
+        var cwd = known ? transcripts.Read(where.File, where.Codex)?.Cwd : null;
+        if (live) problem = "live";
+        else if (cwd is null || Opener.Command(id, where.Codex) is not { } command) problem = "gone";
+        else if (!Directory.Exists(cwd)) problem = "folder";
+        else if (!inHerdr) System.Diagnostics.Process.Start(Opener.PowerShell(command, cwd))?.Dispose();
+        else if (Herdr.Find() is not { } exe || !await Opener.InHerdrAsync(
+            async a => await Herdr.RunAsync(exe, a, stop.Token) is { Ok: true, Output: var output } ? output : null,
+            command, cwd, Usage.ProjectName(cwd))) problem = "herdr";
+    }
+    catch (OperationCanceledException)
+    {
+        return;
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"No se abrió la sesión: {ex.Message}");
+        problem = "failed";
+    }
+    await NotifyServerAsync("page.post", new JsonObject
+    {
+        ["topic"] = "opened",
+        ["data"] = new JsonObject { ["id"] = id, ["where"] = inHerdr ? "herdr" : "powershell", ["problem"] = problem },
+    });
+}
+
 Task WarnAsync(Session s) => notifyWhenWaiting
     ? NotifyServerAsync("notify.show", new JsonObject
     {
@@ -306,7 +353,13 @@ async Task PublishMonitorAsync(bool force = false)
 Task PublishUsageAsync()
 {
     JsonObject view;
-    lock (gate) view = Views.Consumption(usage, DateOnly.FromDateTime(DateTime.Now));
+    Dictionary<string, (string File, bool Codex)> files;
+    lock (gate)
+    {
+        view = Views.Consumption(usage, DateOnly.FromDateTime(DateTime.Now));
+        files = usage.Files();
+    }
+    transcripts.Complete(view, files); // lee ficheros: fuera del candado
     return NotifyServerAsync("page.post", new JsonObject { ["topic"] = "usage", ["data"] = view });
 }
 

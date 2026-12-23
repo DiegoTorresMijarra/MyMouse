@@ -2,13 +2,13 @@
 
 > Seguimiento: Notion (TheCoop), proyecto MyMouse, tarea COOP-29. Spec: [v8 §12](../../docs/spec-v8-plugins-aiverse.md).
 
-Plugin de MyMouse para ver las sesiones de tus agentes de código: cuáles trabajan, cuáles te esperan y cuánto consumen. Hoy lee **Claude Code**, **Codex CLI** (sin probar todavía con un Codex real) y, si usas [herdr](https://herdr.dev), los agentes de sus paneles. Solo ve: no responde a las sesiones ni cambia nada en ellas.
+Plugin de MyMouse para ver las sesiones de tus agentes de código: cuáles trabajan, cuáles te esperan y cuánto consumen. Hoy lee **Claude Code**, **Codex CLI** (sin probar todavía con un Codex real) y, si usas [herdr](https://herdr.dev), los agentes de sus paneles. No responde a las sesiones ni cambia nada en ellas; si se lo pides, vuelve a abrir una del Historial.
 
 - **Tarjeta** en la caja de herramientas: «N trabajando · M te esperan».
 - **Página** (desde la bandeja o el botón «Abrir»), con el diseño y los colores propios de AiVerse:
   - **Monitor:** el árbol de proyectos, sesiones y subagentes, con el contexto de cada sesión. En una ventana estrecha, tarjetas.
   - **Detalle de sesión** (al pulsar una): contexto, tokens, rama, subagentes y las últimas 30 cosas que ha hecho.
-  - **Totales** por periodo, **Historial** con buscador, y **Perfil** con tu actividad, los agentes conectados y los ajustes.
+  - **Totales** por periodo, **Historial** con buscador, el primer y el último mensaje de cada sesión y botones para **volver a abrirla**, y **Perfil** con tu actividad, los agentes conectados y los ajustes.
 - **Aviso** opcional cuando una sesión pide permiso o te pregunta (se activa en Perfil).
 - **Cuota del plan** (5 horas y 7 días) y el contexto de cada sesión en %, de la línea de estado de Claude Code. Solo con planes Pro, Max y Ultra, y desde la primera respuesta de la sesión.
 - **Codex CLI** (sin probar): sus sesiones en Monitor, sus tokens en Totales, Historial y Perfil, y su cuota (con la duración de cada ventana que da Codex). Para que salgan sus sesiones, aprueba los hooks de AiVerse en Codex con `/hooks`: Codex no ejecuta hooks nuevos sin tu permiso.
@@ -34,6 +34,8 @@ mymouse plugin link windows/out/aiverse
 - **Lee** `~/.claude/sessions` (las sesiones abiertas) y `~/.claude/projects` (las transcripciones, para el contexto y los tokens). `sessions` no está documentado: si cambia, solo se dejan de descubrir las sesiones que ya estaban abiertas.
 - **Codex CLI**, si existe `~/.codex` (o `CODEX_HOME`): añade sus hooks a `~/.codex/hooks.json` (`mymouse send aiverse codex.event -`, en segundo plano) y los quita al desactivarlo o desinstalarlo, con una copia de antes, como en Claude Code. Lee `~/.codex/sessions` (las sesiones guardadas, para los tokens, el contexto y la cuota).
 - **herdr**, si está en el PATH: cada 3 s (cada 30 s si no está abierto) lanza `herdr api snapshot` y lee qué agente hay en cada panel y su estado. No le manda nada a los paneles.
+- **Abrir una sesión del Historial** lanza `claude --resume <id>` (o `codex resume <id>`) en su carpeta, solo cuando pulsas el botón: en una ventana de PowerShell (la 7 si está instalada) o en un workspace nuevo de herdr (`herdr workspace create` y `herdr pane run`), que tiene que estar abierto. No se puede si su transcripción ya no está (Claude Code borra las viejas) o si su carpeta no existe. Con Codex y con herdr, sin probar.
+- **El primer y el último mensaje** se leen de las transcripciones al enseñar el Historial. No se guardan.
 - **Lo que hace cada sesión** (el fichero, el comando o lo que busca) llega por los hooks y solo está en memoria: se enseña en la página y no se guarda. Del contenido de los ficheros no se enseña nada.
 - No sale a internet. De las transcripciones solo guarda cifras, horas, modelos, nombres de proyecto y de rama e identificadores, en `%LOCALAPPDATA%\MyMouse\plugin-state\aiverse`. De la línea de estado, solo el modelo, los % y las horas de renovación (en `statusline`, un fichero por sesión que se borra a los 2 días).
 
