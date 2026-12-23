@@ -94,3 +94,12 @@ Implementado en `core` (con tests), host y app. Desviaciones y puntos sin verifi
 - **Ajuste de dedos:** solo "4 dedos quietos" o "Desactivado"; un 3 guardado de la v3.0 pasa a 4.
 - **Aviso de host antiguo:** con un host < v4 los gestos de 3 dedos no se envían y se anota en depuración "el PC necesita MyMouse 3.1 o posterior".
 - **Widgets con 4 dedos:** el estado se guarda en el ajuste "Mostrar panel de widgets". Por Bluetooth el panel fijo también se anima igual.
+
+## 6. Ajustes por categorías y con buscador (23-12-2026)
+
+**Motivo:** la pantalla de Ajustes era una lista larga y costaba encontrar cada opción.
+
+- **Portada:** un buscador y las categorías: Apariencia, Conexión, Trackpad y gestos, Teclado, Widgets, Pantalla y bloqueo, Guía, Versión y Avanzado. Una columna en vertical y más si caben. Cada categoría se abre en la misma actividad, y Atrás vuelve a la portada.
+- **Buscador:** sin distinguir mayúsculas ni tildes, con las palabras en cualquier orden y a medias. Si coincide el título de una sección, sale entera; si no, solo las opciones que coinciden, con sus notas, y se cambian ahí mismo. Cada sección tiene además otras palabras (`settings_kw_*`): «anclar» encuentra «Fijar la app con Android». La lógica está en `core` (`SettingsSearch`).
+- **Una opción nueva** entra sola en el buscador si se añade a `list` como las demás.
+- **Atrás en Android 16:** con `targetSdk` 36, el sistema no llama a `onBackPressed` salvo con `android:enableOnBackInvokedCallback="false"`, que va en el manifiesto.
