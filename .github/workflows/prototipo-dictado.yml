@@ -1,0 +1,29 @@
+name: prototipo-dictado
+
+# App de prueba del dictado (docs/spec-dictado.md §12). Se borra con el módulo android/dictado. No publica releases.
+on:
+  push:
+    paths: ["android/dictado/**", ".github/workflows/prototipo-dictado.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew --no-daemon :dictado:testDebugUnitTest :dictado:assembleDebug
+      - run: cp dictado/build/outputs/apk/debug/dictado-debug.apk "$GITHUB_WORKSPACE/MyMouse-Dictado-prueba.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dictado-prueba
+          path: MyMouse-Dictado-prueba.apk
