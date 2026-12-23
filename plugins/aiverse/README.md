@@ -44,4 +44,4 @@ mymouse plugin link windows/out/aiverse
 Van dentro del plugin, para que la página se vea igual sin internet: Chakra Petch, IBM Plex Sans y JetBrains Mono, con licencia SIL OFL 1.1 (en `ui/fonts`).
 
 ## Todavía no
-El resumen en la bandeja y la página en el móvil, que necesitan cambios en MyMouse. El coste en dinero de cada sesión. Un lector propio de Gemini CLI (o de Antigravity CLI, que lo sustituye). Sin él, solo se ve si va en herdr. Probar el de Codex CLI con un Codex real.
+La página en el móvil, que necesita cambios en MyMouse. El coste en dinero de cada sesión. Un lector propio de Gemini CLI (o de Antigravity CLI, que lo sustituye). Sin él, solo se ve si va en herdr. Probar el de Codex CLI con un Codex real.
