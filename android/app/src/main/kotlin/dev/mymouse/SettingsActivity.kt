@@ -5,8 +5,14 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Bundle
 import android.view.Gravity
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -17,13 +23,17 @@ import android.widget.Switch
 import android.widget.TextView
 import dev.mymouse.core.keyboard.KeySize
 import dev.mymouse.core.keyboard.KeyboardLayoutSetting
+import dev.mymouse.core.settings.SettingsSearch
 import dev.mymouse.core.theme.SyncedTheme
 import dev.mymouse.core.theme.ThemeChoice
 import dev.mymouse.core.theme.Themes
 import dev.mymouse.core.widgets.WidgetPanelSize
 import kotlin.math.roundToInt
 
-/** Pantalla de ajustes, sin dependencias extra: barras deslizantes e interruptores. Guarda al salir. */
+/**
+ * Pantalla de ajustes, sin dependencias extra: barras deslizantes e interruptores. Guarda al salir.
+ * La portada tiene un buscador y las categorías; cada categoría enseña sus tarjetas en esta misma actividad, y Atrás vuelve a la portada.
+ */
 class SettingsActivity : Activity() {
 
     private lateinit var settings: AppSettings
@@ -34,8 +44,37 @@ class SettingsActivity : Activity() {
     internal lateinit var list: LinearLayout
     private val density get() = resources.displayMetrics.density
 
+    private enum class Category(val title: Int, val summary: Int) {
+        LOOK(R.string.settings_cat_look, R.string.settings_cat_look_sum),
+        CONNECTION(R.string.settings_connection, R.string.settings_cat_connection_sum),
+        TRACKPAD(R.string.settings_cat_trackpad, R.string.settings_cat_trackpad_sum),
+        KEYBOARD(R.string.settings_keyboard, R.string.settings_cat_keyboard_sum),
+        WIDGETS(R.string.settings_widgets, R.string.settings_cat_widgets_sum),
+        SCREEN(R.string.settings_cat_screen, R.string.settings_cat_screen_sum),
+        GUIDE(R.string.settings_guide, R.string.settings_cat_guide_sum),
+        VERSION(R.string.settings_cat_version, R.string.settings_cat_version_sum),
+        ADVANCED(R.string.settings_cat_advanced, R.string.settings_cat_advanced_sum),
+    }
+
+    /** Una tarjeta de ajustes. [keywords]: otras formas de llamarla, para el buscador. */
+    private class Section(val card: LinearLayout, val category: Category, val title: String, val keywords: String)
+
+    private val sections = mutableListOf<Section>()
+
+    /** La categoría a la que van las tarjetas que se están creando. */
+    private var building = Category.LOOK
+
+    /** La categoría abierta (null: la portada). */
+    private var page: Category? = null
+    private var query = ""
+    private var searchField: EditText? = null
+    private lateinit var categories: View
+    private lateinit var noResults: TextView
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        page = savedInstanceState?.getString(KEY_PAGE)?.let { name -> Category.entries.firstOrNull { it.name == name } }
+        query = savedInstanceState?.getString(KEY_QUERY).orEmpty()
         settings = AppSettings.load(this)
         title = getString(R.string.settings_window_title)
         buildUi()
@@ -46,10 +85,15 @@ class SettingsActivity : Activity() {
     private fun buildUi() {
         swatchScroll = null
         selectedCell = null
-        screen = GlassTheme.Screen(this, getString(R.string.settings_title))
+        sections.clear()
+        screen = GlassTheme.Screen(this, getString(page?.title ?: R.string.settings_title), onBack = { onBackPressed() })
+        home()
+        building = Category.GUIDE
         guideSection()
+        building = Category.LOOK
         themeSection()
-        section(getString(R.string.settings_trackpad))
+        building = Category.TRACKPAD
+        section(getString(R.string.settings_trackpad), R.string.settings_kw_trackpad)
         list.addView(slider(getString(R.string.settings_sensitivity), 0.3f, 3f, 0.1f, settings.sensitivity, { "×%.1f".format(it) }) {
             settings = settings.copy(sensitivity = it)
         })
@@ -73,7 +117,8 @@ class SettingsActivity : Activity() {
             settings = settings.copy(tapToDrag = it)
         })
 
-        section(getString(R.string.settings_connection))
+        building = Category.CONNECTION
+        section(getString(R.string.settings_connection), R.string.settings_kw_connection)
         list.addView(choice(
             getString(R.string.settings_connect_by),
             listOf(getString(R.string.settings_connect_usb), getString(R.string.settings_connect_bt)),
@@ -105,6 +150,7 @@ class SettingsActivity : Activity() {
             setTextColor(GlassTheme.TEXT_SECONDARY)
         })
 
+        building = Category.TRACKPAD
         section(getString(R.string.settings_multi_finger))
         list.addView(switch(getString(R.string.settings_windows_gestures), settings.windowsGestures) {
             settings = settings.copy(windowsGestures = it)
@@ -114,7 +160,7 @@ class SettingsActivity : Activity() {
             textSize = 13f
             setTextColor(GlassTheme.TEXT_SECONDARY)
         })
-        section(getString(R.string.settings_gesture_mode))
+        section(getString(R.string.settings_gesture_mode), R.string.settings_kw_gestures)
         list.addView(choice(
             getString(R.string.settings_activate_with),
             listOf(getString(R.string.settings_four_fingers_hold), getString(R.string.settings_off)),
@@ -138,7 +184,8 @@ class SettingsActivity : Activity() {
             setTextColor(GlassTheme.TEXT_SECONDARY)
         })
 
-        section(getString(R.string.settings_widgets))
+        building = Category.WIDGETS
+        section(getString(R.string.settings_widgets), R.string.settings_kw_widgets)
         list.addView(switch(getString(R.string.settings_show_widgets), settings.showWidgets) {
             settings = settings.copy(showWidgets = it)
         })
@@ -157,7 +204,8 @@ class SettingsActivity : Activity() {
             setTextColor(GlassTheme.TEXT_SECONDARY)
         })
 
-        section(getString(R.string.settings_keyboard))
+        building = Category.KEYBOARD
+        section(getString(R.string.settings_keyboard), R.string.settings_kw_keyboard)
         list.addView(choice(
             getString(R.string.settings_layout),
             KeyboardLayoutSetting.entries.map { UiText.layoutSetting(this, it) },
@@ -177,7 +225,8 @@ class SettingsActivity : Activity() {
             setTextColor(GlassTheme.TEXT_SECONDARY)
         })
 
-        section(getString(R.string.settings_screen))
+        building = Category.SCREEN
+        section(getString(R.string.settings_screen), R.string.settings_kw_screen)
         list.addView(switch(getString(R.string.settings_show_cheat), settings.showCheatSheet) {
             settings = settings.copy(showCheatSheet = it)
         })
@@ -190,7 +239,7 @@ class SettingsActivity : Activity() {
             settings.orientation.ordinal,
         ) { settings = settings.copy(orientation = AppSettings.Orientation.entries[it]) })
 
-        section(getString(R.string.settings_lock_mode))
+        section(getString(R.string.settings_lock_mode), R.string.settings_kw_lock)
         list.addView(switch(getString(R.string.settings_pin_app), settings.pinApp) {
             settings = settings.copy(pinApp = it)
         })
@@ -203,33 +252,154 @@ class SettingsActivity : Activity() {
             settings = settings.copy(autoRelock = it)
         })
 
+        building = Category.VERSION
         updatesUi.build()
 
+        building = Category.ADVANCED
         section(getString(R.string.settings_debug))
         list.addView(switch(getString(R.string.settings_debug_mode), settings.debug) {
             settings = settings.copy(debug = it)
         })
 
-        list = screen.card(null)
         list.addView(GlassTheme.button(this, getString(R.string.settings_defaults)) {
             settings = settings.resetKeepingGuide()
             settings.save(this)
             rebuildWithCrossfade()
         })
-        list.addView(TextView(this).apply {
-            text = "MyMouse ${Flavor.updates.versionText(this@SettingsActivity)}"
-            textSize = 13f
-            setTextColor(GlassTheme.TEXT_TERTIARY)
-            setPadding(0, (16 * density).toInt(), 0, 0)
-        })
+        showSections()
         // Android 15 dibuja la app bajo las barras del sistema: GlassTheme.Screen deja su hueco.
         screen.setContentView()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putString(KEY_PAGE, page?.name)
+        outState.putString(KEY_QUERY, query)
         outState.putInt(KEY_SCROLL_Y, screen.scrollView?.scrollY ?: 0)
         outState.putInt(KEY_SWATCHES_X, swatchScroll?.scrollX ?: 0)
+    }
+
+    // ---- Portada: buscador y categorías (docs/spec-v3.1-ajustes.md §6) ----
+
+    private fun home() {
+        val hint = getString(R.string.settings_search_hint)
+        val clear = GlassTheme.IconButton(this, GlassTheme.IconButton.Kind.CLOSE).apply {
+            contentDescription = getString(R.string.settings_search_clear)
+            visibility = if (query.isEmpty()) View.GONE else View.VISIBLE
+            setOnClickListener { searchField?.setText("") }
+        }
+        val field = BtActionForm.field(this, hint).apply {
+            contentDescription = hint
+            isSingleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI // en horizontal, sin el editor a pantalla completa
+            isSaveEnabled = false // lo guarda onSaveInstanceState
+            setText(query)
+            setSelection(query.length)
+            setOnEditorActionListener { _, _, _ -> hideKeyboard(); true }
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: Editable) {
+                    query = s.toString().trim()
+                    clear.visibility = if (s.isEmpty()) View.GONE else View.VISIBLE
+                    showSections()
+                }
+            })
+        }
+        searchField = field
+        val bar = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            isFocusableInTouchMode = true // recibe el foco al abrir: el teclado no sale hasta tocar el buscador
+            addView(field, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(clear, LinearLayout.LayoutParams((44 * density).toInt(), (44 * density).toInt()).apply { marginStart = (8 * density).toInt() })
+            visibility = if (page == null) View.VISIBLE else View.GONE
+        }
+        fun below(top: Float) = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = (top * density).toInt()
+        }
+        screen.content.addView(bar, below(4f))
+        // Una columna en vertical; más en horizontal o en tableta.
+        categories = AdaptiveGrid(this, minCellDp = 240f, minColumns = 1, maxColumns = 3).apply { Category.entries.forEach { addView(categoryRow(it)) } }
+        screen.content.addView(categories, below(12f))
+        noResults = GlassTheme.note(this, "")
+        screen.content.addView(noResults, below(12f))
+        // Al desplazar los resultados se quita el teclado, que tapa los últimos.
+        screen.scrollView?.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_MOVE) hideKeyboard()
+            false
+        }
+    }
+
+    private fun categoryRow(category: Category) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_VERTICAL
+        val side = (16 * density).toInt()
+        val top = (12 * density).toInt()
+        setPadding(side, top, side, top)
+        background = GlassTheme.ripple(this@SettingsActivity, GlassTheme.cardDrawable(this@SettingsActivity), GlassTheme.RADIUS_CARD)
+        addView(GlassTheme.text(this@SettingsActivity, getString(category.title), bold = true))
+        addView(GlassTheme.text(this@SettingsActivity, getString(category.summary), 13f, GlassTheme.TEXT_SECONDARY))
+        setOnClickListener { openPage(category) }
+    }
+
+    /** Abre una categoría, o la portada con null. */
+    private fun openPage(category: Category?) {
+        hideKeyboard()
+        page = category
+        query = ""
+        buildUi()
+        window.decorView.requestApplyInsets() // el contenido nuevo necesita los márgenes de las barras del sistema
+        restoreScroll(0, null)
+    }
+
+    /** Qué tarjetas se ven: las de la categoría abierta o, en la portada, lo que encuentra el buscador. */
+    private fun showSections() {
+        val searching = page == null && query.isNotEmpty()
+        var found = false
+        for (section in sections) {
+            if (!searching) {
+                section.card.visibility = if (section.category == page) View.VISIBLE else View.GONE
+                if (section.category !in WHOLE) for (i in 0 until section.card.childCount) section.card.getChildAt(i).visibility = View.VISIBLE
+                continue
+            }
+            // Una fila es un control con las notas que lleva debajo. La primera vista de la tarjeta es su título.
+            val rows = mutableListOf<MutableList<View>>()
+            for (i in 1 until section.card.childCount) {
+                val view = section.card.getChildAt(i)
+                if (rows.isNotEmpty() && view.javaClass == TextView::class.java) rows.last().add(view) else rows.add(mutableListOf(view))
+            }
+            val visible = SettingsSearch.visibleRows(
+                query, section.title, "${getString(section.category.title)} ${section.keywords}", rows.map { row -> row.joinToString(" ") { textOf(it) } },
+            )
+            section.card.visibility = if (visible.isEmpty()) View.GONE else View.VISIBLE
+            found = found || visible.isNotEmpty()
+            if (section.category in WHOLE) continue
+            rows.forEachIndexed { i, row -> row.forEach { it.visibility = if (i in visible) View.VISIBLE else View.GONE } }
+        }
+        categories.visibility = if (page == null && !searching) View.VISIBLE else View.GONE
+        noResults.text = getString(R.string.settings_search_none, query)
+        noResults.visibility = if (searching && !found) View.VISIBLE else View.GONE
+    }
+
+    /** Todo el texto de una fila, también el de los controles que solo tienen descripción. */
+    private fun textOf(view: View): String = listOfNotNull(
+        (view as? TextView)?.text, view.contentDescription,
+        (view as? ViewGroup)?.let { group -> (0 until group.childCount).joinToString(" ") { textOf(group.getChildAt(it)) } },
+    ).joinToString(" ")
+
+    private fun hideKeyboard() {
+        val field = searchField ?: return
+        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(field.windowToken, 0)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        when {
+            page != null -> openPage(null)
+            query.isNotEmpty() -> searchField?.setText("")
+            else -> @Suppress("DEPRECATION") super.onBackPressed()
+        }
     }
 
     // ---- Guía (docs/spec-v7-guia.md §2) ----
@@ -271,7 +441,7 @@ class SettingsActivity : Activity() {
     private fun themeSection() {
         val choice = settings.theme.normalized()
         val theme = choice.theme
-        list = screen.card(getString(R.string.theme_title))
+        section(getString(R.string.theme_title), R.string.settings_kw_theme)
 
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         for (t in Themes.ALL) {
@@ -418,8 +588,9 @@ class SettingsActivity : Activity() {
     }
 
     /** Empieza una sección: una tarjeta de cristal nueva con su título. */
-    internal fun section(title: String) {
+    internal fun section(title: String, keywords: Int = 0) {
         list = screen.card(title)
+        sections += Section(list, building, title, if (keywords == 0) "" else getString(keywords))
     }
 
     internal fun label() = TextView(this).apply {
@@ -489,6 +660,10 @@ class SettingsActivity : Activity() {
     }
 
     private companion object {
+        /** Al buscar salen enteras: sus filas se entienden juntas, o las muestra y oculta quien las crea. */
+        val WHOLE = setOf(Category.LOOK, Category.VERSION)
+        const val KEY_PAGE = "page"
+        const val KEY_QUERY = "query"
         const val KEY_SCROLL_Y = "scrollY"
         const val KEY_SWATCHES_X = "swatchesX"
     }

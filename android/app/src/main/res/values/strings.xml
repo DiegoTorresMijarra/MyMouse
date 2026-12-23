@@ -635,4 +635,31 @@
     <string name="mode_nothing_to_install">Nothing to install on the PC</string>
     <string name="mode_no_usb_debugging">No need to turn on USB debugging</string>
     <string name="bt_volume_level_usb">The volume level is only shown over USB</string>
+
+    <!-- Portada de Ajustes: buscador y categorías. Las kw_* no se ven: son otras palabras con las que buscar cada sección. -->
+    <string name="settings_search_hint">Search settings</string>
+    <string name="settings_search_clear">Clear search</string>
+    <string name="settings_search_none">No setting matches “%1$s”.</string>
+    <string name="settings_cat_look">Appearance</string>
+    <string name="settings_cat_look_sum">Theme, accent color and stars</string>
+    <string name="settings_cat_connection_sum">USB or Bluetooth, and pairing</string>
+    <string name="settings_cat_trackpad">Trackpad and gestures</string>
+    <string name="settings_cat_trackpad_sum">Pointer, scroll, zoom, shapes and gesture mode</string>
+    <string name="settings_cat_keyboard_sum">Layout, key size and vibration</string>
+    <string name="settings_cat_widgets_sum">Panel, size and Bluetooth buttons</string>
+    <string name="settings_cat_screen">Screen and lock</string>
+    <string name="settings_cat_screen_sum">Cheat sheet, brightness, orientation and lock mode</string>
+    <string name="settings_cat_guide_sum">Welcome tour, practice and tips</string>
+    <string name="settings_cat_version">Version</string>
+    <string name="settings_cat_version_sum">Installed version and updates</string>
+    <string name="settings_cat_advanced">Advanced</string>
+    <string name="settings_cat_advanced_sum">Debugging and default values</string>
+    <string name="settings_kw_theme">color dark background look</string>
+    <string name="settings_kw_trackpad">mouse pointer cursor speed touch</string>
+    <string name="settings_kw_connection">cable wireless pc computer link</string>
+    <string name="settings_kw_gestures">draw shapes fingers</string>
+    <string name="settings_kw_widgets">media music volume buttons</string>
+    <string name="settings_kw_keyboard">type write keys language</string>
+    <string name="settings_kw_screen">brightness rotate turn off help</string>
+    <string name="settings_kw_lock">pin pinned screen fixed block unpin</string>
 </resources>

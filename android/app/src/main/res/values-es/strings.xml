@@ -635,4 +635,31 @@
     <string name="mode_nothing_to_install">Sin instalar nada en el PC</string>
     <string name="mode_no_usb_debugging">Sin activar la depuración USB</string>
     <string name="bt_volume_level_usb">El nivel del volumen solo se ve por USB</string>
+
+    <!-- Portada de Ajustes: buscador y categorías. Las kw_* no se ven: son otras palabras con las que buscar cada sección. -->
+    <string name="settings_search_hint">Buscar en Ajustes</string>
+    <string name="settings_search_clear">Borrar la búsqueda</string>
+    <string name="settings_search_none">Ningún ajuste coincide con «%1$s».</string>
+    <string name="settings_cat_look">Apariencia</string>
+    <string name="settings_cat_look_sum">Tema, color de acento y estrellas</string>
+    <string name="settings_cat_connection_sum">USB o Bluetooth, y emparejar</string>
+    <string name="settings_cat_trackpad">Trackpad y gestos</string>
+    <string name="settings_cat_trackpad_sum">Puntero, scroll, zoom, formas y modo gestos</string>
+    <string name="settings_cat_keyboard_sum">Distribución, tamaño de las teclas y vibración</string>
+    <string name="settings_cat_widgets_sum">Panel, tamaño y botones por Bluetooth</string>
+    <string name="settings_cat_screen">Pantalla y bloqueo</string>
+    <string name="settings_cat_screen_sum">Chuleta, brillo, orientación y modo bloqueado</string>
+    <string name="settings_cat_guide_sum">Bienvenida, práctica y consejos</string>
+    <string name="settings_cat_version">Versión</string>
+    <string name="settings_cat_version_sum">Versión instalada y actualizaciones</string>
+    <string name="settings_cat_advanced">Avanzado</string>
+    <string name="settings_cat_advanced_sum">Depuración y valores por defecto</string>
+    <string name="settings_kw_theme">color oscuro fondo aspecto</string>
+    <string name="settings_kw_trackpad">ratón puntero cursor velocidad táctil</string>
+    <string name="settings_kw_connection">cable inalámbrico pc ordenador vincular</string>
+    <string name="settings_kw_gestures">dibujar formas dedos</string>
+    <string name="settings_kw_widgets">multimedia música volumen botones</string>
+    <string name="settings_kw_keyboard">escribir teclas idioma</string>
+    <string name="settings_kw_screen">brillo girar rotar apagar ayuda</string>
+    <string name="settings_kw_lock">anclar pantalla anclada fija bloquear desanclar</string>
 </resources>

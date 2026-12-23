@@ -11,12 +11,15 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
 
+    <!-- Con targetSdk 36, Android 16 no llama a onBackPressed si no se desactiva el Atrás predictivo: el modo bloqueado, el teclado,
+         los editores y Ajustes lo usan. -->
     <application
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/Theme.MyMouse"
-        android:allowBackup="false">
+        android:allowBackup="false"
+        android:enableOnBackInvokedCallback="false">
 
         <!-- La orientación se fija en tiempo de ejecución según los ajustes. -->
         <activity
