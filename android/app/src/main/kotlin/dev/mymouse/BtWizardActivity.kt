@@ -164,7 +164,7 @@ class BtWizardActivity : Activity() {
             // Mientras Windows empareja salen diálogos del sistema: el registro HID se mantiene 3 minutos pase lo que pase.
             transport.holdRegistration(HOLD_PAIRING_MS)
             useBluetooth() // quien empieza a emparejar por Bluetooth quiere usar Bluetooth: no se espera a la prueba final
-            startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 180))
+            startOutside(Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 180))
         })
         val pc = screen.card(getString(R.string.btw_step_pc))
         pc.addView(GlassTheme.text(this, getString(R.string.btw_on_the_pc, phoneName()), 15f))

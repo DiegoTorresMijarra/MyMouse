@@ -18,6 +18,8 @@
     <string name="bar_exit">Salir</string>
     <string name="bar_lock">Bloquear</string>
     <string name="bar_settings">Ajustes</string>
+    <string name="bar_unpin">Soltar</string>
+    <string name="pin_back_notice">La app está fijada: pulsa antes Soltar</string>
     <string name="bt_action_card">Acción</string>
     <string name="bt_card_devices">Dispositivos emparejados</string>
     <string name="bt_card_diagnostics">Diagnóstico</string>
@@ -299,7 +301,7 @@
     <string name="settings_panel_size">Tamaño del panel</string>
     <string name="settings_panel_small" formatted="false">Pequeño (22 %)</string>
     <string name="settings_pin_app">Fijar la app con Android (Inicio y Recientes no salen de la app)</string>
-    <string name="settings_pin_note">Si al salir del bloqueo (Vol− ×2) el móvil pide el PIN o muestra la pantalla de bloqueo, desactiva en los ajustes del sistema la opción de pedir desbloqueo al dejar de fijar una app (suele estar en Seguridad → Fijar aplicaciones), o desactiva esta opción. Sin fijar, el modo bloqueado solo oculta las barras y anula el botón Atrás.</string>
+    <string name="settings_pin_note">Android pide confirmación la primera vez que bloqueas. Después la app sigue fijada, también en modo ventana, hasta que pulses Soltar o Salir, o abras otra app desde aquí. Si entonces el móvil pide el PIN o muestra la pantalla de bloqueo, desactiva en los ajustes del sistema la opción de pedir desbloqueo al dejar de fijar una app (suele estar en Seguridad → Fijar aplicaciones), o desactiva esta opción. Sin fijar, el modo bloqueado solo oculta las barras y anula el botón Atrás.</string>
     <string name="settings_screen">Pantalla</string>
     <string name="settings_scroll_inertia">Inercia al hacer scroll (sigue un momento al levantar los dedos)</string>
     <string name="settings_scroll_speed">Velocidad de scroll</string>

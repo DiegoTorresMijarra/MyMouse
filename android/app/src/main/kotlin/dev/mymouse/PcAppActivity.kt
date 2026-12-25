@@ -50,7 +50,7 @@ class PcAppActivity : Activity() {
             Toast.makeText(this, getString(R.string.pc_link_copied), Toast.LENGTH_SHORT).show()
         })
         row.addView(GlassTheme.button(this, getString(R.string.pc_open_here)) {
-            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(URL)))
+            startOutside(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(URL)))
         })
         link.addView(row)
         typeButtonHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }

@@ -146,11 +146,11 @@ class UsbWizardActivity : Activity() {
 
     private fun open(action: String) {
         try {
-            startActivity(Intent(action))
+            startOutside(Intent(action))
         } catch (e: Exception) {
             // Algún fabricante no tiene esa pantalla: se abren los ajustes generales.
             try {
-                startActivity(Intent(Settings.ACTION_SETTINGS))
+                startOutside(Intent(Settings.ACTION_SETTINGS))
             } catch (_: Exception) {
             }
         }

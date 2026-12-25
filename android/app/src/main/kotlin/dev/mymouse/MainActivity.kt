@@ -4,7 +4,6 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.app.Activity
-import android.app.ActivityManager
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -273,6 +272,8 @@ class MainActivity : Activity() {
             startActivity(Intent(this, TourActivity::class.java))
         }
         Flavor.updates.onShown(this, updateListener)
+        if (!settings.pinApp) Pinning.release(this) // se desactivó en Ajustes con la app fijada
+        refreshControls() // otra pantalla pudo soltarla para abrir otra app
         // Fijar la app cuando ya está en primer plano (llamarlo antes puede fallar).
         if (mode == Mode.LOCKED) root.post { startLock() } else scheduleAutoRelock()
     }
@@ -522,7 +523,9 @@ class MainActivity : Activity() {
             handler.removeCallbacks(autoRelock)
             startLock()
         } else {
-            stopLock()
+            // Fijada con confirmación, sigue fijada: si se soltara, Android volvería a preguntar en cada bloqueo.
+            if (!Pinning.isConfirmed(this)) Pinning.release(this)
+            refreshControls() // el botón "Soltar" sale solo si está fijada
             scheduleAutoRelock()
         }
     }
@@ -730,26 +733,15 @@ class MainActivity : Activity() {
     }
 
     private fun startLock() {
-        if (mode != Mode.LOCKED || !settings.pinApp || isLockTaskActive()) return
-        try {
-            // Sin ser propietaria del dispositivo, Android pide confirmación ("Fijar aplicación").
-            startLockTask()
-        } catch (e: Exception) {
-            Log.w(TAG, "No se pudo fijar la app: ${e.message}")
-        }
+        // Sin ser propietaria del dispositivo, Android pide confirmación ("Fijar aplicación").
+        if (mode == Mode.LOCKED && settings.pinApp) Pinning.start(this)
     }
 
-    private fun stopLock() {
-        if (!isLockTaskActive()) return
-        try {
-            stopLockTask()
-        } catch (e: Exception) {
-            Log.w(TAG, "No se pudo soltar la app: ${e.message}")
-        }
+    /** Suelta la app y quita el botón "Soltar". */
+    private fun releasePin() {
+        Pinning.release(this)
+        refreshControls()
     }
-
-    private fun isLockTaskActive(): Boolean =
-        getSystemService(ActivityManager::class.java).lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
 
     private fun scheduleAutoRelock() {
         handler.removeCallbacks(autoRelock)
@@ -804,6 +796,10 @@ class MainActivity : Activity() {
         }
         // En modo bloqueado, Atrás no hace nada (cerraría la app). En modo ventana, sale.
         if (mode == Mode.WINDOW) {
+            if (Pinning.isActive(this)) { // Android no deja cerrar una app fijada
+                trackpad.showNotice(getString(R.string.pin_back_notice))
+                return
+            }
             @Suppress("DEPRECATION")
             super.onBackPressed()
         }
@@ -830,15 +826,17 @@ class MainActivity : Activity() {
 
     private fun fillControls(layout: LinearLayout) {
         val pill = Flavor.updates.pill(this) { trackpad.showNotice(it) }
-        // Con el aviso de actualización (que lleva texto) los otros botones se quedan en solo icono para que todo quepa en una fila.
-        val labelled = pill == null
+        val pinned = Pinning.isConfirmed(this)
+        // Con el aviso de actualización o con "Soltar" los otros botones se quedan en solo icono para que todo quepa en una fila.
+        val labelled = pill == null && !pinned
         if (pill != null) layout.addView(pill)
         layout.addView(iconButton(GlassTheme.IconButton.Kind.SLIDERS, getString(R.string.bar_settings), labelled) { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) })
         layout.addView(iconButton(GlassTheme.IconButton.Kind.LOCK, getString(R.string.bar_lock), labelled) { setMode(Mode.LOCKED) })
         layout.addView(iconButton(GlassTheme.IconButton.Kind.POWER, getString(R.string.bar_exit), labelled) {
-            stopLock()
+            Pinning.release(this@MainActivity)
             finishAndRemoveTask()
         })
+        if (pinned) layout.addView(iconButton(GlassTheme.IconButton.Kind.UNLOCK, getString(R.string.bar_unpin), pill == null) { releasePin() })
         Flavor.kiosk.barButton(this@MainActivity)?.let { layout.addView(it) }
     }
 

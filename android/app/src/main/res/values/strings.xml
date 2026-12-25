@@ -18,6 +18,8 @@
     <string name="bar_exit">Exit</string>
     <string name="bar_lock">Lock</string>
     <string name="bar_settings">Settings</string>
+    <string name="bar_unpin">Unpin</string>
+    <string name="pin_back_notice">The app is pinned: tap Unpin first</string>
     <string name="bt_action_card">Action</string>
     <string name="bt_card_devices">Paired devices</string>
     <string name="bt_card_diagnostics">Diagnostics</string>
@@ -299,7 +301,7 @@
     <string name="settings_panel_size">Panel size</string>
     <string name="settings_panel_small" formatted="false">Small (22%)</string>
     <string name="settings_pin_app">Pin the app with Android (Home and Recents do not leave the app)</string>
-    <string name="settings_pin_note">If, when leaving lock mode (Vol− ×2), the phone asks for the PIN or shows the lock screen, turn off the system setting that asks for unlock when unpinning an app (usually under Security → Pin apps), or turn this option off. Without pinning, lock mode only hides the bars and disables the Back button.</string>
+    <string name="settings_pin_note">Android asks for confirmation the first time you lock. After that the app stays pinned, even in window mode, until you tap Unpin or Exit, or open another app from here. If the phone then asks for the PIN or shows the lock screen, turn off the system setting that asks for unlock when unpinning an app (usually under Security → Pin apps), or turn this option off. Without pinning, lock mode only hides the bars and disables the Back button.</string>
     <string name="settings_screen">Screen</string>
     <string name="settings_scroll_inertia">Scroll inertia (keeps going for a moment after you lift your fingers)</string>
     <string name="settings_scroll_speed">Scroll speed</string>

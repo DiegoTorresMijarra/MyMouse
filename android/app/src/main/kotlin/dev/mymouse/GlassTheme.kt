@@ -429,7 +429,7 @@ object GlassTheme {
         /** Qué fracción del círculo ocupa el glifo (la mitad por defecto). */
         private val glyphScale: Float = 0.5f,
     ) : View(context) {
-        enum class Kind { BACK, SLIDERS, LOCK, POWER, CLOSE, UPDATE, PLAY, REPEAT, NEXT }
+        enum class Kind { BACK, SLIDERS, LOCK, UNLOCK, POWER, CLOSE, UPDATE, PLAY, REPEAT, NEXT }
 
         var kind: Kind = kind
             set(value) {
@@ -535,6 +535,12 @@ object GlassTheme {
                     canvas.drawRoundRect(rect, 0.14f * s, 0.14f * s, line)
                     rect.set(x(0.27f), y(0f), x(0.73f), y(0.9f))
                     canvas.drawArc(rect, 180f, 180f, false, line) // el arco del candado: solo la mitad de arriba se ve sobre el cuerpo
+                }
+                Kind.UNLOCK -> { // el candado con el arco abierto hacia la derecha
+                    rect.set(x(0.1f), y(0.45f), x(0.9f), y(1f))
+                    canvas.drawRoundRect(rect, 0.14f * s, 0.14f * s, line)
+                    rect.set(x(0.62f), y(0f), x(1.08f), y(0.9f))
+                    canvas.drawArc(rect, 180f, 180f, false, line)
                 }
                 Kind.POWER -> {
                     rect.set(x(0.08f), y(0.12f), x(0.92f), y(0.96f))

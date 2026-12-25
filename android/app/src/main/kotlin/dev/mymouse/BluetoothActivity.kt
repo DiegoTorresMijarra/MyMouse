@@ -119,7 +119,7 @@ class BluetoothActivity : Activity() {
         statusBody.addView(GlassTheme.button(this, getString(R.string.bt_make_discoverable)) {
             // Mientras Windows empareja salen diálogos del sistema: el registro HID se mantiene 3 minutos pase lo que pase.
             transport.holdRegistration(HOLD_PAIRING_MS)
-            startActivity(
+            startOutside(
                 Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)
                     .putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 180),
             )

@@ -334,12 +334,16 @@ object Updater {
             AlertDialog.Builder(activity)
                 .setTitle(R.string.upd_permission_title)
                 .setMessage(R.string.upd_permission_message)
-                .setPositiveButton(R.string.upd_open_settings) { _, _ -> ApkInstaller.openUnknownSourcesSettings(activity) }
+                .setPositiveButton(R.string.upd_open_settings) { _, _ ->
+                    Pinning.release(activity) // fijada, Android no abriría los ajustes
+                    ApkInstaller.openUnknownSourcesSettings(activity)
+                }
                 .setNegativeButton(R.string.cancel, null)
                 .show()
             return
         }
         pendingInstall = null
+        Pinning.release(activity) // fijada, Android no abriría el instalador
         try {
             ApkInstaller.install(activity, file)
         } catch (e: IOException) {
@@ -353,7 +357,7 @@ object Updater {
         val uri = Uri.parse(release.pageUrl)
         if (uri.scheme != "https") return
         try {
-            activity.startActivity(Intent(Intent.ACTION_VIEW, uri))
+            activity.startOutside(Intent(Intent.ACTION_VIEW, uri))
         } catch (e: Exception) {
             Log.w(TAG, "No se pudo abrir ${release.pageUrl}: ${e.message}")
         }
